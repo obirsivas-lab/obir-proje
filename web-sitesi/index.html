@@ -725,7 +725,7 @@ footer a:hover{color:var(--sari)}
     <div class="pk gor">
       <div class="pk-sekmeler" role="tablist" id="pkSekmeler">
         <button role="tab" class="aktif" data-p="genel"><b>Genel Program</b><small>5 · 6 · 7. sınıf</small></button>
-        <button role="tab" data-p="kulup"><b>Matematik Kulübü</b><small>5 · 6 · 7. sınıf</small></button>
+        <button role="tab" data-p="kulup"><b>Matematik Kulübü</b><small>9-12 yaş</small></button>
         <button role="tab" data-p="lgs"><b>LGS Hazırlık</b><small>8. sınıf</small></button>
         <button role="tab" data-p="odev"><b>Ödev Yardımı</b><small>Hafta içi, okul sonrası</small></button>
       </div>
@@ -1162,10 +1162,10 @@ const PROGRAMLAR = {
     dersler:[['Matematik',4],['Türkçe',3],['Fen Bilimleri',2],['Sosyal Bilgiler',2],['İngilizce',2]],
   },
   kulup: {
-    etiket:'5 · 6 · 7. sınıf', baslik:'Matematik Kulübü', form:'kulup', sinif:'5',
+    etiket:'9-12 yaş', baslik:'Matematik Kulübü', form:'kulup', sinif:'',
     kimler:'"Çocuğum çok yorulmasın ama temeli de eksik kalmasın" diyen veliler için daha hafif ama etkili bir program.',
-    liste:['Sadece hafta sonu, haftada 6 ders','Matematikte temel eksiklerin kapatılması','Her derse yarayan okuduğunu anlama dersi','Küçük ve samimi gruplar'],
-    hediye:'<span class="kutu">🎁</span><span>Matematik Kulübü öğrencilerimize <b>İngilizce Kulübü hediye!</b></span>',
+    liste:['Sadece hafta sonu, haftada 6 ders','Matematikte temel eksiklerin kapatılması','Her derse yarayan okuduğunu anlama dersi','İngilizce Kulübü programa dahil','Küçük ve samimi gruplar'],
+    hediye:'<span class="kutu">🎁</span><span><b>12 Aralık’a kadar kayıt olana Yarıyıl Kampı hediye!</b></span>',
     gunler:{Cmt:[3,''], Paz:[3,'']},
     dersler:[['Matematik',3],['Okuduğunu Anlama',1],['İngilizce',2]],
   },
@@ -1223,7 +1223,15 @@ $('#pkSekmeler').addEventListener('click', e => {
   $$('#pkSekmeler button').forEach(x => x.classList.toggle('aktif', x===b));
   programGoster(b.dataset.p);
 });
-programGoster('genel', false);
+// Reklam bağlantısı: ?program=kulup&k=ig-kulup -> ilgili sekme açık gelir, kaynak forma yazılır
+const URL_P = new URLSearchParams(location.search);
+const REKLAM_KAYNAK = (URL_P.get('k') || '').replace(/[^a-z0-9-]/gi, '').slice(0, 30);
+const ILK_PROGRAM = PROGRAMLAR[URL_P.get('program')] ? URL_P.get('program') : 'genel';
+$$('#pkSekmeler button').forEach(x => x.classList.toggle('aktif', x.dataset.p === ILK_PROGRAM));
+programGoster(ILK_PROGRAM, false);
+if (ILK_PROGRAM !== 'genel' || URL_P.get('program')) {
+  addEventListener('load', () => setTimeout(() => $('#programlar').scrollIntoView({behavior:'smooth'}), 400));
+}
 
 /* "Bilgi al" → formda programı ve sınıfı seç */
 $('#pkBtn').addEventListener('click', () => {
@@ -1239,7 +1247,7 @@ $('#bilgiForm').addEventListener('submit', async e => {
   const f = e.target, btn = $('#formBtn'), hata = $('#formHata');
   hata.textContent = '';
   btn.disabled = true; btn.textContent = 'Gönderiliyor…';
-  const veri = new FormData(f); veri.append('kaynak', 'ana sayfa');
+  const veri = new FormData(f); veri.append('kaynak', 'ana sayfa' + (REKLAM_KAYNAK ? ' · reklam: ' + REKLAM_KAYNAK : ''));
   try {
     const r = await fetch(f.action, { method: 'POST', body: veri });
     const j = await r.json();
