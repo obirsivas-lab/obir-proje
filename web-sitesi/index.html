@@ -1259,6 +1259,7 @@ $('#bilgiForm').addEventListener('submit', async e => {
     if (!j.ok) throw new Error(j.mesaj);
     $('#formIcerik').style.display = 'none';
     $('#gonderildi').style.display = 'block';
+    if (window.obirSay) obirSay('form');
   } catch (err) {
     const dogrulama = err && err.message && /adınızı|telefon|KVKK/i.test(err.message);
     if (dogrulama) { hata.textContent = err.message; }
@@ -1333,5 +1334,6 @@ $('#bilgiForm').addEventListener('submit', async e => {
   });
 })();
 </script>
+<script defer src="sayac.js?v=1"></script>
 </body>
 </html>

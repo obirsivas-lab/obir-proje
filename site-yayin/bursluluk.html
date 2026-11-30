@@ -455,7 +455,7 @@ $('#adim2').addEventListener('submit', async e => {
   try {
     const r = await fetch('burs-basvuru.php', {method: 'POST', body: veri});
     const j = await r.json();
-    if (j.ok) no = j.no; else mesaj = j.mesaj || '';
+    if (j.ok) { no = j.no; if (window.obirSay) obirSay('burs'); } else mesaj = j.mesaj || '';
     if (j.dolu) { btn.disabled = false; btn.textContent = 'Başvuruyu tamamla'; kontenjanDoldu(); return; }
   } catch (_) {}
   btn.disabled = false; btn.textContent = 'Başvuruyu tamamla';
@@ -532,5 +532,6 @@ fetch('burs-durum.php', {cache:'no-store'}).then(r => r.json()).then(d => {
   }
 }).catch(() => {});
 </script>
+<script defer src="sayac.js?v=1"></script>
 </body>
 </html>

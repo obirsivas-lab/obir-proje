@@ -487,6 +487,7 @@ $('girisForm').addEventListener('submit', async e => {
     if(!c.ok) return hataGoster(c.mesaj, c.alan==='dt' ? 'alanDt' : 'alanTc');
     ornekMod = false;
     OTURUM = c.oturum || '';
+    if(window.obirSay) obirSay('sonuc-giris');
     veriyiHazirla(c);
     $('tc').value = ''; $('dt').value = '';
     paneliAc(c.ogrenci.ad, c.ogrenci.sube);
@@ -529,7 +530,7 @@ $('rndForm').addEventListener('submit', async e => {
     const y = await fetch('randevu.php', {method:'POST', body:v, cache:'no-store'});
     let c = null; try { c = await y.json(); } catch(_) {}
     if(!c || !c.ok) return hata(c ? c.mesaj : 'Şu an gönderilemedi. Lütfen bizi arayın: 0533 229 80 58');
-    $('rndForm').reset(); tamam(c.mesaj);
+    $('rndForm').reset(); tamam(c.mesaj); if(window.obirSay) obirSay('randevu');
   } catch(_) { hata('Bağlantı kurulamadı. Lütfen tekrar deneyin ya da bizi arayın: 0533 229 80 58'); }
   finally { b.disabled = false; b.textContent = 'Randevu talebi gönder'; }
 });
@@ -779,5 +780,6 @@ function pdfIndir(e){ e.preventDefault(); alert('Örnek ekran: gerçek portalda 
 // ?ornek ile gelindiyse (reklam / ana sayfa bağlantısı) örnek ekranı doğrudan aç
 if(new URLSearchParams(location.search).has('ornek')) $('ornekGiris').click();
 </script>
+<script defer src="sayac.js?v=1"></script>
 </body>
 </html>

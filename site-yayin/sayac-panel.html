@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Site Sayacı · Obir</title>
+<style>
+:root{--sari:#F6D70C;--ink:#1D1D20;--krem:#F7F5EE;--soluk:#6b6b74;--cizgi:#e6e3da}
+*{box-sizing:border-box;margin:0}
+body{font-family:Nunito,system-ui,sans-serif;background:#f4f2ec;color:var(--ink);padding:16px;max-width:900px;margin:0 auto;font-variant-numeric:tabular-nums}
+h1{font-size:23px;margin:6px 0 2px}
+.alt{color:var(--soluk);font-size:14px;margin-bottom:16px}
+.sec{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;font-weight:800;border:1px solid var(--cizgi);background:#fff;color:var(--ink);border-radius:11px;padding:10px 14px;cursor:pointer;min-height:44px}
+button[aria-pressed=true]{background:var(--ink);color:var(--sari);border-color:var(--ink)}
+.kutular{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+.kutu{background:#fff;border:1px solid var(--cizgi);border-radius:16px;padding:14px}
+.kutu b{display:block;font-size:30px;line-height:1.1}
+.kutu span{color:var(--soluk);font-size:14px;font-weight:700}
+.kutu.ana{background:var(--ink);color:var(--sari);border-color:var(--ink)}
+.kutu.ana span{color:#cfcabd}
+h2{font-size:17px;margin:18px 0 8px}
+.tablo{background:#fff;border:1px solid var(--cizgi);border-radius:16px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid #efece3;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+tr:last-child td{border-bottom:0}
+th{color:var(--soluk);font-size:13px}
+label{display:flex;gap:9px;align-items:center;margin-top:12px;font-size:15px}
+label input[type=checkbox]{width:20px;height:20px;flex:none}
+#giris{max-width:380px;margin:12vh auto 0;background:#fff;border:1px solid var(--cizgi);border-radius:20px;padding:24px}
+#giris input{width:100%;font:inherit;font-size:17px;padding:12px;border:2px solid var(--cizgi);border-radius:12px;margin:12px 0}
+#giris button{width:100%;background:var(--sari);border-color:var(--sari)}
+.hata{color:#b3261e;font-weight:700;min-height:20px;margin-top:8px;font-size:14px}
+.not{color:var(--soluk);font-size:13.5px;line-height:1.5;margin:18px 0}
+@media(max-width:560px){th,td{padding:9px 7px;font-size:13px}th{font-size:11.5px}td:first-child{min-width:104px}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<form id="giris" hidden>
+  <h1>Site sayacı</h1>
+  <p class="alt" id="girisAlt">Devam etmek için panel şifresini girin.</p>
+  <input type="password" id="sifre" autocomplete="current-password" aria-label="Panel şifresi">
+  <button type="submit">Giriş</button>
+  <p class="hata" id="hata" role="alert"></p>
+</form>
+
+<main id="panel" hidden>
+  <h1>Site sayacı</h1>
+  <p class="alt" id="zaman"></p>
+  <div class="sec" id="sec">
+    <button data-a="2s">Son 2 saat</button><button data-a="bugun">Bugün</button><button data-a="dun">Dün</button><button data-a="7">7 gün</button><button data-a="30">30 gün</button>
+    <button id="yenile" type="button">Yenile</button>
+  </div>
+  <div class="kutular" id="kutular"></div>
+  <h2>Nereden geldiler?</h2>
+  <div class="tablo"><table><thead><tr><th>Kaynak</th><th>Ziyaret</th><th>WhatsApp</th><th>Telefon</th><th>Form</th><th>Bursluluk</th></tr></thead><tbody id="kaynaklar"></tbody></table></div>
+  <h2>Hangi sayfalar?</h2>
+  <div class="tablo"><table><thead><tr><th>Sayfa</th><th>Görüntüleme</th></tr></thead><tbody id="sayfalar"></tbody></table></div>
+  <h2 id="saatBas">Saatlere göre</h2>
+  <div class="tablo"><table><thead><tr><th id="saatKol">Saat</th><th>Ziyaret</th><th>WhatsApp</th><th>Form</th></tr></thead><tbody id="saatler"></tbody></table></div>
+  <label><input type="checkbox" id="yurtdisi"> Yurt dışını da say (çoğu reklam botu)</label>
+  <label><input type="checkbox" id="sayma"> Bu cihazdaki ziyaretlerimi sayma</label>
+  <p class="not">Ziyaret = siteye dışarıdan giriş. WhatsApp ve telefon = düğmeye basma; mesajın gönderildiği anlamına gelmez. Çerez, isim ve IP kaydedilmez; aynı kişi iki kez girerse iki ziyaret sayılır.</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const ADLAR = {'ig-kulup-a':'Reklam · A görsel','ig-kulup-b':'Reklam · B görsel','ig-kulup-video':'Reklam · Reels video','ig-kulup':'Reklam · eski gri','ig-kulup-hikaye':'Reklam · eski hikâye',
+  instagram:'Instagram (reklam dışı)',facebook:'Facebook (reklam dışı)',meta:'Meta (etiketsiz)',google:'Google',whatsapp:'WhatsApp',dogrudan:'Doğrudan / bilinmiyor','site-ici':'Site içinden',diger:'Diğer'};
+const SAYFA = {ana:'Ana sayfa',bursluluk:'Bursluluk',sonuc:'Sonuç ekranı',kvkk:'KVKK',diger:'Diğer'};
+let VERI = null, ARALIK = '2s';
+
+function gunEkle(gun, n){ const d = new Date(gun + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+// seçilen aralıktaki kayıtlar: [{gun, dilim, olay, sayfa, kaynak, ulke, n}]
+function kayitlar(){
+  const bugun = VERI.simdi.slice(0, 10), out = [];
+  let gunler, sinir = null;
+  if(ARALIK === 'bugun') gunler = [bugun];
+  else if(ARALIK === 'dun') gunler = [gunEkle(bugun, -1)];
+  else if(ARALIK === '2s'){
+    gunler = [gunEkle(bugun, -1), bugun];
+    const t = new Date(VERI.simdi.replace(' ', 'T') + ':00Z'); t.setUTCHours(t.getUTCHours() - 2);
+    sinir = t.toISOString().slice(0, 15).replace('T', ' ');
+  } else gunler = Array.from({length: +ARALIK}, (_, i) => gunEkle(bugun, -i));
+  for(const g of gunler) for(const [dilim, d] of Object.entries(VERI.gunler[g] || {})){
+    if(sinir && g + ' ' + dilim < sinir) continue;
+    for(const [a, n] of Object.entries(d)){
+      const [olay, sayfa, kaynak, ulke] = a.split('|');
+      if(ulke !== 'tr' && !$('yurtdisi').checked) continue;
+      out.push({gun: g, dilim, olay, sayfa, kaynak, n});
+    }
+  }
+  return out;
+}
+const topla = (k, f) => k.filter(f).reduce((a, x) => a + x.n, 0);
+function satir(govde, hucreler){
+  const tr = document.createElement('tr');
+  hucreler.forEach(h => { const td = document.createElement('td'); td.textContent = h; tr.appendChild(td); });
+  govde.appendChild(tr);
+}
+function ciz(){
+  const k = kayitlar(), o = ad => x => x.olay === ad;
+  $('zaman').textContent = 'Güncelleme: ' + VERI.simdi.slice(11) + ' · Türkiye saati';
+  document.querySelectorAll('#sec [data-a]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === ARALIK));
+  $('kutular').textContent = '';
+  [['Ziyaret', topla(k, o('ziyaret')), 1], ['Reklamdan gelen', topla(k, x => x.olay === 'ziyaret' && x.kaynak.startsWith('ig-'))],
+   ['Sayfa görüntüleme', topla(k, x => x.olay === 'ziyaret' || x.olay === 'sayfa')], ['WhatsApp’a basan', topla(k, o('wa'))],
+   ['Telefona basan', topla(k, o('tel'))], ['Form gönderen', topla(k, o('form'))], ['Bursluluk başvurusu', topla(k, o('burs'))],
+   ['Sonuç ekranı girişi', topla(k, o('sonuc-giris'))], ['Randevu talebi', topla(k, o('randevu'))]]
+  .forEach(([ad, n, ana]) => { const d = document.createElement('div'); d.className = 'kutu' + (ana ? ' ana' : '');
+    const b = document.createElement('b'), s = document.createElement('span'); b.textContent = n; s.textContent = ad; d.append(b, s); $('kutular').appendChild(d); });
+  const bos = (id, n) => { if(!$(id).children.length) satir($(id), ['Bu aralıkta kayıt yok', ...Array(n).fill('')]); };
+  $('kaynaklar').textContent = '';
+  [...new Set(k.map(x => x.kaynak))].map(a => [a, topla(k, x => x.kaynak === a && x.olay === 'ziyaret')]).sort((a, b) => b[1] - a[1])
+    .forEach(([a, z]) => satir($('kaynaklar'), [ADLAR[a] || a, z, ...['wa', 'tel', 'form', 'burs'].map(e => topla(k, x => x.kaynak === a && x.olay === e))]));
+  bos('kaynaklar', 5);
+  $('sayfalar').textContent = '';
+  Object.keys(SAYFA).map(s => [s, topla(k, x => x.sayfa === s && (x.olay === 'ziyaret' || x.olay === 'sayfa'))]).filter(x => x[1]).sort((a, b) => b[1] - a[1])
+    .forEach(([s, n]) => satir($('sayfalar'), [SAYFA[s], n]));
+  bos('sayfalar', 1);
+  const gunluk = ARALIK === '7' || ARALIK === '30';
+  $('saatBas').textContent = gunluk ? 'Günlere göre' : 'Saatlere göre'; $('saatKol').textContent = gunluk ? 'Gün' : 'Saat';
+  $('saatler').textContent = '';
+  const grup = x => gunluk ? x.gun : x.gun + ' ' + x.dilim.slice(0, 2);
+  [...new Set(k.map(grup))].sort().reverse().forEach(g => {
+    const p = k.filter(x => grup(x) === g);
+    satir($('saatler'), [gunluk ? g.split('-').reverse().join('.') : g.slice(11) + ':00', topla(p, o('ziyaret')), topla(p, o('wa')), topla(p, o('form'))]);
+  });
+  bos('saatler', 3);
+}
+async function yukle(sifre){
+  const v = new URLSearchParams(); if(sifre) v.set('sifre', sifre);
+  let c = null;
+  try { const r = await fetch('sayac-veri.php', {method: 'POST', body: v, cache: 'no-store'}); c = await r.json(); } catch(e) {}
+  if(c && c.ok){
+    // PHP boş diziyi [] gönderir
+    VERI = c; if(Array.isArray(VERI.gunler)) VERI.gunler = {};
+    $('giris').hidden = true; $('panel').hidden = false; $('sifre').value = ''; ciz(); return;
+  }
+  $('panel').hidden = true; $('giris').hidden = false;
+  $('hata').textContent = c ? c.mesaj : 'Sunucuya ulaşılamadı.';
+}
+$('giris').addEventListener('submit', e => { e.preventDefault(); yukle($('sifre').value); });
+$('sec').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(b){ ARALIK = b.dataset.a; ciz(); } });
+$('yenile').addEventListener('click', () => yukle());
+$('yurtdisi').addEventListener('change', ciz);
+try { $('sayma').checked = localStorage.getItem('obir_sayma') === '1'; } catch(e) {}
+$('sayma').addEventListener('change', e => { try { e.target.checked ? localStorage.setItem('obir_sayma', '1') : localStorage.removeItem('obir_sayma'); } catch(_) {} });
+yukle();
+</script>
+</body>
+</html>
