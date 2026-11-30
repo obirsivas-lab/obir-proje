@@ -147,6 +147,27 @@ label{display:block;font-size:13px;font-weight:800;color:#d9d6cb;margin:0 0 7px;
 .pdf-btn{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--ink);background:#f1eee6;padding:8px 12px;border-radius:10px;white-space:nowrap}
 .pdf-btn:hover{background:var(--sari)}
 
+.rnd-ac{display:inline-flex;align-items:center;gap:9px;background:var(--sari);color:var(--ink);font-weight:900;font-size:15.5px;padding:14px 18px;border-radius:14px;position:relative}
+.rnd-ac:hover{filter:brightness(1.05)}
+.rnd{margin:auto;border:1px solid #3d3d44;border-radius:22px;background:var(--ink);color:var(--krem);padding:24px 20px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+.rnd::backdrop{background:rgba(0,0,0,.6)}
+.rnd form{position:relative}
+.rnd h2{font-size:23px;font-weight:900;padding-right:40px}
+.rnd-alt{color:#b9b6ab;font-size:14.5px;font-weight:600;margin:4px 0 16px;line-height:1.5}
+.rnd-alt b{color:var(--krem)}
+.rnd .alan input,.rnd .alan textarea{width:100%;font:inherit;font-size:16px;font-weight:700;letter-spacing:0;padding:12px 14px;border-radius:12px;border:2px solid rgba(255,255,255,.14);background:rgba(0,0,0,.25);color:#fff;outline:none;resize:vertical}
+.rnd .alan input:focus,.rnd .alan textarea:focus{border-color:var(--sari)}
+.rnd-zaman{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.rnd-zaman label{margin:0;cursor:pointer;position:relative}
+.rnd-zaman input{position:absolute;opacity:0}
+.rnd-zaman span{display:block;padding:9px 13px;border-radius:11px;border:1.5px solid #4a4a52;font-size:14px;color:var(--krem)}
+.rnd-zaman input:checked+span{background:var(--sari);border-color:var(--sari);color:var(--ink)}
+.rnd-zaman input:focus-visible+span{outline:2px solid #fff;outline-offset:2px}
+.rnd-kvkk{display:flex;gap:10px;align-items:flex-start;font-size:13px;font-weight:600;line-height:1.45;margin-bottom:14px}
+.rnd-kvkk input{width:20px;height:20px;flex:none;accent-color:var(--sari)}
+.rnd-kvkk a{color:var(--sari)}
+.rnd-kapat{position:absolute;right:-6px;top:-8px;width:40px;height:40px;font-size:28px;line-height:1;color:#cfcabd}
+.rnd [hidden]{display:none}
 .destek{margin-top:36px;background:var(--ink);color:var(--krem);border-radius:22px;padding:22px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;position:relative;overflow:hidden}
 .destek .kavis{width:300px;height:300px;right:-150px;bottom:-200px;border-color:var(--sari) transparent transparent transparent;opacity:.5}
 .destek div{flex:1;min-width:220px}
@@ -321,14 +342,43 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
     </section>
 
     <div class="destek gor"><div class="kavis"></div>
-      <div><b>Sonuçlar hakkında konuşalım</b><span>Rehberlik öğretmenimiz öğrencinizin gelişimini sizinle birlikte değerlendirsin.</span></div>
-      <a class="wa" href="https://wa.me/905332298058?text=Merhaba%2C%20deneme%20sonu%C3%A7lar%C4%B1%20hakk%C4%B1nda%20g%C3%B6r%C3%BC%C5%9Fmek%20istiyorum." target="_blank" rel="noopener">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .7.5l.9 2.2c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.6.3.1.2.1.8-.2 1.5Z"/></svg>
-        WhatsApp'tan yazın</a>
+      <div><b>Sonuçları rehberlikle değerlendirin</b><span>Randevu talebinizi bırakın; rehberlik öğretmenimiz sizi arayıp uygun bir zaman belirlesin.</span></div>
+      <button class="rnd-ac" id="rndAc" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+        Rehberlikten randevu isteyin</button>
     </div>
   </main>
   <footer>© 2026 Obir Kurs Merkezi · Sonuçlar yayınevi verilerine dayanır</footer>
 </section>
+
+<dialog class="rnd" id="rnd" aria-labelledby="rndBaslik">
+  <form id="rndForm" novalidate>
+    <button class="rnd-kapat" type="button" id="rndKapat" aria-label="Kapat">×</button>
+    <h2 id="rndBaslik">Rehberlik randevusu</h2>
+    <p class="rnd-alt">Öğrenci: <b id="rndOgr"></b></p>
+    <label for="rndAd">Veli adı soyadı</label>
+    <div class="alan"><input id="rndAd" maxlength="80" autocomplete="name"></div>
+    <label for="rndTel">Telefon</label>
+    <div class="alan"><input id="rndTel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="05__ ___ __ __"></div>
+    <label>Size uygun zaman</label>
+    <div class="rnd-zaman">
+      <label><input type="radio" name="zaman" value="farketmez" checked><span>Fark etmez</span></label>
+      <label><input type="radio" name="zaman" value="haftaici"><span>Hafta içi gündüz</span></label>
+      <label><input type="radio" name="zaman" value="aksam"><span>Hafta içi akşam</span></label>
+      <label><input type="radio" name="zaman" value="haftasonu"><span>Hafta sonu</span></label>
+    </div>
+    <label for="rndNot">Notunuz (isteğe bağlı)</label>
+    <div class="alan"><textarea id="rndNot" maxlength="500" rows="2" placeholder="Görüşmek istediğiniz konu"></textarea></div>
+    <label class="rnd-kvkk"><input type="checkbox" id="rndKvkk"><span><a href="kvkk.html" target="_blank">KVKK Aydınlatma Metni</a>'ni okudum; randevu için aranmayı ve bilgilerimin bu amaçla aktarılmasını kabul ediyorum.</span></label>
+    <p class="hata-yazi" id="rndHata" role="alert"></p>
+    <button class="btn-sari" type="submit" id="rndBtn">Randevu talebi gönder</button>
+  </form>
+  <div class="rnd-tamam" id="rndTamam" hidden>
+    <h2>Teşekkürler</h2>
+    <p class="rnd-alt" id="rndTamamYazi"></p>
+    <button class="btn-sari" type="button" id="rndBitti">Tamam</button>
+  </div>
+</dialog>
 
 <script>
 /* ---------- ÖRNEK VERİ (gerçek öğrenci değildir) ---------- */
@@ -451,7 +501,41 @@ $('ornekGiris').addEventListener('click', () => {
   ({DERSLER, DENEMELER, GUCLU, ZAYIF} = ORNEK);
   paneliAc(ORNEK.ad, ORNEK.sube);
 });
+/* ---------- rehberlik randevu talebi ---------- */
+const rnd = $('rnd');
+$('rndAc').addEventListener('click', () => {
+  $('rndForm').hidden = false; $('rndTamam').hidden = true; $('rndHata').textContent = '';
+  $('rndOgr').textContent = $('ogrAd').textContent;
+  rnd.showModal();
+});
+['rndKapat','rndBitti'].forEach(x => $(x).addEventListener('click', () => rnd.close()));
+rnd.addEventListener('click', e => { if(e.target === rnd) rnd.close(); });
+$('rndForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const hata = m => { $('rndHata').textContent = m; };
+  const ad = $('rndAd').value.trim(), tel = $('rndTel').value.trim(), rakam = tel.replace(/[^0-9]/g, '');
+  if(ad.length < 3) return hata('Lütfen adınızı ve soyadınızı yazın.');
+  if(rakam.length < 10 || rakam.length > 12) return hata('Lütfen geçerli bir telefon numarası yazın.');
+  if(!$('rndKvkk').checked) return hata('Lütfen KVKK onay kutusunu işaretleyin.');
+  hata('');
+  const tamam = m => { $('rndTamamYazi').textContent = m; $('rndForm').hidden = true; $('rndTamam').hidden = false; };
+  if(ornekMod) return tamam('Bu örnek ekran olduğu için talep gönderilmedi. Gerçek girişte talebiniz kurumumuza ulaşır.');
+  const b = $('rndBtn'); b.disabled = true; b.textContent = 'Gönderiliyor…';
+  try {
+    const v = new FormData();
+    v.append('oturum', OTURUM); v.append('ad', ad); v.append('tel', tel); v.append('kvkk', '1');
+    v.append('not', $('rndNot').value.trim());
+    v.append('zaman', document.querySelector('input[name=zaman]:checked').value);
+    const y = await fetch('randevu.php', {method:'POST', body:v, cache:'no-store'});
+    let c = null; try { c = await y.json(); } catch(_) {}
+    if(!c || !c.ok) return hata(c ? c.mesaj : 'Şu an gönderilemedi. Lütfen bizi arayın: 0533 229 80 58');
+    $('rndForm').reset(); tamam(c.mesaj);
+  } catch(_) { hata('Bağlantı kurulamadı. Lütfen tekrar deneyin ya da bizi arayın: 0533 229 80 58'); }
+  finally { b.disabled = false; b.textContent = 'Randevu talebi gönder'; }
+});
+
 $('cikis').addEventListener('click', () => {
+  $('rndForm').reset();
   $('panel').classList.remove('acik'); $('giris').style.display='flex'; $('ornekBant').style.display='none';
   $('tc').value=''; $('dt').value=''; $('hata').textContent=''; window.scrollTo(0,0);
   DENEMELER = []; ornekMod = false; OTURUM = '';

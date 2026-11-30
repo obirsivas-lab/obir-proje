@@ -1,6 +1,7 @@
 User-agent: *
 Disallow: /sonuc.html
 Disallow: /iletisim.php
+Disallow: /randevu.php
 Disallow: /burs-basvuru.php
 Disallow: /burs-durum.php
 Disallow: /_form-ortak.php
