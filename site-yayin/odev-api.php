@@ -51,6 +51,21 @@ function soru_gorunumu($test) {
     return array_map(function ($s) { return ['tip' => tip($s), 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'], 'sec' => $s['sec'] ?? []]; }, $test['sorular']);
 }
 
+// Haftalık ders programı ve öğrencinin kendi devamsızlık kayıtları
+function ders_ve_devam($oid, $grup) {
+    $d = json_oku(odev_klasor() . '/ders.json', []);
+    $kd = json_oku(odev_klasor() . '/personel.json', []);
+    $kd = is_array($kd) ? ($kd['kisiler'] ?? []) : [];
+    $l = [];
+    foreach (is_array($d) ? ($d['dersler'] ?? []) : [] as $x) {
+        if ($grup === '' || $x['grup'] !== $grup) continue;
+        $p = $kd[$x['pid']] ?? null;
+        $l[] = ['g' => $x['g'], 'saat' => $x['saat'], 'ders' => $x['ders'], 'hoca' => $p['ad'] ?? '', 'foto' => $p['foto'] ?? ''];
+    }
+    $v = json_oku(odev_klasor() . '/devam-ogrenci/' . $oid . '.json', []);
+    return ['dersler' => $l, 'devam' => (object)(is_array($v) ? $v : [])];
+}
+
 $islem = (string)($_POST['islem'] ?? 'liste');
 
 if ($islem === 'liste') {
@@ -95,7 +110,7 @@ if ($islem === 'liste') {
     usort($program, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
     usort($kitap, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
-    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program]);
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program] + ders_ve_devam($oid, $grup));
 }
 
 // ---- bundan sonrası tek bir online testle ilgili ----
@@ -133,7 +148,7 @@ $y = json_oku($yol, []);
 if (!is_array($y)) ret('Kaydınız okunamadı. Lütfen kurumumuza bildirin.', 500);
 $yapildi = !empty($y['gonderildi']);
 if (!$yapildi && !sorumlu($o, $oid, $grup, bitti_mi($o))) ret('Ödev bulunamadı.', 404);
-$bilgi = ['id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'kaynak' => $test['kaynak'] ?? '', 'bitis' => $o['bitis']];
+$bilgi = ['id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'kaynak' => $test['kaynak'] ?? '', 'bitis' => $o['bitis'], 'sayfa' => ($test['bicim'] ?? '') === 'sayfa' ? (int)$test['sayfa'] : 0];
 
 if ($islem === 'ac') {
     if ($yapildi) tamam(['test' => $bilgi, 'sorular' => soru_gorunumu($test), 'sonuc' => sonuc_gorunumu($o, $test, $y)]);

@@ -2,7 +2,7 @@
 // Kurum tarafı: portal-araclari/odev.py buradan ödev gönderir, kontrol sonucu işler, yedek çeker.
 // Her istek, yalnızca kurum bilgisayarında ve sunucuda (obir-odev/anahtar.txt) duran gizli anahtarla imzalıdır.
 // Anahtar hiçbir zaman ağdan geçmez; eski istek yeniden gönderilemez (zaman + tek kullanımlık sayı).
-require __DIR__ . '/_odev-ortak.php';
+require __DIR__ . '/_personel-ortak.php';
 
 function ret($kod = 403) { usleep(300000); cevap(['ok' => false, 'mesaj' => 'Yetkisiz istek.'], $kod); }
 function hatali($m, $kod = 400) { cevap(['ok' => false, 'mesaj' => $m], $kod); }
@@ -121,6 +121,7 @@ switch ($g['islem'] ?? '') {
             foreach ($p['ogrenciler'] as $og) if (!empty($og['oid']) && in_array($og['grup'] ?? '', $temiz['grup'], true)) $temiz['uyeler'][] = $og['oid'];
             if (!$temiz['uyeler']) hatali('Sunucuda bu gruplarda öğrenci yok; ödev kaydedilmedi.');
         }
+        if (isset($eskiO['kim'])) $temiz['kim'] = $eskiO['kim'];
         $depo['odevler'][$id] = $temiz;
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         // cevap anahtarı düzeltildiyse gönderilmiş yanıtlar yeni anahtarla yeniden puanlanır
@@ -209,6 +210,7 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         @unlink($k . '/test/' . $id . '.json');
         @unlink($k . '/programgun/' . $id . '.json');
+        for ($i = 1; $i <= 20; $i++) @unlink($k . '/testsayfa/' . $id . '-' . $i . '.jpg');
         for ($i = 1; $i <= 20; $i++) foreach (['jpg', 'png', 'pdf'] as $x) @unlink($k . '/program/' . $id . '-' . $i . '.' . $x);
         cevap(['ok' => true, 'toplam' => count($depo['odevler'])]);
 
@@ -249,7 +251,62 @@ switch ($g['islem'] ?? '') {
         foreach ($yazilacak as $yol => $y) if (!json_yaz($yol, $y)) hatali('Yazılamadı; tekrar gönderin.', 500);
         cevap(['ok' => true, 'islenen' => $adet]);
 
+    case 'personel_yaz':                   // öğretmen portalı kadrosu: {kisiler: {pid: {ad, gorev, foto, roller[], aktif}}} ; şifreler ayrı dosyadadır, etkilenmez
+        $temizK = [];
+        foreach (is_array($g['kisiler'] ?? null) ? $g['kisiler'] : [] as $pid => $x) {
+            if (!preg_match('/^[a-z0-9-]{3,40}$/', (string)$pid) || yazi($x['ad'] ?? '', 60) === '') hatali('Kadro satırı hatalı: ' . yazi((string)$pid, 40));
+            $temizK[$pid] = ['ad' => yazi($x['ad'], 60), 'gorev' => yazi($x['gorev'] ?? '', 60), 'foto' => preg_match('#^assets/kadro/[a-z0-9-]+\.jpg$#', $x['foto'] ?? '') ? $x['foto'] : '',
+                             'roller' => array_values(array_intersect(['ogretmen', 'rehberlik', 'yonetim', 'devamsizlik'], is_array($x['roller'] ?? null) ? $x['roller'] : [])), 'aktif' => !empty($x['aktif'])];
+        }
+        if (!$temizK) hatali('Kadro boş.');
+        if (!json_yaz($k . '/personel.json', ['kisiler' => $temizK])) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'kisi' => count($temizK)]);
+
+    case 'davet_yaz':                      // {pid, ozet: sha256(kod)} ; kodun kendisi sunucuya gönderilmez
+        $kl = json_oku($k . '/personel.json', ['kisiler' => []]);
+        $pid = (string)($g['pid'] ?? '');
+        if (!isset($kl['kisiler'][$pid]) || !preg_match('/^[a-f0-9]{64}$/', (string)($g['ozet'] ?? ''))) hatali('Geçersiz davet.');
+        $dv = json_oku($k . '/personel-davet.json', []);
+        if (!is_array($dv)) hatali('Davet dosyası okunamıyor.', 500);
+        $dv[$pid] = ['ozet' => $g['ozet'], 'bitis' => time() + 7 * 86400];
+        if (!json_yaz($k . '/personel-davet.json', $dv)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true]);
+
+    case 'ders_yaz':                       // {dersler: [{grup, sinif, g, saat, ders, pid}]}
+        $dl = []; $gruplar = [];
+        foreach (is_array($g['dersler'] ?? null) ? $g['dersler'] : [] as $x) {
+            if (!is_int($x['g'] ?? null) || $x['g'] < 1 || $x['g'] > 7 || !preg_match('/^\d{2}:\d{2}$/', $x['saat'] ?? '') || yazi($x['grup'] ?? '', 60) === '' || yazi($x['ders'] ?? '', 60) === '') hatali('Ders satırı hatalı.');
+            $dl[] = ['grup' => yazi($x['grup'], 60), 'g' => $x['g'], 'saat' => $x['saat'], 'ders' => yazi($x['ders'], 60), 'pid' => preg_match('/^[a-z0-9-]{0,40}$/', $x['pid'] ?? '') ? $x['pid'] : ''];
+            $gruplar[yazi($x['grup'], 60)] = yazi($x['sinif'] ?? $x['grup'], 60);
+        }
+        if (!$dl) hatali('Ders programı boş.');
+        $oz = [];
+        foreach (is_array($g['ozel'] ?? null) ? $g['ozel'] : [] as $x) {
+            if (!is_int($x['g'] ?? null) || $x['g'] < 1 || $x['g'] > 7 || !preg_match('/^\d{2}:\d{2}$/', $x['saat'] ?? '') || yazi($x['ad'] ?? '', 60) === '' || !preg_match('/^[a-z0-9-]{3,40}$/', $x['pid'] ?? '')) hatali('Özel ders satırı hatalı.');
+            $oz[] = ['g' => $x['g'], 'saat' => $x['saat'], 'ad' => yazi($x['ad'], 60), 'pid' => $x['pid']];
+        }
+        if (!json_yaz($k . '/ders.json', ['dersler' => $dl, 'ozel' => $oz, 'gruplar' => $gruplar, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'ders' => count($dl), 'sinif' => count($gruplar)]);
+
+    case 'veli_yaz':                       // {veliler: {oid: [{ad, tel: 905XXXXXXXXX}]}}
+        $vl = [];
+        foreach (is_array($g['veliler'] ?? null) ? $g['veliler'] : [] as $oid => $l) {
+            if (!preg_match('/^[a-f0-9]{24}$/', (string)$oid) || !is_array($l)) hatali('Veli satırı hatalı.');
+            foreach (array_slice($l, 0, 2) as $x) {
+                if (!preg_match('/^905\d{9}$/', $x['tel'] ?? '')) hatali('Telefon hatalı; hiçbiri işlenmedi.');
+                $vl[$oid][] = ['ad' => yazi($x['ad'] ?? '', 80), 'tel' => $x['tel']];
+            }
+        }
+        if (!$vl) hatali('Veli listesi boş.');
+        if (!json_yaz($k . '/veli.json', $vl)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'ogrenci' => count($vl)]);
+
+    case 'eksik':
+        cevap(['ok' => true] + eksik_odevler());
+
     case 'yedek':
+        $dev = [];
+        foreach (glob($k . '/devam/*.json') ?: [] as $y) $dev[basename($y, '.json')] = json_oku($y, null);
         $kitap = []; $test = []; $yanit = []; $prog = [];
         $oku = function ($y) {
             $v = json_oku($y, null);
@@ -261,6 +318,6 @@ switch ($g['islem'] ?? '') {
         foreach (glob($k . '/test/*.json') ?: [] as $y) $test[basename($y, '.json')] = $oku($y);
         foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'program' => (object)$prog, 'test' => (object)$test, 'yanit' => (object)$yanit]);
+               'program' => (object)$prog, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit]);
 }
 hatali('Bilinmeyen işlem.');

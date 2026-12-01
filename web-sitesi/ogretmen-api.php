@@ -1,0 +1,462 @@
+<?php
+// Öğretmen portalı servisi (ogretmen.html). Şifreler yalnız özet olarak saklanır; veli telefonu yalnız devamsızlık yetkisine gider.
+require __DIR__ . '/_personel-ortak.php';
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') pdur('Geçersiz istek.', 405);
+if (($_SERVER['HTTP_X_OBIR'] ?? '') !== '1' || stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) pdur('Geçersiz istek.', 400);   // başka siteden gönderilemesin
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > (isset($_COOKIE['obir_ogretmen']) ? 3500000 : 20000)) pdur('Dosya çok büyük.', 413);
+$g = json_decode((string)file_get_contents('php://input'), true);
+if (!is_array($g)) pdur('Geçersiz istek.');
+$islem = (string)($g['islem'] ?? '');
+
+function metni($v, $n) {
+    if (!is_string($v)) return '';
+    $v = trim((string)preg_replace('/[\x00-\x1F]+/', ' ', $v));
+    return preg_match('/^.{0,' . $n . '}/us', $v, $m) ? $m[0] : '';
+}
+
+// ---------------- giriş ----------------
+if ($islem === 'kadro') {
+    $sf = dosya_json('personel-sifre.json');
+    $l = [];
+    foreach (kadro() as $pid => $k) if (!empty($k['aktif'])) $l[] = ['pid' => (string)$pid, 'ad' => $k['ad'], 'gorev' => $k['gorev'] ?? '', 'foto' => $k['foto'] ?? '', 'kurulu' => isset($sf[$pid])];
+    cevap(['ok' => true, 'kadro' => $l]);
+}
+if ($islem === 'giris' || $islem === 'kur') {
+    $pid = (string)($g['pid'] ?? '');
+    $k = kadro()[$pid] ?? null;
+    // yanlış deneme kilidi: kişi+IP başına 5 / 15 dk, kişi başına 30 / saat
+    $kilit = kilitle();
+    if (!$kilit) pdur('Şu an giriş yapılamıyor.', 503);
+    $ip = hash('sha256', 'ogretmen' . ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? ''));
+    $dn = json_oku(odev_klasor() . '/giris-deneme.json', []);
+    if (!is_array($dn)) $dn = [];
+    $dn = array_values(array_filter($dn, function ($x) { return $x['z'] > time() - 3600; }));
+    $kisiIp = count(array_filter($dn, function ($x) use ($pid, $ip) { return $x['p'] === $pid && $x['i'] === $ip && $x['z'] > time() - 900; }));
+    $kisi = count(array_filter($dn, function ($x) use ($pid) { return $x['p'] === $pid; }));
+    $ipTop = count(array_filter($dn, function ($x) use ($ip) { return $x['i'] === $ip && $x['z'] > time() - 900; }));
+    if ($kisiIp >= 5 || $kisi >= 30 || $ipTop >= 20) pdur('Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.', 429);
+    $hata = function ($m) use (&$dn, $pid, $ip, $kilit) {
+        if (count($dn) < 2000) $dn[] = ['p' => substr($pid, 0, 40), 'i' => $ip, 'z' => time()];
+        dosya_yaz('giris-deneme.json', $dn);
+        kilit_ac($kilit);
+        usleep(400000);
+        pdur($m, 403);
+    };
+    $sfl = dosya_json('personel-sifre.json');
+    if ($islem === 'giris') {
+        $sifre = (string)($g['sifre'] ?? '');
+        $ozet = $sfl[$pid]['ozet'] ?? '$2y$10$usesomesillystringforsalttttttttttttttttttttttttttttt';
+        $dogru = password_verify(substr($sifre, 0, 200), $ozet);
+        if (!$k || empty($k['aktif']) || !isset($sfl[$pid]) || !$dogru) $hata('Şifre yanlış.');
+    } else {
+        $kod = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', (string)($g['kod'] ?? '')));
+        $davet = dosya_json('personel-davet.json');
+        $d = $davet[$pid] ?? null;
+        if (!$k || empty($k['aktif']) || !is_array($d) || $d['bitis'] < time() || !hash_equals($d['ozet'], hash('sha256', $kod))) $hata('Davet kodu geçersiz ya da süresi dolmuş.');
+        $sifre = (string)($g['sifre'] ?? '');
+        if (strlen($sifre) < 8 || strlen($sifre) > 72) pdur('Şifre en az 8 karakter olmalı.', 422);
+        $sfl[$pid] = ['ozet' => password_hash($sifre, PASSWORD_BCRYPT), 'surum' => bin2hex(random_bytes(8)), 'zaman' => date('c')];
+        dosya_yaz('personel-sifre.json', $sfl);
+        unset($davet[$pid]);
+        dosya_yaz('personel-davet.json', $davet);
+    }
+    $dn = array_values(array_filter($dn, function ($x) use ($pid, $ip) { return !($x['p'] === $pid && $x['i'] === $ip); }));
+    dosya_yaz('giris-deneme.json', $dn);
+    oturum_ac($pid);
+    cevap(['ok' => true]);
+}
+if ($islem === 'cikis') {
+    $j = (string)($_COOKIE['obir_ogretmen'] ?? '');
+    if (preg_match('/^[a-f0-9]{64}$/', $j)) @unlink(odev_klasor() . '/oturum/' . hash('sha256', $j) . '.json');
+    cerez_yaz('', time() - 3600);
+    cevap(['ok' => true]);
+}
+
+// ---------------- buradan sonrası giriş ister ----------------
+$ben = personel();
+$bugun = date('Y-m-d');
+
+if ($islem === 'ben') {
+    $dersler = array_values(array_filter(ders_programi()['dersler'] ?? [], function ($x) use ($ben) { return ($x['pid'] ?? '') === $ben['pid']; }));
+    $y = [];
+    foreach (yetkili_gruplar($ben) as $gr => $d) $y[] = ['grup' => (string)$gr, 'ad' => grup_adi($gr), 'dersler' => $d, 'sayi' => count(grup_listesi($gr))];
+    usort($y, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
+    $ozel = array_map(function ($x) { return $x + ['ozel' => true]; }, ders_programi()['ozel'] ?? []);
+    $kendi = [];
+    foreach ($dersler as $x) $kendi[$x['grup']][$x['ders']] = true;
+    foreach ($y as &$s) { $s['kendi'] = isset($kendi[$s['grup']]); $s['kendiDers'] = array_keys($kendi[$s['grup']] ?? []); }
+    unset($s);
+    usort($y, function ($a, $b) { return ($b['kendi'] <=> $a['kendi']) ?: strnatcmp($a['ad'], $b['ad']); });
+    $dersler = array_merge($dersler, array_values(array_filter($ozel, function ($x) use ($ben) { return $x['pid'] === $ben['pid']; })));
+    $tum = [];
+    if (rol($ben, 'yonetim')) {
+        $adlar = array_map(function ($k) { return $k['ad']; }, kadro());
+        $tum = array_map(function ($x) use ($adlar) { return $x + ['hoca' => $adlar[$x['pid']] ?? '']; }, array_merge(ders_programi()['dersler'] ?? [], $ozel));
+    }
+    cevap(['ok' => true, 'bugun' => $bugun, 'kisi' => ['pid' => $ben['pid'], 'ad' => $ben['ad'], 'gorev' => $ben['gorev'] ?? '', 'foto' => $ben['foto'] ?? '', 'roller' => $ben['roller'] ?? []],
+           'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y]);
+}
+
+// ---------------- kitap ödevi ----------------
+function kitap_gorunum($id, $o, $k) {
+    $s = json_oku(odev_klasor() . '/kitap/' . $id . '.json', []);
+    if (!is_array($s)) $s = [];
+    $n = count($o['uyeler'] ?? []);
+    $say = array_count_values(array_intersect_key($s, array_flip($o['uyeler'] ?? [])));
+    return ['id' => (string)$id, 'grup' => $o['grup'], 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'kitap' => $o['kitap'], 'bolum' => $o['bolum'], 'not' => $o['not'] ?? '',
+            'verildi' => $o['verildi'], 'kontrol' => $o['kontrol'], 'ogrenci' => $n, 'isaretli' => array_sum($say), 'say' => (object)$say,
+            'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $k['pid']];
+}
+function kitap_bul($g, $ben) {
+    $id = (string)($g['id'] ?? '');
+    $depo = dosya_json('odevler.json', ['odevler' => []]);
+    $o = preg_match('/^[a-z0-9-]{4,40}$/', $id) ? ($depo['odevler'][$id] ?? null) : null;
+    if (!$o || $o['tur'] !== 'kitap' || !odev_yetkisi($ben, $o)) pdur('Ödev bulunamadı.', 404);
+    return [$id, $o, $depo];
+}
+if ($islem === 'kitap_liste') {
+    $l = []; $kitaplar = [];
+    foreach (dosya_json('odevler.json', ['odevler' => []])['odevler'] as $id => $o) {
+        if ($o['tur'] !== 'kitap') continue;
+        if (!odev_yetkisi($ben, $o)) continue;
+        $kitaplar[$o['kitap']] = true;
+        if ($o['kontrol'] >= date('Y-m-d', strtotime('-60 days'))) $l[] = kitap_gorunum($id, $o, $ben);
+    }
+    usort($l, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
+    cevap(['ok' => true, 'bugun' => $bugun, 'odevler' => $l, 'kitaplar' => array_keys($kitaplar)]);
+}
+if ($islem === 'kitap_ver') {
+    $y = yetkili_gruplar($ben);
+    $gr = array_values(array_unique(array_filter(is_array($g['grup'] ?? null) ? $g['grup'] : [], 'is_string')));
+    $ders = metni($g['ders'] ?? '', 60); $kitap = metni($g['kitap'] ?? '', 120); $bolum = metni($g['bolum'] ?? '', 200);
+    if (!$gr) pdur('Sınıf seçin.', 422);
+    foreach ($gr as $x) if (!in_array($ders, $y[$x] ?? [], true)) pdur(grup_adi($x) . ' sınıfının bu dersine giremiyorsunuz.', 403);
+    if ($kitap === '' || $bolum === '') pdur('Kitap ve test aralığını yazın.', 422);
+    $kt = $g['kontrol'] ?? '';
+    if (!tarih_mi($kt) || $kt < $bugun || $kt > date('Y-m-d', strtotime('+60 days'))) pdur('Kontrol günü bugün ya da sonrası olmalı.', 422);
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $depo = dosya_json('odevler.json', ['odevler' => []]);
+    $yeni = [];
+    foreach ($gr as $x) {                  // her sınıfa ayrı ödev: kontrol sınıf sınıf yapılır
+        $uye = array_keys(grup_listesi($x));
+        if (!$uye) pdur(grup_adi($x) . ' sınıfında öğrenci yok.', 422);
+        foreach ($depo['odevler'] as $o) if ($o['tur'] === 'kitap' && $o['grup'] === [$x] && $o['ders'] === $ders && $o['kitap'] === $kitap && $o['bolum'] === $bolum && $o['kontrol'] === $kt) pdur('Bu ödev ' . grup_adi($x) . ' için zaten verilmiş.', 409);
+        $id = 'k' . date('ymd') . '-' . bin2hex(random_bytes(4));
+        $depo['odevler'][$id] = ['tur' => 'kitap', 'grup' => [$x], 'ders' => $ders, 'not' => metni($g['not'] ?? '', 400), 'verildi' => $bugun, 'kitap' => $kitap, 'bolum' => $bolum,
+                                 'kontrol' => $kt, 'uyeler' => $uye, 'kim' => $ben['pid'], 'zaman' => date('c')];
+        $yeni[] = $id;
+    }
+    dosya_yaz('odevler.json', $depo);
+    cevap(['ok' => true, 'adet' => count($yeni)]);
+}
+if ($islem === 'kitap_sil') {
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    [$id, $o, $depo] = kitap_bul($g, $ben);
+    if (($o['kim'] ?? '') !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Bu ödevi yalnız veren öğretmen ya da yönetim silebilir.', 403);
+    if (is_file(odev_klasor() . '/kitap/' . $id . '.json')) pdur('Kontrolü başlamış ödev silinemez.', 409);
+    unset($depo['odevler'][$id]);
+    dosya_yaz('odevler.json', $depo);
+    cevap(['ok' => true]);
+}
+if ($islem === 'kontrol_ac' || $islem === 'kontrol_yaz') {
+    $kilit = $islem === 'kontrol_yaz' ? kilitle() : true;
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    [$id, $o, $depo] = kitap_bul($g, $ben);
+    $yol = 'kitap/' . $id . '.json';
+    $s = dosya_json($yol);
+    if ($islem === 'kontrol_yaz') {
+        if (!rol($ben, 'yonetim') && $bugun > date('Y-m-d', strtotime($o['kontrol'] . ' +14 days'))) pdur('Kontrol süresi geçti; değişiklik için yönetime bildirin.', 403);
+        $deg = is_array($g['sonuc'] ?? null) ? $g['sonuc'] : [];
+        if (!$deg || count($deg) > 60) pdur('Geçersiz istek.');
+        foreach ($deg as $oid => $d) {
+            if (!in_array((string)$oid, $o['uyeler'], true) || !in_array($d, ['yapti', 'yarim', 'yapmadi', 'gelmedi', null], true)) pdur('Geçersiz istek.');
+            if ($d === null) unset($s[$oid]); else $s[$oid] = $d;
+        }
+        if ($s) dosya_yaz($yol, $s); else @unlink(odev_klasor() . '/' . $yol);
+        $iz = dosya_json('kitap-iz/' . $id . '.json');
+        $iz[] = ['z' => date('c'), 'kim' => $ben['pid'], 'deg' => $deg];
+        dosya_yaz('kitap-iz/' . $id . '.json', array_slice($iz, -400));
+        cevap(['ok' => true, 'isaretli' => count($s)]);
+    }
+    $adlar = [];
+    foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = $x['ad'];
+    $sira = array_keys(grup_listesi($o['grup'][0] ?? ''));
+    $oids = array_values(array_unique(array_merge(array_intersect($sira, $o['uyeler']), $o['uyeler'])));
+    $devam = dosya_json('devam/' . $o['kontrol'] . '.json', ['kayit' => []])['kayit'] ?? [];
+    $l = [];
+    foreach ($oids as $oid) if (isset($adlar[$oid])) $l[] = ['oid' => $oid, 'ad' => $adlar[$oid], 'd' => $s[$oid] ?? null, 'yok' => ($devam[$oid]['d'] ?? '') === 'gelmedi'];
+    cevap(['ok' => true, 'odev' => kitap_gorunum($id, $o, $ben), 'ogrenciler' => $l]);
+}
+
+// ---------------- online test ----------------
+// Öğretmen sayfa görsellerini (PDF tarayıcıda görsele çevrilir) ve cevap anahtarını yükler; öğrenci sayfaya bakıp şık işaretler.
+function anahtar_temiz($v, $n, $sik) {
+    if (!is_array($v) || count($v) !== $n) return null;
+    $h = substr('ABCDE', 0, $sik); $t = [];
+    foreach (array_values($v) as $x) { if (!is_string($x) || strlen($x) !== 1 || strpos($h, $x) === false) return null; $t[] = $x; }
+    return $t;
+}
+function test_bul($g, $ben) {
+    $id = (string)($g['id'] ?? '');
+    $depo = dosya_json('odevler.json', ['odevler' => []]);
+    $o = preg_match('/^[a-z0-9-]{4,40}$/', $id) ? ($depo['odevler'][$id] ?? null) : null;
+    if (!$o || $o['tur'] !== 'online' || !odev_yetkisi($ben, $o)) pdur('Test bulunamadı.', 404);
+    $t = dosya_json('test/' . $id . '.json');
+    if (empty($t['sorular'])) pdur('Test okunamadı.', 503);
+    return [$id, $o, $depo, $t];
+}
+function test_yanitlari($id) {
+    $l = [];
+    foreach (glob(odev_klasor() . '/yanit/' . $id . '/*.json') ?: [] as $y) { $v = json_oku($y, null); if (is_array($v)) $l[basename($y, '.json')] = $v; }
+    return $l;
+}
+// 4. katman: en az 5 gönderim varsa, başarılı yarının %60'ı ve tüm sınıfın çoğunluğu aynı YANLIŞ şıkta birleşiyorsa soru şüphelidir
+function supheli_sorular($t, $yanitlar) {
+    $g = array_values(array_filter($yanitlar, function ($y) { return !empty($y['gonderildi']); }));
+    if (count($g) < 5) return [];
+    usort($g, function ($a, $b) { return ($b['dogru'] ?? 0) <=> ($a['dogru'] ?? 0); });
+    $ust = array_slice($g, 0, max(3, (int)ceil(count($g) / 2)));
+    $sonuc = [];
+    foreach ($t['sorular'] as $i => $s) {
+        if (tip($s) !== 'sec') continue;
+        $n = (string)($i + 1);
+        $say = function ($l) use ($n) { $d = []; foreach ($l as $y) { $c = $y['cevap'][$n] ?? null; if ($c !== null) $d[$c] = ($d[$c] ?? 0) + 1; } arsort($d); return $d; };
+        $u = $say($ust); $h = $say($g);
+        $en = array_key_first($u);
+        if ($en === null || $en === $s['dogru'] || $u[$en] < 0.6 * count($ust) || array_key_first($h) !== $en || $h[$en] < 0.5 * count($g)) continue;
+        if (($t['onayli'][$n] ?? '') === $s['dogru']) continue;      // öğretmen "anahtar doğru" demiş
+        $sonuc[$n] = ['anahtar' => $s['dogru'], 'ogrenci' => $en, 'oran' => (int)round($h[$en] * 100 / count($g))];
+    }
+    return $sonuc;
+}
+if ($islem === 'test_liste') {
+    $l = [];
+    foreach (dosya_json('odevler.json', ['odevler' => []])['odevler'] as $id => $o) {
+        if ($o['tur'] !== 'online' || !odev_yetkisi($ben, $o) || substr($o['bitis'], 0, 10) < date('Y-m-d', strtotime('-60 days'))) continue;
+        $t = dosya_json('test/' . $id . '.json', ['sorular' => []]);
+        $yn = test_yanitlari($id);
+        $bt = array_filter($yn, function ($y) { return !empty($y['gonderildi']); });
+        $yz = array_filter(array_map(function ($y) { return $y['yuzde'] ?? null; }, $bt), 'is_int');
+        $l[] = ['id' => (string)$id, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'baslik' => $o['baslik'], 'soru' => $o['soru'], 'bitis' => $o['bitis'],
+                'ogrenci' => count($o['uyeler'] ?? []), 'bitiren' => count($bt), 'ortalama' => $yz ? (int)round(array_sum($yz) / count($yz)) : null, 'supheli' => count(supheli_sorular($t, $yn)),
+                'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $ben['pid'], 'bitti' => time() >= strtotime($o['bitis'])];
+    }
+    usort($l, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
+    cevap(['ok' => true, 'bugun' => $bugun, 'testler' => $l]);
+}
+if ($islem === 'test_taslak') {
+    if (!yetkili_gruplar($ben)) pdur('Dersine girdiğiniz sınıf yok.', 403);
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $benimT = 0;
+    foreach (glob(odev_klasor() . '/taslak/*.json') ?: [] as $y) {      // yayınlanmamış eski yüklemeler temizlenir
+        $v = json_oku($y, []); $ti = basename($y, '.json');
+        if ((int)($v['z'] ?? 0) < time() - 86400) { foreach (glob(odev_klasor() . '/testsayfa/' . $ti . '-*.jpg') ?: [] as $s) @unlink($s); @unlink($y); }
+        elseif (($v['kim'] ?? '') === $ben['pid']) $benimT++;
+    }
+    if ($benimT >= 20) pdur('Çok fazla yarım yükleme var. Daha sonra tekrar deneyin.', 429);
+    $id = 't' . date('ymd') . '-' . bin2hex(random_bytes(6));
+    dosya_yaz('taslak/' . $id . '.json', ['kim' => $ben['pid'], 'z' => time()]);
+    cevap(['ok' => true, 'id' => $id]);
+}
+function taslak_bul($g, $ben) {
+    $id = (string)($g['id'] ?? '');
+    $t = preg_match('/^t\d{6}-[a-f0-9]{12}$/', $id) ? json_oku(odev_klasor() . '/taslak/' . $id . '.json', null) : null;
+    if (!is_array($t) || $t['kim'] !== $ben['pid']) pdur('Yükleme bulunamadı; baştan başlayın.', 404);
+    return $id;
+}
+if ($islem === 'test_sayfa') {
+    $id = taslak_bul($g, $ben);
+    $n = $g['n'] ?? 0;
+    $ham = base64_decode((string)($g['veri'] ?? ''), true);
+    if (!is_int($n) || $n < 1 || $n > 20 || $ham === false || strlen($ham) < 500 || strlen($ham) > 2500000) pdur('Sayfa okunamadı.', 422);
+    $b = @getimagesizefromstring($ham);
+    if (strncmp($ham, "\xFF\xD8\xFF", 3) !== 0 || !$b || $b[2] !== IMAGETYPE_JPEG || $b[0] < 200 || $b[0] > 5000 || $b[1] > 8000) pdur('Sayfa görseli geçersiz.', 422);
+    $d = odev_klasor() . '/testsayfa';
+    if (!is_dir($d) && !@mkdir($d, 0700, true)) pdur('Kaydedilemedi.', 500);
+    $yol = $d . '/' . $id . '-' . $n . '.jpg';
+    if (@file_put_contents($yol . '.yeni', $ham) !== strlen($ham) || !@rename($yol . '.yeni', $yol)) pdur('Kaydedilemedi.', 500);
+    @chmod($yol, 0600);
+    cevap(['ok' => true]);
+}
+if ($islem === 'test_yayinla') {
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $id = taslak_bul($g, $ben);
+    $y = yetkili_gruplar($ben);
+    $gr = array_values(array_unique(array_filter(is_array($g['grup'] ?? null) ? $g['grup'] : [], 'is_string')));
+    $ders = metni($g['ders'] ?? '', 60); $bas = metni($g['baslik'] ?? '', 120); $bitis = (string)($g['bitis'] ?? '');
+    $n = $g['soru'] ?? 0; $sik = $g['sik'] ?? 4; $sayfa = $g['sayfa'] ?? 0;
+    if (!$gr) pdur('Sınıf seçin.', 422);
+    foreach ($gr as $x) if (!in_array($ders, $y[$x] ?? [], true)) pdur(grup_adi($x) . ' sınıfının bu dersine giremiyorsunuz.', 403);
+    if ($bas === '') pdur('Testin konusunu yazın.', 422);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $bitis) || !tarih_mi(substr($bitis, 0, 10)) || strtotime($bitis) < time() + 3600 || strtotime($bitis) > time() + 60 * 86400) pdur('Son gün en az 1 saat sonrası olmalı.', 422);
+    if (!is_int($n) || $n < 1 || $n > 60 || !in_array($sik, [3, 4, 5], true)) pdur('Soru sayısı hatalı.', 422);
+    if (!is_int($sayfa) || $sayfa < 1 || $sayfa > 20) pdur('Test sayfası yükleyin.', 422);
+    for ($i = 1; $i <= $sayfa; $i++) if (!is_file(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg')) pdur($i . '. sayfa yüklenmemiş.', 422);
+    $a1 = anahtar_temiz($g['anahtar'] ?? null, $n, $sik); $a2 = anahtar_temiz($g['anahtar2'] ?? null, $n, $sik);      // 1. katman
+    if (!$a1) pdur('Cevap anahtarında boş ya da geçersiz şık var.', 422);
+    if (!$a2) pdur('Cevap anahtarının ikinci kontrolü eksik.', 422);                                                    // 2. katman
+    $fark = [];
+    foreach ($a1 as $i => $x) if ($x !== $a2[$i]) $fark[] = $i + 1;
+    if ($fark) pdur('İki anahtar farklı: ' . implode(', ', $fark) . '. soru', 422, ['fark' => $fark]);
+    $kz = is_array($g['kazanim'] ?? null) ? array_values($g['kazanim']) : [];
+    $sorular = [];
+    foreach ($a1 as $i => $x) $sorular[] = ['tip' => 'sec', 'metin' => '', 'kok' => ($i + 1) . '. soru', 'sec' => str_split(substr('ABCDE', 0, $sik)), 'dogru' => $x, 'kabul' => [], 'olasi' => [], 'olcut' => [],
+                                             'kazanim' => metni($kz[$i] ?? '', 200) ?: $bas, 'hatirlatma' => '', 'cozum' => ''];
+    $uye = [];
+    foreach ($gr as $x) $uye = array_merge($uye, array_keys(grup_listesi($x)));
+    if (!$uye) pdur('Seçilen sınıflarda öğrenci yok.', 422);
+    $depo = dosya_json('odevler.json', ['odevler' => []]);
+    dosya_yaz('test/' . $id . '.json', ['kaynak' => '', 'bicim' => 'sayfa', 'sayfa' => $sayfa, 'sorular' => $sorular]);
+    $depo['odevler'][$id] = ['tur' => 'online', 'grup' => $gr, 'ders' => $ders, 'not' => metni($g['not'] ?? '', 400), 'verildi' => $bugun, 'baslik' => $bas, 'bitis' => $bitis, 'soru' => $n,
+                             'sayfa' => $sayfa, 'uyeler' => array_values(array_unique($uye)), 'kim' => $ben['pid'], 'zaman' => date('c')];
+    dosya_yaz('odevler.json', $depo);
+    @unlink(odev_klasor() . '/taslak/' . $id . '.json');
+    for ($i = $sayfa + 1; $i <= 20; $i++) @unlink(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg');
+    cevap(['ok' => true, 'id' => $id, 'ogrenci' => count($uye)]);
+}
+if ($islem === 'test_rapor') {
+    [$id, $o, , $t] = test_bul($g, $ben);
+    $yn = test_yanitlari($id);
+    $adlar = [];
+    foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = [$x['ad'], $x['grup'] ?? ''];
+    $l = [];
+    foreach ($o['uyeler'] ?? [] as $oid) {
+        if (!isset($adlar[$oid])) continue;
+        $x = $yn[$oid] ?? null;
+        $l[] = ['ad' => $adlar[$oid][0], 'sinif' => grup_adi($adlar[$oid][1]), 'durum' => !$x ? 'yok' : (empty($x['gonderildi']) ? 'yarim' : 'bitti'), 'dogru' => $x['dogru'] ?? null, 'yanlis' => $x['yanlis'] ?? null,
+                'bos' => $x['bos'] ?? null, 'yuzde' => $x['yuzde'] ?? null, 'duzeltilen' => $x['duzeltilen'] ?? 0];
+    }
+    $bt = array_filter($yn, function ($x) { return !empty($x['gonderildi']); });
+    $sorular = [];
+    foreach ($t['sorular'] as $i => $s) {
+        $d = []; $dg = 0;
+        foreach ($bt as $x) { $c = $x['cevap'][(string)($i + 1)] ?? null; $dr = soru_durumu($s, $x, (string)($i + 1)); if ($dr === 'dogru') $dg++; if (tip($s) === 'sec') $d[$c ?? 'boş'] = ($d[$c ?? 'boş'] ?? 0) + 1; }
+        ksort($d);
+        $sorular[] = ['n' => $i + 1, 'tip' => tip($s), 'anahtar' => $s['dogru'] ?? '', 'dogru' => $dg, 'dagilim' => (object)$d, 'kazanim' => $s['kazanim'], 'sik' => count($s['sec'] ?? [])];
+    }
+    cevap(['ok' => true, 'id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'bitis' => $o['bitis'], 'bitiren' => count($bt),
+           'ogrenciler' => $l, 'sorular' => $sorular, 'supheli' => (object)supheli_sorular($t, $yn)]);
+}
+if ($islem === 'test_anahtar') {           // cevabı düzelt (herkes yeniden puanlanır) ya da "anahtar doğru" diye onayla
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    [$id, $o, , $t] = test_bul($g, $ben);
+    $n = $g['n'] ?? 0; $yeni = (string)($g['dogru'] ?? '');
+    $s = is_int($n) ? ($t['sorular'][$n - 1] ?? null) : null;
+    if (!$s || tip($s) !== 'sec' || strlen($yeni) !== 1 || strpos(substr('ABCDE', 0, count($s['sec'])), $yeni) === false) pdur('Geçersiz istek.');
+    $t['iz'][] = ['z' => date('c'), 'kim' => $ben['pid'], 'n' => $n, 'eski' => $s['dogru'], 'yeni' => $yeni];
+    if ($yeni !== $s['dogru']) { $t['sorular'][$n - 1]['dogru'] = $yeni; $t['sorular'][$n - 1]['cozum'] = ''; }
+    $t['onayli'][(string)$n] = $yeni;
+    dosya_yaz('test/' . $id . '.json', $t);
+    $yen = 0;
+    foreach (test_yanitlari($id) as $oid => $x) {
+        if (empty($x['gonderildi'])) continue;
+        $z = degerlendir($t, $x);
+        if ($z != $x) { dosya_yaz('yanit/' . $id . '/' . $oid . '.json', $z); $yen++; }
+    }
+    cevap(['ok' => true, 'yenidenPuanlanan' => $yen]);
+}
+if ($islem === 'test_sil') {
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    [$id, $o, $depo] = test_bul($g, $ben);
+    if (($o['kim'] ?? '') !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Bu testi yalnız yükleyen öğretmen ya da yönetim silebilir.', 403);
+    if (glob(odev_klasor() . '/yanit/' . $id . '/*.json')) pdur('Öğrencilerin başladığı test silinemez.', 409);
+    unset($depo['odevler'][$id]);
+    dosya_yaz('odevler.json', $depo);
+    @unlink(odev_klasor() . '/test/' . $id . '.json');
+    for ($i = 1; $i <= 20; $i++) @unlink(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg');
+    cevap(['ok' => true]);
+}
+
+// ---------------- haftalık yükleme takibi (yönetim) ----------------
+// Son günü / kontrolü bu haftaya (Pzt–Paz) denk gelen ödevler o haftanındır. Pazartesi 12.00'den sonra yüklenen "geç" sayılır.
+if ($islem === 'eksik') {
+    if (!rol($ben, 'yonetim')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    cevap(['ok' => true] + eksik_odevler());
+}
+
+// ---------------- devamsızlık ----------------
+if (strncmp($islem, 'devam_', 6) === 0) {
+    if (!rol($ben, 'devamsizlik')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    if ($islem === 'devam_ozet') {
+        $gunler = [];
+        for ($i = 0; $i <= DEVAM_GERI; $i++) {
+            $t = date('Y-m-d', strtotime("-$i days"));
+            $v = dosya_json('devam/' . $t . '.json', ['kayit' => [], 'bitti' => []]);
+            $l = [];
+            foreach (gun_gruplari($t) as $gr) {
+                $oids = array_keys(grup_listesi($gr));
+                if (!$oids) continue;
+                $ks = array_intersect_key($v['kayit'] ?? [], array_flip($oids));
+                $b = $v['bitti'][$gr] ?? null;
+                $l[] = ['grup' => (string)$gr, 'ad' => grup_adi($gr), 'sayi' => count($oids), 'gelmedi' => count(array_filter($ks, function ($x) { return $x['d'] === 'gelmedi'; })),
+                        'gec' => count(array_filter($ks, function ($x) { return $x['d'] === 'gec'; })),
+                        'mesajsiz' => count(array_filter($ks, function ($x) { return $x['d'] !== 'izinli' && empty($x['mesaj']); })),
+                        'bitti' => $b ? (kadro()[$b['kim']]['ad'] ?? '') . ' ' . substr($b['z'], 11, 5) : null];
+            }
+            $gunler[] = ['t' => $t, 'ad' => tr_tarih($t), 'siniflar' => $l];
+        }
+        cevap(['ok' => true, 'gunler' => $gunler]);
+    }
+    $t = devam_gunu($g['gun'] ?? '');
+    $gr = (string)($g['grup'] ?? '');
+    if (!in_array($gr, gun_gruplari($t), true)) pdur('Bu sınıfın o gün dersi yok.', 404);
+    $liste = grup_listesi($gr);
+    $yol = 'devam/' . $t . '.json';
+    if ($islem === 'devam_ac') {
+        $v = dosya_json($yol, ['kayit' => [], 'bitti' => []]);
+        $veli = dosya_json('veli.json');
+        $l = [];
+        foreach ($liste as $oid => $ad) {
+            $x = $v['kayit'][$oid] ?? null;
+            $r = ['oid' => $oid, 'ad' => $ad, 'd' => $x['d'] ?? null, 'kim' => $x ? (kadro()[$x['kim']]['ad'] ?? '') . ' ' . substr($x['z'], 11, 5) : '',
+                  'mesaj' => empty($x['mesaj']) ? null : (kadro()[$x['mesaj']['kim']]['ad'] ?? '') . ' ' . substr($x['mesaj']['z'], 11, 5), 'veli' => []];
+            // telefon ve hazır mesaj yalnız gelmeyen / geç kalan için gönderilir
+            if ($x && $x['d'] !== 'izinli') foreach ($veli[$oid] ?? [] as $vv) {
+                $r['veli'][] = ['ad' => $vv['ad'], 'wa' => 'https://wa.me/' . $vv['tel'] . '?text=' . rawurlencode(devam_mesaji($ad, $t, $x['d']))];
+            }
+            $l[] = $r;
+        }
+        $b = $v['bitti'][$gr] ?? null;
+        cevap(['ok' => true, 'gun' => $t, 'gunAd' => tr_tarih($t), 'grupAd' => grup_adi($gr), 'ogrenciler' => $l, 'bitti' => $b ? (kadro()[$b['kim']]['ad'] ?? '') . ' ' . substr($b['z'], 11, 5) : null]);
+    }
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $v = dosya_json($yol, ['kayit' => [], 'bitti' => []]);
+    $oid = (string)($g['oid'] ?? '');
+    if ($islem !== 'devam_bitir' && !isset($liste[$oid])) pdur('Öğrenci bu sınıfta değil.', 404);
+    if ($islem === 'devam_yaz') {
+        $d = $g['d'] ?? null;
+        if (!in_array($d, ['gelmedi', 'gec', 'izinli', null], true)) pdur('Geçersiz istek.');
+        $eski = $v['kayit'][$oid] ?? null;
+        if ($d === null) unset($v['kayit'][$oid]);
+        elseif (!$eski || $eski['d'] !== $d) {
+            $v['kayit'][$oid] = ['d' => $d, 'kim' => $ben['pid'], 'z' => date('c')];
+            if ($eski && !empty($eski['mesaj']) && $d !== 'izinli') $v['kayit'][$oid]['eskiMesaj'] = $eski['mesaj'];
+        }
+        $v['iz'][] = ['z' => date('c'), 'kim' => $ben['pid'], 'oid' => $oid, 'd' => $d];
+        dosya_yaz($yol, $v);
+        devam_ogrenciye($oid, $t, $d);
+        cevap(['ok' => true]);
+    }
+    if ($islem === 'devam_mesaj') {        // "gönderdim" işareti
+        if (!isset($v['kayit'][$oid]) || $v['kayit'][$oid]['d'] === 'izinli') pdur('Bu öğrenci için mesaj kaydı tutulamaz.', 409);
+        if (!empty($g['geri'])) unset($v['kayit'][$oid]['mesaj']);
+        else $v['kayit'][$oid]['mesaj'] = ['kim' => $ben['pid'], 'z' => date('c')];
+        dosya_yaz($yol, $v);
+        cevap(['ok' => true]);
+    }
+    if ($islem === 'devam_bitir') {
+        if (!empty($g['geri'])) unset($v['bitti'][$gr]);
+        else $v['bitti'][$gr] = ['kim' => $ben['pid'], 'z' => date('c')];
+        dosya_yaz($yol, $v);
+        cevap(['ok' => true]);
+    }
+}
+pdur('Geçersiz istek.');

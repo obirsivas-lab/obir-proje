@@ -218,3 +218,35 @@ dialog.od-pencere::backdrop{background:rgba(20,20,24,.6)}
 .odg .od-btn{margin-top:14px}
 .odg-yok{font-weight:700;color:var(--soluk)}
 @media(max-width:720px){.odg-ust{padding:16px 16px 12px}.odg-gunler{padding:0 12px 14px;gap:5px}.odg-ic{padding:14px 14px 18px}}
+
+/* dersler ve devamsızlık */
+.od-sekmeler>div{overflow-x:auto;scrollbar-width:none}
+.od-sekmeler>div::-webkit-scrollbar{display:none}
+.od-sekme{flex:none}
+.od-sekme[hidden]{display:none}
+.od-dgun{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px}
+.od-dgun button{flex:1 0 auto;background:#f1eee6;border-radius:12px;padding:8px 13px;font-weight:800;font-size:14.5px;min-height:46px}
+.od-dgun button small{display:block;font-size:11px;font-weight:800}
+.od-dgun button[aria-pressed=true]{background:var(--ink);color:var(--sari)}
+.od-dersler{list-style:none;display:grid;gap:8px}
+.od-dersler li{display:flex;align-items:center;gap:13px;background:#faf9f5;border-radius:14px;padding:10px 14px}
+.od-dersler time{font-weight:900;font-size:16.5px;min-width:52px;line-height:1.15}
+.od-dersler time small{display:block;font-size:12.5px;font-weight:700;color:var(--soluk)}
+.od-dersler img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 15%}
+.od-dersler b{display:block;font-size:16px;font-weight:900}.od-dersler span{font-size:13.5px;font-weight:700;color:#55555d}
+.od-devam{list-style:none;margin-top:12px}
+.od-devam li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--cizgi);font-weight:800;font-size:15px}
+@media(max-width:720px){.od-sekmeler>div{justify-content:flex-start}}
+
+/* sayfalı test */
+.ots{background:#fff;border:1px solid var(--cizgi);border-radius:18px;overflow:hidden;margin-bottom:12px}
+.ots-ust{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 16px;font-weight:800;font-size:14px;color:var(--soluk);border-bottom:1px solid var(--cizgi)}
+.ots-ust button{font-weight:900;font-size:14px;background:#f1eee6;color:var(--ink);border-radius:10px;padding:9px 14px;min-height:42px}
+.ots-ic{height:56vh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#e9e6dd}
+.ots-ic figure{margin:0 0 8px}
+.ots-ic img{display:block;width:100%;height:auto;background:#fff}
+.ots-ic.buyuk img{width:210%;max-width:none}
+.od-secler.yan{display:flex;gap:8px}
+.od-secler.yan .od-sec{flex:1;justify-content:center;flex-direction:column;gap:3px;padding:9px 4px;min-height:58px}
+.od-secler.yan .od-sec em{margin:0;font-size:11px;white-space:normal;text-align:center;line-height:1.15}
+@media(max-width:720px){.ots-ic{height:44vh}}

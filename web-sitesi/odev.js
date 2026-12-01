@@ -49,6 +49,7 @@
   panel.querySelector('.ust').insertAdjacentHTML('afterend', `
     <nav class="od-sekmeler" id="odSekmeler" style="display:none" aria-label="Portal bölümleri"><div>
       <button class="od-sekme aktif" type="button" data-b="deneme">Denemeler</button>
+      <button class="od-sekme" type="button" data-b="ders" id="odSekmeDers" hidden>Dersler</button>
       <button class="od-sekme" type="button" data-b="test">Testler <b id="odSayiT" hidden></b></button>
       <button class="od-sekme" type="button" data-b="kitap"><span>Kitap<span class="od-genis"> Ödevleri</span></span> <b id="odSayiK" hidden></b></button>
       <button class="od-sekme" type="button" data-b="program">Rehberlik <b id="odSayiP" hidden></b></button>
@@ -221,20 +222,39 @@
     const r = e.target.closest('.odp-resim'); if (r) r.classList.toggle('buyuk');
   });
 
+  // ---- dersler ve devamsızlık ----
+  let dersGun = 0;
+  const ekDk = (s, dk) => { const [a, b] = s.split(':').map(Number), t = a * 60 + b + dk; return `${Math.floor(t / 60)}.${String(t % 60).padStart(2, '0')}`; };
+  function dersCiz() {
+    const n = gun(veri.bugun).getDay() || 7, gl = [1,2,3,4,5,6,7].filter(x => veri.dersler.some(d => d.g === x));
+    let g = dersGun && gl.includes(dersGun) ? dersGun : gl.includes(n) ? n : (gl.find(x => x > n) || gl[0]);
+    const l = veri.dersler.filter(d => d.g === g).sort((a, b) => a.saat < b.saat ? -1 : 1);
+    const ad = x => GUN[x % 7];
+    const program = gl.length ? `<section class="od-karne"><h4>Ders programı</h4><div class="od-dgun">${gl.map(x => `<button type="button" data-dgun="${x}" aria-pressed="${x === g}">${ad(x)}${x === n ? '<small>Bugün</small>' : ''}</button>`).join('')}</div>
+      <ol class="od-dersler">${l.map(d => `<li><time>${d.saat.replace(':', '.')}<small>${ekDk(d.saat, 40)}</small></time>${d.foto ? `<img src="${esc(d.foto)}" alt="">` : ''}<div><b>${esc(d.ders)}</b><span>${esc(d.hoca)}</span></div></li>`).join('')}</ol>${l.length ? `<p>Çıkış ${ekDk(l[l.length - 1].saat, 40)}</p>` : ''}</section>` : '';
+    const k = Object.entries(veri.devam || {}).sort((a, b) => a[0] < b[0] ? 1 : -1), bd = donem(veri.bugun), ay = veri.bugun.slice(0, 7);
+    const say = (f, d) => k.filter(x => f(x[0]) && x[1] === d).length;
+    const DV = {gelmedi: ['Gelmedi', 'kotu'], gec: ['Geç geldi', 'orta'], izinli: ['İzinli', '']};
+    return program + `<section class="od-karne" style="margin-top:18px"><h4>Devamsızlık</h4><div class="od-ozet"><div><span>${AY[+ay.slice(5) - 1]}: gelmediği gün</span><b>${say(t => t.slice(0, 7) === ay, 'gelmedi')}</b></div><div><span>${bd.slice(-1)}. dönem: gelmediği gün</span><b>${say(t => donem(t) === bd, 'gelmedi')}</b></div><div><span>${bd.slice(-1)}. dönem: geç kaldığı gün</span><b>${say(t => donem(t) === bd, 'gec')}</b></div></div>${
+      k.length ? `<ul class="od-devam">${k.slice(0, 60).map(([t, d]) => `<li><span>${tarih(t)}</span><span class="od-rozet ${DV[d][1]}">${DV[d][0]}</span></li>`).join('')}</ul>` : '<p>Kayıtlı devamsızlık yok.</p>'}</section>`;
+  }
+
   function listeCiz() {
+    el('odSekmeDers').hidden = !(veri.dersler.length || Object.keys(veri.devam).length);
     [['odSayiP', yeniProgram().length], ['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
+    if (acikSekme === 'ders') { alan.innerHTML = dersCiz(); return; }
     if (acikSekme === 'program') { alan.innerHTML = programCiz(); return; }
     alan.innerHTML = ozet() + (acikSekme === 'kitap'
       ? haftalar(veri.kitap, kitapKart, kitaplar(), 'Henüz kitap ödevi verilmedi.')
       : haftalar(veri.online, testKart, testler(), 'Henüz test verilmedi.'));
   }
-  alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); const pb = e.target.closest('[data-prog]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-gun]')) { const x = e.target.closest('[data-gun]').dataset.gun; seciliGun = x; listeCiz(); alan.querySelector(`[data-gun="${x}"]`).focus({preventScroll: true}); } else if (pb) programAc(pb.dataset.prog, pb); else if (e.target.closest('[data-rnd]')) el('rndAc').click(); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
+  alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); const pb = e.target.closest('[data-prog]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-dgun]')) { dersGun = +e.target.closest('[data-dgun]').dataset.dgun; listeCiz(); alan.querySelector(`[data-dgun="${dersGun}"]`).focus({preventScroll: true}); } else if (e.target.closest('[data-gun]')) { const x = e.target.closest('[data-gun]').dataset.gun; seciliGun = x; listeCiz(); alan.querySelector(`[data-gun="${x}"]`).focus({preventScroll: true}); } else if (pb) programAc(pb.dataset.prog, pb); else if (e.target.closest('[data-rnd]')) el('rndAc').click(); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
 
   async function listeGetir(uyar) {
     try {
       const c = await iste('liste');
       if (!c.acik) { el('odSekmeler').style.display = 'none'; return; }
-      veri = {program: [], ...c};
+      veri = {program: [], dersler: [], devam: {}, ...c};
       el('odSekmeler').style.display = '';
       listeCiz();
       if (uyar && (bekleyenOnline().length || bekleyenKitap().length || yeniProgram().length)) uyariAc();
@@ -273,6 +293,8 @@
     try {
       const c = await iste('ac', {id});
       t = {id, bilgi: c.test, sorular: c.sorular, cevap: {...(c.taslak || {})}, sonuc: c.sonuc || null, i: 0, degisti: false, duzelt: null};
+      t.sayfaUrl = [];
+      if (t.bilgi.sayfa) sayfalariGetir(t);
       if (!t.sonuc) { const ilk = t.sorular.findIndex((_, i) => !t.cevap[i+1]); t.i = ilk < 0 ? 0 : ilk; }
       else t.i = -1;                                   // -1: sonuç özeti
       test.classList.add('acik');
@@ -282,6 +304,26 @@
       if (h.message) await sor('Test açılamadı', h.message, 'Tamam', 'Kapat');
     } finally { if (dugme) dugme.disabled = false; }
   }
+  // sayfalı test: görseller bir kez indirilir
+  async function sayfalariGetir(benim) {
+    for (let i = 0; i < benim.bilgi.sayfa; i++) {
+      for (let d = 0; d < 3 && t === benim && !benim.sayfaUrl[i]; d++) {
+        try {
+          const v = new FormData(); v.append('oturum', oturum); v.append('id', benim.id); v.append('n', i + 1);
+          const r = await fetch('odev-dosya.php', {method: 'POST', body: v, cache: 'no-store'});
+          if (!r.ok) throw new Error();
+          const u = URL.createObjectURL(await r.blob());
+          if (t !== benim) return URL.revokeObjectURL(u);
+          benim.sayfaUrl[i] = u;
+        } catch (_) { await new Promise(b => setTimeout(b, 900 * (d + 1))); }
+      }
+      if (t !== benim) return;
+      const f = el('ots' + i);
+      if (f) f.innerHTML = benim.sayfaUrl[i] ? `<img src="${benim.sayfaUrl[i]}" alt="Test, ${i + 1}. sayfa">` : '<div class="od-bos">Sayfa yüklenemedi. Testten çıkıp tekrar girin; cevapların kayıtlı.</div>';
+    }
+  }
+  const sayfaKutu = () => t.bilgi.sayfa ? `<div class="ots" id="ots"><div class="ots-ust"><span>Test sayfaları</span><button type="button" data-buyut>${t.buyut ? 'Küçült' : 'Büyüt'}</button></div><div class="ots-ic${t.buyut ? ' buyuk' : ''}" id="otsIc">${
+    Array.from({length: t.bilgi.sayfa}, (_, i) => `<figure id="ots${i}">${t.sayfaUrl[i] ? `<img src="${t.sayfaUrl[i]}" alt="Test, ${i + 1}. sayfa">` : '<div class="od-bos">Yükleniyor…</div>'}</figure>`).join('')}</div></div>` : '';
   async function testKapat() {
     clearTimeout(zaman);
     if (t && !t.sonuc && t.degisti) {
@@ -291,7 +333,7 @@
     ekraniKapat();
     if (veri) listeGetir(false);
   }
-  function ekraniKapat() { t = null; test.classList.remove('acik'); test.innerHTML = ''; document.body.style.overflow = ''; }
+  function ekraniKapat() { if (t && t.sayfaUrl) t.sayfaUrl.forEach(u => u && URL.revokeObjectURL(u)); t = null; test.classList.remove('acik'); test.innerHTML = ''; document.body.style.overflow = ''; }
 
   function durumYaz(m, hata) { const d = el('odtDurum'); if (d) { d.textContent = m; d.classList.toggle('hata', !!hata); } }
   function kaydet() {                                  // kayıtlar sırayla gider, eskisi yenisini ezmez
@@ -333,7 +375,7 @@
           + (r.not ? `<div class="od-kutu"><b>Değerlendirme</b>${esc(r.not)}</div>` : '')
           + (acikDuzelt ? `<label class="od-etiket" for="odtYeni">Yeni cevabın</label><input class="od-yazi" id="odtYeni" maxlength="${uzun}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(t.duzelt || '')}">` : '');
       }
-    } else govde = '<div class="od-secler">' + s.sec.map((x, j) => {
+    } else govde = `<div class="od-secler${t.bilgi.sayfa ? ' yan' : ''}">` + s.sec.map((x, j) => {
       const h = HARF[j];
       let c = '', em = '', kapali = false;
       if (!r) c = t.cevap[i+1] === h ? ' secili' : '';
@@ -345,7 +387,7 @@
         else if (acikDuzelt && t.duzelt === h) c = ' secili';
         if (r.duzeldi && r.duzeltme === h) em = 'Düzelttin';
       }
-      return `<button class="od-sec${c}" type="button" data-h="${h}"${kapali ? ' disabled' : ''}${!r ? ` aria-pressed="${t.cevap[i+1] === h}"` : ''}><i>${h}</i><span>${bicim(x)}</span>${em ? `<em>${em}</em>` : ''}</button>`;
+      return `<button class="od-sec${c}" type="button" data-h="${h}"${kapali ? ' disabled' : ''}${!r ? ` aria-pressed="${t.cevap[i+1] === h}"` : ''}><i>${h}</i>${t.bilgi.sayfa ? '' : `<span>${bicim(x)}</span>`}${em ? `<em>${em}</em>` : ''}</button>`;
     }).join('') + '</div>';
     let alt = '';
     if (r) {
@@ -355,7 +397,7 @@
       else if (hatali && r.duzeltme && !r.duzeldi && !t.sonuc.cevaplarAcik) alt += `<div class="od-kutu">Düzeltme hakkını kullandın. Doğru cevap ${bitisYaz(t.sonuc.bitis)} itibarıyla açılacak.</div>`;
     }
     return `<div class="odt-soru"><div class="kafa"><b>${i+1}</b><span>Soru ${i+1} / ${t.sorular.length}</span></div><div class="odt-govde">
-      ${s.metin ? `<div class="odt-metin${/\[\[/.test(s.metin) ? ' numarali' : ''}">${bicim(s.metin)}</div>` : ''}<div class="odt-kok">${bicim(s.kok)}</div>${govde}${alt}</div></div>`;
+      ${s.metin ? `<div class="odt-metin${/\[\[/.test(s.metin) ? ' numarali' : ''}">${bicim(s.metin)}</div>` : ''}${t.bilgi.sayfa ? '' : `<div class="odt-kok">${bicim(s.kok)}</div>`}${govde}${alt}</div></div>`;
   }
   function ozetGovde() {
     const s = t.sonuc, tekrar = {};
@@ -367,6 +409,8 @@
       <p class="od-kutu">${s.cevaplarAcik ? 'Soru numaralarına dokunarak doğru cevapları ve çözümleri görebilirsin.' : `Kırmızı ve gri numaralara dokun: her yanlış ya da boş soru için bir düzeltme hakkın var (açık uçlu sorular hariç). Düzelttiğin her soru yarım puan kazandırır. Doğru cevapların tamamı ${bitisYaz(s.bitis)} itibarıyla açılacak.`}</p>` : ''}`;
   }
   function testCiz(yukari = true) {
+    const eskiK = el('otsIc'), kx = eskiK ? [eskiK.scrollTop, eskiK.scrollLeft] : t.kaydir;
+    if (kx) t.kaydir = kx;
     const n = t.sorular.length, son = t.i === n - 1;
     const dolu = t.sonuc ? n : harfSayisi();
     const alt = t.sonuc
@@ -374,14 +418,17 @@
       : `<button class="od-btn sade" type="button" data-g="geri"${t.i === 0 ? ' disabled' : ''}>Geri</button><span class="durum" id="odtDurum" role="status"></span>${
         son || harfSayisi() === n ? '<button class="od-btn sari" type="button" data-g="bitir">Testi bitir</button>' : ''}${son ? '' : '<button class="od-btn" type="button" data-g="ileri">İleri</button>'}`;
     test.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(t.bilgi.baslik)}<small id="odtSay">${esc(t.bilgi.ders)} · ${t.sonuc ? 'Sonuç' : `${harfSayisi()}/${n} cevaplandı`}</small></div><button class="odt-kapat" type="button" data-g="kapat">${t.sonuc ? 'Kapat' : 'Kaydet ve çık'}</button></div><div class="odt-cubuk"><i style="width:${dolu / n * 100}%"></i></div></div>
-      <div class="odt-ic"><div class="odt-nolar">${nolar()}</div>${t.i < 0 ? ozetGovde() : soruGovde(t.i)}${t.bilgi.kaynak ? `<p class="odt-kaynak">Kaynak: ${esc(t.bilgi.kaynak)}</p>` : ''}</div><div class="odt-alt"><div>${alt}</div></div>`;
-    if (yukari) test.scrollTop = 0;
+      <div class="odt-ic"><div class="odt-nolar">${nolar()}</div>${t.i < 0 ? ozetGovde() : sayfaKutu() + soruGovde(t.i)}${t.bilgi.kaynak ? `<p class="odt-kaynak">Kaynak: ${esc(t.bilgi.kaynak)}</p>` : ''}</div><div class="odt-alt"><div>${alt}</div></div>`;
+    if (yukari && !t.bilgi.sayfa) test.scrollTop = 0;
+    if (yukari && t.bilgi.sayfa && t.i < 0) test.scrollTop = 0;
+    if (el('otsIc') && t.kaydir) { el('otsIc').scrollTop = t.kaydir[0]; el('otsIc').scrollLeft = t.kaydir[1]; }
   }
   function git(i) { t.i = i; t.duzelt = null; testCiz(); }
 
   test.addEventListener('click', async e => {
     if (!t) return;
     const no = e.target.closest('[data-no]'), sec = e.target.closest('.od-sec'), g = e.target.closest('[data-g]');
+    if (e.target.closest('[data-buyut]')) { t.buyut = !t.buyut; const k = el('otsIc'); k.classList.toggle('buyuk', t.buyut); e.target.closest('[data-buyut]').textContent = t.buyut ? 'Küçült' : 'Büyüt'; return; }
     if (no) return git(+no.dataset.no);
     if (sec && !sec.disabled) {
       const h = sec.dataset.h;
@@ -436,7 +483,7 @@
 
   // ---- giriş / çıkış ----
   function temizle() {
-    nesil++; oturum = ''; veri = null; seciliGun = null; clearTimeout(zaman);
+    nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman);
     if (pencere.open) pencere.close();
     ekraniKapat(); alan.innerHTML = ''; programKapat(); el('odSayiT').hidden = el('odSayiK').hidden = el('odSayiP').hidden = true;
     el('odSekmeler').style.display = 'none'; sekme('deneme');
