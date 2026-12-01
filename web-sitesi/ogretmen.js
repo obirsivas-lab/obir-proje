@@ -304,19 +304,29 @@
   const satirla = l => { const r = []; l.slice().sort((a, b) => a.y - b.y).forEach(t => { const m = t.y + t.h / 2; let s = r.find(x => Math.abs(x.m - m) < Math.max(4, t.h * .55)); if (!s) r.push(s = {m, l: []}); s.l.push(t); }); r.forEach(s => { s.l.sort((a, b) => a.x - b.x); s.x = s.l[0].x; s.y = Math.min(...s.l.map(t => t.y)); s.alt = Math.max(...s.l.map(t => t.y + t.h * 1.15)); }); return r.sort((a, b) => a.m - b.m); };
   const birlestir = l => { let o = '', son = null; l.forEach(t => { if (son && t.x - (son.x + son.w) > son.h * .24 && !/\s$/.test(o) && !/^\s/.test(t.s)) o += ' '; o += t.s; son = t; }); return o.replace(/\s+/g, ' ').trim(); };
   const numarali = t => { const m = /^\s*soru\s*[-:]?\s*(\d{1,2})\s*[.):]?/i.exec(t) || /^\s*(\d{1,2})\s*[.)](?!\d)/.exec(t); return m ? {n: +m[1], uz: m[0].length} : null; };
-  function sutunlar(p) {                                 // [[sol, sağ], ...]
+  function sutunlar(p, eski) {                                 // [[sol, sağ], ...]
     const W = p.c.width, H = p.c.height, g = p.yazi.filter(t => t.y > H * .1 && t.y < H * .93);
-    const orta = g.filter(t => t.x < W * .485 && t.x + t.w > W * .515).length, sol = g.filter(t => t.x + t.w <= W * .515 && t.x < W * .42), sag = g.filter(t => t.x >= W * .485);
+    // iki sütunun arası sayfanın tam ortasında olmayabilir (kaymış düzen): en geniş yazısız dikey şerit
+    const kova = 240, ort = new Uint16Array(kova);
+    g.forEach(t => { for (let i = Math.max(0, Math.floor(t.x / W * kova)); i <= Math.min(kova - 1, Math.floor((t.x + t.w - 1) / W * kova)); i++) ort[i]++; });
+    let m0 = W * .485, m1 = W * .515, en = null;
+    for (let i = Math.floor(kova * .4), b = -1; i <= Math.ceil(kova * .6); i++) {
+      const bos = i < Math.ceil(kova * .6) && ort[i] <= g.length * .004;
+      if (bos && b < 0) b = i;
+      if (!bos && b >= 0) { if (!en || i - b > en[1] - en[0]) en = [b, i]; b = -1; }
+    }
+    if (!eski && en && en[1] - en[0] >= 2) { const m = (en[0] + en[1]) / 2 / kova * W; m0 = m1 = m; }
+    const orta = g.filter(t => t.x < m0 && t.x + t.w > m1).length, sol = g.filter(t => t.x + t.w <= m1 && t.x < m0 - W * .065), sag = g.filter(t => t.x >= m0);
     if (sol.length < 4 || sag.length < 4 || orta > g.length * .14) return null;
     // sağ sütunun solu: numaraların ya da en az 3 satırın hizası; sol sütunun sağı: ondan önce biten en geniş yazı
     const xs = sag.map(t => t.x).sort((x, y) => x - y), hiza = xs.find(x => xs.filter(y => Math.abs(y - x) < 7).length >= 3) ?? xs[0];
-    const nm = satirla(p.yazi.filter(t => t.x >= W * .485)).filter(r => numarali(birlestir(r.l.slice(0, 4))) && r.x > hiza - W * .06).map(r => r.x), b = Math.min(hiza, ...nm);
+    const nm = satirla(p.yazi.filter(t => t.x >= m0)).filter(r => numarali(birlestir(r.l.slice(0, 4))) && r.x > hiza - W * .06).map(r => r.x), b = Math.min(hiza, ...nm);
     const a = Math.max(...sol.map(t => t.x + t.w).filter(x => x < b - 3), W * .3), ara = b - a;
     if (ara < 4) return null;
     return [[0, a + Math.min(W * .009, ara * .4)], [b - Math.min(W * .012, ara * .4), W]];
   }
-  function sutunBul(sayfalar, sikla) {
-    const l = sayfalar.map(sutunlar), v = l.filter(Boolean);
+  function sutunBul(sayfalar, sikla, eski) {
+    const l = sayfalar.map(p => sutunlar(p, eski)), v = l.filter(Boolean);
     return sayfalar.map((p, i) => {
       const W = p.c.width;
       if (!p.yazi.length) return [[0, W]];
@@ -326,8 +336,12 @@
       return [[0, W]];
     });
   }
-  function soruBul(sayfalar) {
-    const aday = [], kol = sutunBul(sayfalar);
+  function soruBul(sayfalar) {                           // önce ölçülen sütun arası, olmazsa sayfa ortası
+    const a = soruBulK(sayfalar, false), b = soruBulK(sayfalar, true);
+    return b.length > a.length ? b : a;
+  }
+  function soruBulK(sayfalar, eski) {
+    const aday = [], kol = sutunBul(sayfalar, false, eski);
     sayfalar.forEach((p, pi) => kol[pi].forEach(([l, r], ki) => {
       const ic = p.yazi.filter(t => t.x >= l - 2 && t.x < r);
       satirla(ic).forEach(s => {
@@ -340,7 +354,7 @@
       l.forEach((a, i) => {
         if (a.n !== 1) return;
         const z = [a];
-        for (let j = i + 1; j < l.length; j++) { const b = l[j], son = z[z.length - 1]; if (b.n !== son.n + 1) continue; const e = z.find(q => q.pi === b.pi && q.ki === b.ki) || z.find(q => q.ki === b.ki); if (e && Math.abs(e.x - b.x) > b.h * 2.2) continue; z.push(b); }
+        for (let j = i + 1; j < l.length; j++) { const b = l[j], son = z[z.length - 1]; if (b.n !== son.n + 1) continue; const e = z.find(q => q.pi === b.pi && q.ki === b.ki) || z.find(q => q.ki === b.ki); if (e && Math.abs(e.x - b.x) > (e.pi === b.pi ? b.h * 2.2 : Math.max(b.h * 2.2, sayfalar[b.pi].c.width * .075))) continue;   /* çift sayfalarda kenar boşluğu kayabilir */ z.push(b); }
         if (z.length > en.length || (z.length === en.length && en.length && en[0].pi === a.pi && a.y - en[0].y < a.h * 14)) en = z;
       });
       return en;
@@ -390,6 +404,21 @@
     if (m.some(x => !x || x.length > 300 || /[-�□]/.test(x) || /(^|\s)[A-E]\s*\)/.test(x))) return sonuc;
     sonuc.metin = m; return sonuc;
   }
+  function numaraYeri(l, kalan) {
+    const ort = [];
+    for (const t of l) {
+      if (kalan <= 0) break;
+      const L = t.s.trimEnd().length, u = Math.min(1, kalan / L);
+      ort.push([t.x - 1, t.y - t.h * .1, t.x + t.w * u + (u < 1 ? 0 : t.h * .22), t.y + t.h * 1.12]);
+      kalan -= L;
+      if (u === 1 && /[.)]\s*$/.test(t.s)) break;
+    }
+    return ort;
+  }
+  function elleNumara(yazi, k) {                         // elle çizilen çerçevenin ilk satırı soru numarasıysa silinir
+    const ic = yazi.filter(t => t.x >= k[0] - 3 && t.x + t.w <= k[2] + 3 && t.y + t.h * .5 > k[1] && t.y < k[3]), s = satirla(ic)[0], m = s && numarali(birlestir(s.l.slice(0, 4)));
+    return m ? numaraYeri(s.l, m.uz) : [];
+  }
   function sorulariAyir(sayfalar, sik) {
     const z = soruBul(sayfalar), num = numaradanAyir(sayfalar, sik, z);
     if (num.length >= 3) return num;
@@ -413,14 +442,7 @@
       if (ust > ustSinir + 2 && ust < alan[1]) alan[1] = ust - 1;
       p.yazi.forEach(t => { const m = t.y + t.h / 2; if (m > alan[1] - t.h && m < a.y - a.h * .1 && t.x < a.r && t.x + t.w > a.l) ort.push([t.x - 2, t.y - t.h * .15, t.x + t.w + 2, Math.min(t.y + t.h * 1.2, a.y)]); });
       // soru numarasını sil (ekranda Obir numarası görünür)
-      let kalan = a.uz;
-      for (const t of a.sat.l) {
-        if (kalan <= 0) break;
-        const L = t.s.trimEnd().length, u = Math.min(1, kalan / L);
-        ort.push([t.x - 1, t.y - t.h * .1, t.x + t.w * u + (u < 1 ? 0 : t.h * .22), t.y + t.h * 1.12]);
-        kalan -= L;
-        if (u === 1 && /[.)]\s*$/.test(t.s)) break;
-      }
+      ort.push(...numaraYeri(a.sat.l, a.uz));
       return {p: a.pi, alan, ort, metin: sk.metin, sikY: sk.yer, yazi: !!sk.metin, uyari: !sk.tam && !sk.yok};
     });
   }
@@ -493,6 +515,7 @@
     return kes(sayfalar[q.p].c, a, q.ort || []);
   }
   // "1-B 2) C  3. D" ya da tablo (1 2 3 ... / B C D ...) ya da yalnız "BCD..." metninden anahtar çıkarır: {n: harf}; çelişki varsa harf '?'
+  const ANAHTAR_PDF = false;                             // 2026-12-01: cevap anahtarı PDF'i askıda
   function anahtarOku(metin, n) {
     const t = metin.toLocaleUpperCase('tr').replace(/İ/g, 'I'), s = {};
     const koy = (k, h) => { k = +k; if (k >= 1 && k <= n) s[k] = s[k] && s[k] !== h ? '?' : h; };
@@ -548,12 +571,12 @@
       <div class="kart"><h3 class="ara" style="margin-top:0">3. Cevap anahtarı</h3><div class="alan"><span class="et">Soru sayısı</span><div class="sayac"><button type="button" id="neksi" aria-label="Azalt">−</button><input type="text" inputmode="numeric" id="fn" value="12" aria-label="Soru sayısı"><button type="button" id="narti" aria-label="Artır">+</button></div></div>
       <div class="alan"><span class="et">Seçenek</span><div class="secim" id="fq"><button type="button" data-v="4" aria-pressed="true">A–D</button><button type="button" data-v="5" aria-pressed="false">A–E</button><button type="button" data-v="3" aria-pressed="false">A–C</button></div></div>
       <div class="alan"><span class="et">Cevapları işaretleyin</span><div id="fa1" class="optik"></div></div></div>
-      <div class="kart"><h3 class="ara" style="margin-top:0">4. Anahtarı doğrulayın</h3><p style="margin-bottom:10px">Anahtarın PDF'ini yükleyin, metnini yapıştırın ya da ikinci kez işaretleyin. İkisi aynı değilse test yayınlanmaz.</p>
-      <div class="secim" id="fy"><button type="button" data-v="pdf" aria-pressed="true">Anahtar PDF'i</button><button type="button" data-v="metin" aria-pressed="false">Metni yapıştır</button><button type="button" data-v="elle" aria-pressed="false">İkinci kez işaretle</button></div><div id="fyi" style="margin-top:12px"></div><p id="fys" class="kontrol-sonuc" role="status"></p></div>
+      <div class="kart"><h3 class="ara" style="margin-top:0">4. Anahtarı doğrulayın</h3><p style="margin-bottom:10px">Anahtara bakarak cevapları ikinci kez işaretleyin ya da anahtarın metnini yapıştırın. İkisi aynı değilse test yayınlanmaz.</p>
+      <div class="secim" id="fy">${ANAHTAR_PDF ? '<button type="button" data-v="pdf" aria-pressed="false">Anahtar PDF&#39;i</button>' : ''}<button type="button" data-v="elle" aria-pressed="true">İkinci kez işaretle</button><button type="button" data-v="metin" aria-pressed="false">Metni yapıştır</button></div><div id="fyi" style="margin-top:12px"></div><p id="fys" class="kontrol-sonuc" role="status"></p></div>
       <details class="kart"><summary style="font-weight:900;font-size:16px;cursor:pointer">Kazanımlar (isteğe bağlı)</summary><p style="margin:8px 0">Yazılmayan soruda konu adı kullanılır.</p><div id="fkz"></div></details>
       <div class="kart"><p class="uyari" id="fu" role="alert"></p><button class="btn sari tam" id="fg">Testi yayınla</button></div>`;
     const harf = () => 'ABCDE'.slice(0, f.sik), u = m => { el('fu').textContent = m; };
-    let yol = 'pdf', mesgul = false, pdfSonuc = '';
+    let yol = 'elle', mesgul = false, pdfSonuc = '';
     const optik = (a, ad, fark = []) => Array.from({length: f.n}, (_, i) => `<div class="os${fark.includes(i + 1) ? ' fark' : ''}"><b>${i + 1}</b>${[...harf()].map(h => `<button type="button" data-${ad}="${i + 1}" data-h="${h}" aria-pressed="${a[i + 1] === h}" aria-label="${i + 1}. soru ${h}">${h}</button>`).join('')}</div>`).join('');
     const fark = () => Array.from({length: f.n}, (_, i) => i + 1).filter(i => f.a1[i] && f.a2[i] && f.a1[i] !== f.a2[i]);
     const eksik = a => Array.from({length: f.n}, (_, i) => i + 1).filter(i => !a[i] || !harf().includes(a[i]));
@@ -565,7 +588,7 @@
       const uyari = /(.)\1{4,}/.test(dz.replace(/-/g, '')) ? ' Aynı şık art arda 5 kez; bilerek mi?' : '';
       p.className = 'kontrol-sonuc' + (fr.length ? ' kotu' : !e1.length && !e2.length ? ' iyi' : '');
       p.textContent = fr.length ? `Fark var: ${fr.map(i => `${i}. soru (${f.a1[i]} / ${f.a2[i]})`).join(', ')}. Doğrusunu düzeltin.` : !e1.length && !e2.length ? `İki anahtar aynı.${uyari}`
-        : e1.length === f.n ? '' : `${e1.length ? `İşaretlenmeyen: ${e1.slice(0, 12).join(', ')}. ` : ''}${e2.length && e2.length < f.n ? `Doğrulamada okunamayan: ${e2.slice(0, 12).join(', ')}.` : ''}`;
+        : e1.length === f.n ? '' : `${e1.length ? `İşaretlenmeyen: ${e1.slice(0, 12).join(', ')}. ` : ''}${e2.length && e2.length < f.n ? `${yol === 'elle' ? 'İkinci işaretlemede eksik' : 'Doğrulamada okunamayan'}: ${e2.slice(0, 12).join(', ')}.` : ''}`;
     }
     function yolCiz() {
       f.a2 = {};
@@ -596,11 +619,13 @@
     };
     const sayi = n => { f.n = Math.max(1, Math.min(60, n || 1)); el('fn').value = f.n; for (const a of [f.a1, f.a2, f.kz]) for (const k in a) if (+k > f.n) delete a[k]; if (yol === 'metin' && el('fam')) f.a2 = anahtarOku(el('fam').value, f.n); anahtarCiz(); kzCiz(); };
     const onCiz = () => {
-      el('fon').innerHTML = f.q.map((q, i) => `<div class="sq"><div class="sq-ust"><b>${i + 1}</b><span>Öğrencinin göreceği soru</span>${q.tahmin ? '<span class="rozet orta">Kontrol edin</span>' : q.uyari ? '<span class="rozet kotu">Şıkları kontrol edin</span>' : ''}</div><div class="sq-resim" id="sq${i}"></div>${q.yazi && q.metin ? `<div class="sq-sik">${q.metin.map((x, k) => `<div><i>${'ABCDE'[k]}</i><input type="text" maxlength="400" data-sik="${i}-${k}" value="${esc(x)}" aria-label="${i + 1}. soru ${'ABCDE'[k]} şıkkı"></div>`).join('')}</div>` : `<div class="sq-sik yan">${[...harf()].map(h => `<i>${h}</i>`).join('')}</div>`}
+      el('fon').innerHTML = f.q.map((q, i) => `<div class="sq"><div class="sq-ust"><b>${i + 1}</b><span>Öğrencinin göreceği soru</span>${q.tahmin ? '<span class="rozet orta">Kontrol edin</span>' : q.uyari ? '<span class="rozet kotu">Şıkları kontrol edin</span>' : ''}</div><div class="sq-resim" id="sq${i}"></div>${q.yazi && q.metin ? `<div class="sq-sik">${q.metin.map((x, k) => `<div><i>${'ABCDE'[k]}</i><textarea rows="1" maxlength="400" data-sik="${i}-${k}" aria-label="${i + 1}. soru ${'ABCDE'[k]} şıkkı">${esc(x)}</textarea></div>`).join('')}</div>` : `<div class="sq-sik yan">${[...harf()].map(h => `<i>${h}</i>`).join('')}</div>`}
         <div class="dugmeler"><button type="button" class="btn sade kucuk" data-cerceve="${i}">Çerçeveyi düzelt</button>${q.metin ? `<button type="button" class="btn sade kucuk" data-yazi="${i}">${q.yazi ? 'Şıklar görselde kalsın' : 'Şıkları yazıya çevir'}</button>` : ''}<button type="button" class="btn sade kucuk" data-cikar="${i}">Çıkar</button></div></div>`).join('');
       f.q.forEach((q, i) => { const c = soruGorsel(f.sayfalar, q); c.style.cssText = 'width:100%;max-width:520px;height:auto;display:block;margin:0 auto'; el('sq' + i).append(c); });
+      el('fon').querySelectorAll('textarea[data-sik]').forEach(boyla);
       el('fek').hidden = !f.sayfalar.length;
     };
+    const boyla = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; };
     const soruDegisti = () => { if (f.q.length) sayi(f.q.length); onCiz(); bilgi(); };
     const bilgi = () => { el('fdu').className = 'uyari bilgi'; el('fdu').textContent = f.q.length ? `${f.q.length} soru ayrıldı. Her birine göz atın.${f.q.some(q => q.tahmin) ? ' Bu dosyada soru numaraları okunamadı, sorular tahminle ayrıldı; yanlış bölünen olursa çerçevesini düzeltin ya da çıkarın.' : ''}${f.q.some(q => q.uyari) ? ` ${f.q.map((q, i) => q.uyari ? i + 1 : 0).filter(Boolean).join(', ')}. soruda şıklar eksik görünüyor; çerçeveyi düzeltin.` : ''}` : f.sayfalar.length ? 'Sorular otomatik ayrılamadı. "Elle soru ekle" ile çerçeveleyin.' : ''; };
     // tam ekran çerçeve: kutu içinden sürüklenir, köşelerinden boyutlanır; dokunmak kutuyu silmez
@@ -650,7 +675,7 @@
         else if ('z' in b.dataset) { yakin = yakin === 1 ? 1.8 : 1; b.textContent = yakin === 1 ? 'Yakınlaştır' : 'Uzaklaştır'; sayfaCiz(); }
         else if (b.dataset.c === '0') kapat();
         else if (b.dataset.c === '1') {
-          const sk = sikOku(f.sayfalar[si].yazi, k, f.sik), y = {p: si, alan: k.slice(), ort: [], metin: sk.metin, sikY: sk.yer, yazi: !!sk.metin, uyari: f.sayfalar[si].yazi.length > 0 && !sk.tam && !sk.yok};
+          const sk = sikOku(f.sayfalar[si].yazi, k, f.sik), y = {p: si, alan: k.slice(), ort: elleNumara(f.sayfalar[si].yazi, k), metin: sk.metin, sikY: sk.yer, yazi: !!sk.metin, uyari: f.sayfalar[si].yazi.length > 0 && !sk.tam && !sk.yok};
           if (i === null) f.q.push(y); else f.q[i] = y;
           kapat(); soruDegisti();
           const h = el('sq' + (i === null ? f.q.length - 1 : i)); if (h) h.scrollIntoView({block: 'center'});
@@ -678,7 +703,7 @@
       catch (h) { if (g === gecerli) { el('fdu').className = 'uyari'; el('fdu').textContent = h.message; } }
       mesgul = false;
     };
-    ic().oninput = e => { const k = e.target.dataset.kz, sk = e.target.dataset.sik; if (k) f.kz[k] = e.target.value; if (sk) { const [a, b] = sk.split('-'); f.q[a].metin[b] = e.target.value; } };
+    ic().oninput = e => { const k = e.target.dataset.kz, sk = e.target.dataset.sik; if (k) f.kz[k] = e.target.value; if (sk) { const [a, b] = sk.split('-'); e.target.value = e.target.value.replace(/[\r\n]+/g, ' '); f.q[a].metin[b] = e.target.value; boyla(e.target); } };
     ic().onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
       const v = b.dataset.v, kap = b.parentElement && b.parentElement.id;

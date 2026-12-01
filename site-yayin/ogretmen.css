@@ -148,7 +148,7 @@ dialog p{font-weight:700;color:#55555d;line-height:1.5}
 .sq-sik{display:grid;gap:7px;padding:0 14px 6px}
 .sq-sik>div{display:flex;align-items:center;gap:10px}
 .sq-sik i{font-style:normal;flex:none;width:30px;height:30px;border-radius:50%;background:#eae7dd;display:grid;place-items:center;font-weight:900;font-size:14px}
-.sq-sik input{flex:1;min-width:0;font-weight:700;font-size:15px;padding:9px 11px;border:2px solid var(--cizgi);border-radius:11px;background:#faf9f5}
+.sq-sik textarea{flex:1;resize:none;overflow:hidden;font-family:inherit;line-height:1.35;min-width:0;font-weight:700;font-size:15px;padding:9px 11px;border:2px solid var(--cizgi);border-radius:11px;background:#faf9f5}
 .sq-sik.yan{display:flex;gap:10px}
 .sq .dugmeler{padding:0 14px 14px}
 #cer{position:fixed;inset:0;z-index:50;background:#e9e6dd;display:flex;flex-direction:column}
