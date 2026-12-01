@@ -272,9 +272,9 @@ if ($islem === 'test_sayfa') {
     $id = taslak_bul($g, $ben);
     $n = $g['n'] ?? 0;
     $ham = base64_decode((string)($g['veri'] ?? ''), true);
-    if (!is_int($n) || $n < 1 || $n > 20 || $ham === false || strlen($ham) < 500 || strlen($ham) > 2500000) pdur('Sayfa okunamadı.', 422);
+    if (!is_int($n) || $n < 1 || $n > 60 || $ham === false || strlen($ham) < 500 || strlen($ham) > 2500000) pdur('Sayfa okunamadı.', 422);
     $b = @getimagesizefromstring($ham);
-    if (strncmp($ham, "\xFF\xD8\xFF", 3) !== 0 || !$b || $b[2] !== IMAGETYPE_JPEG || $b[0] < 200 || $b[0] > 5000 || $b[1] > 8000) pdur('Sayfa görseli geçersiz.', 422);
+    if (strncmp($ham, "\xFF\xD8\xFF", 3) !== 0 || !$b || $b[2] !== IMAGETYPE_JPEG || $b[0] < 120 || $b[1] < 20 || $b[0] > 5000 || $b[1] > 8000) pdur('Sayfa görseli geçersiz.', 422);
     $d = odev_klasor() . '/testsayfa';
     if (!is_dir($d) && !@mkdir($d, 0700, true)) pdur('Kaydedilemedi.', 500);
     $yol = $d . '/' . $id . '-' . $n . '.jpg';
@@ -289,14 +289,15 @@ if ($islem === 'test_yayinla') {
     $y = yetkili_gruplar($ben);
     $gr = array_values(array_unique(array_filter(is_array($g['grup'] ?? null) ? $g['grup'] : [], 'is_string')));
     $ders = metni($g['ders'] ?? '', 60); $bas = metni($g['baslik'] ?? '', 120); $bitis = (string)($g['bitis'] ?? '');
-    $n = $g['soru'] ?? 0; $sik = $g['sik'] ?? 4; $sayfa = $g['sayfa'] ?? 0;
+    $n = $g['soru'] ?? 0; $sik = $g['sik'] ?? 4; $sayfa = $g['sayfa'] ?? 0; $bicim = ($g['bicim'] ?? '') === 'soru' ? 'soru' : 'sayfa';
     if (!$gr) pdur('Sınıf seçin.', 422);
     foreach ($gr as $x) if (!in_array($ders, $y[$x] ?? [], true)) pdur(grup_adi($x) . ' sınıfının bu dersine giremiyorsunuz.', 403);
     if ($bas === '') pdur('Testin konusunu yazın.', 422);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $bitis) || !tarih_mi(substr($bitis, 0, 10)) || strtotime($bitis) < time() + 3600 || strtotime($bitis) > time() + 60 * 86400) pdur('Son gün en az 1 saat sonrası olmalı.', 422);
     if (!is_int($n) || $n < 1 || $n > 60 || !in_array($sik, [3, 4, 5], true)) pdur('Soru sayısı hatalı.', 422);
-    if (!is_int($sayfa) || $sayfa < 1 || $sayfa > 20) pdur('Test sayfası yükleyin.', 422);
-    for ($i = 1; $i <= $sayfa; $i++) if (!is_file(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg')) pdur($i . '. sayfa yüklenmemiş.', 422);
+    if ($bicim === 'soru') $sayfa = $n;
+    if (!is_int($sayfa) || $sayfa < 1 || $sayfa > ($bicim === 'soru' ? 60 : 20)) pdur('Test yükleyin.', 422);
+    for ($i = 1; $i <= $sayfa; $i++) if (!is_file(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg')) pdur($i . ($bicim === 'soru' ? '. soru' : '. sayfa') . ' yüklenmemiş.', 422);
     $a1 = anahtar_temiz($g['anahtar'] ?? null, $n, $sik); $a2 = anahtar_temiz($g['anahtar2'] ?? null, $n, $sik);      // 1. katman
     if (!$a1) pdur('Cevap anahtarında boş ya da geçersiz şık var.', 422);
     if (!$a2) pdur('Cevap anahtarının ikinci kontrolü eksik.', 422);                                                    // 2. katman
@@ -304,19 +305,25 @@ if ($islem === 'test_yayinla') {
     foreach ($a1 as $i => $x) if ($x !== $a2[$i]) $fark[] = $i + 1;
     if ($fark) pdur('İki anahtar farklı: ' . implode(', ', $fark) . '. soru', 422, ['fark' => $fark]);
     $kz = is_array($g['kazanim'] ?? null) ? array_values($g['kazanim']) : [];
+    // şıkları yazıya çevrilebilen sorularda öğrenci şıkları düğme olarak görür; ötekilerde görselin altında harfler çıkar
+    $sc = [];
+    foreach (is_array($g['secenek'] ?? null) ? array_values($g['secenek']) : [] as $i => $l) {
+        $l = is_array($l) ? array_map(function ($x) { return metni($x, 400); }, array_values($l)) : [];
+        $sc[$i] = count($l) === $sik && !in_array('', $l, true) ? $l : null;
+    }
     $sorular = [];
-    foreach ($a1 as $i => $x) $sorular[] = ['tip' => 'sec', 'metin' => '', 'kok' => ($i + 1) . '. soru', 'sec' => str_split(substr('ABCDE', 0, $sik)), 'dogru' => $x, 'kabul' => [], 'olasi' => [], 'olcut' => [],
+    foreach ($a1 as $i => $x) $sorular[] = ['tip' => 'sec', 'metin' => '', 'kok' => ($i + 1) . '. soru', 'sec' => ($bicim === 'soru' ? ($sc[$i] ?? null) : null) ?? str_split(substr('ABCDE', 0, $sik)), 'dogru' => $x, 'kabul' => [], 'olasi' => [], 'olcut' => [],
                                              'kazanim' => metni($kz[$i] ?? '', 200) ?: $bas, 'hatirlatma' => '', 'cozum' => ''];
     $uye = [];
     foreach ($gr as $x) $uye = array_merge($uye, array_keys(grup_listesi($x)));
     if (!$uye) pdur('Seçilen sınıflarda öğrenci yok.', 422);
     $depo = dosya_json('odevler.json', ['odevler' => []]);
-    dosya_yaz('test/' . $id . '.json', ['kaynak' => '', 'bicim' => 'sayfa', 'sayfa' => $sayfa, 'sorular' => $sorular]);
+    dosya_yaz('test/' . $id . '.json', ['kaynak' => metni($g['kaynak'] ?? '', 200), 'bicim' => $bicim, 'sayfa' => $sayfa, 'sorular' => $sorular]);
     $depo['odevler'][$id] = ['tur' => 'online', 'grup' => $gr, 'ders' => $ders, 'not' => metni($g['not'] ?? '', 400), 'verildi' => $bugun, 'baslik' => $bas, 'bitis' => $bitis, 'soru' => $n,
                              'sayfa' => $sayfa, 'uyeler' => array_values(array_unique($uye)), 'kim' => $ben['pid'], 'zaman' => date('c')];
     dosya_yaz('odevler.json', $depo);
     @unlink(odev_klasor() . '/taslak/' . $id . '.json');
-    for ($i = $sayfa + 1; $i <= 20; $i++) @unlink(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg');
+    for ($i = $sayfa + 1; $i <= 60; $i++) @unlink(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg');
     cevap(['ok' => true, 'id' => $id, 'ogrenci' => count($uye)]);
 }
 if ($islem === 'test_rapor') {
@@ -366,11 +373,16 @@ if ($islem === 'test_sil') {
     if (!$kilit) pdur('Kaydedilemedi.', 503);
     [$id, $o, $depo] = test_bul($g, $ben);
     if (($o['kim'] ?? '') !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Bu testi yalnız yükleyen öğretmen ya da yönetim silebilir.', 403);
-    if (glob(odev_klasor() . '/yanit/' . $id . '/*.json')) pdur('Öğrencilerin başladığı test silinemez.', 409);
+    $yn = test_yanitlari($id);
+    foreach ($yn as $x) if (!empty($x['gonderildi'])) pdur('Öğrencilerin bitirdiği test silinemez.', 409);
+    if ($yn) {                               // yalnız yarım cevaplar varsa arşive taşınır, kaybolmaz
+        if (!is_dir(odev_klasor() . '/silinen') && !@mkdir(odev_klasor() . '/silinen', 0700)) pdur('Silinemedi.', 500);
+        if (!@rename(odev_klasor() . '/yanit/' . $id, odev_klasor() . '/silinen/' . $id . '-' . date('YmdHis'))) pdur('Silinemedi.', 500);
+    }
     unset($depo['odevler'][$id]);
     dosya_yaz('odevler.json', $depo);
     @unlink(odev_klasor() . '/test/' . $id . '.json');
-    for ($i = 1; $i <= 20; $i++) @unlink(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg');
+    for ($i = 1; $i <= 60; $i++) @unlink(odev_klasor() . '/testsayfa/' . $id . '-' . $i . '.jpg');
     cevap(['ok' => true]);
 }
 

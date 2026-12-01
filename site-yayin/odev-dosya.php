@@ -9,7 +9,7 @@ $oid = (string)($ogr['oid'] ?? '');
 $id = (string)($_POST['id'] ?? '');
 $n = (int)($_POST['n'] ?? 1);
 $yok = ['ok' => false, 'mesaj' => 'Program bulunamadı.'];
-if (!preg_match('/^[a-f0-9]{24}$/', $oid) || !preg_match('/^[a-z0-9-]{4,40}$/', $id) || $n < 1 || $n > 20) cevap($yok, 404);
+if (!preg_match('/^[a-f0-9]{24}$/', $oid) || !preg_match('/^[a-z0-9-]{4,40}$/', $id) || $n < 1 || $n > 60) cevap($yok, 404);
 $depo = json_oku(odev_klasor() . '/odevler.json', ['odevler' => []]);
 $o = is_array($depo) ? ($depo['odevler'][$id] ?? null) : null;
 $grup = (string)($ogr['grup'] ?? '');

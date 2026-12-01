@@ -210,7 +210,7 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         @unlink($k . '/test/' . $id . '.json');
         @unlink($k . '/programgun/' . $id . '.json');
-        for ($i = 1; $i <= 20; $i++) @unlink($k . '/testsayfa/' . $id . '-' . $i . '.jpg');
+        for ($i = 1; $i <= 60; $i++) @unlink($k . '/testsayfa/' . $id . '-' . $i . '.jpg');
         for ($i = 1; $i <= 20; $i++) foreach (['jpg', 'png', 'pdf'] as $x) @unlink($k . '/program/' . $id . '-' . $i . '.' . $x);
         cevap(['ok' => true, 'toplam' => count($depo['odevler'])]);
 

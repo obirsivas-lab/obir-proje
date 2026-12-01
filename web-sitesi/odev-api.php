@@ -148,7 +148,7 @@ $y = json_oku($yol, []);
 if (!is_array($y)) ret('Kaydınız okunamadı. Lütfen kurumumuza bildirin.', 500);
 $yapildi = !empty($y['gonderildi']);
 if (!$yapildi && !sorumlu($o, $oid, $grup, bitti_mi($o))) ret('Ödev bulunamadı.', 404);
-$bilgi = ['id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'kaynak' => $test['kaynak'] ?? '', 'bitis' => $o['bitis'], 'sayfa' => ($test['bicim'] ?? '') === 'sayfa' ? (int)$test['sayfa'] : 0];
+$bilgi = ['id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'kaynak' => $test['kaynak'] ?? '', 'bitis' => $o['bitis'], 'sayfa' => in_array($test['bicim'] ?? '', ['sayfa', 'soru'], true) ? (int)$test['sayfa'] : 0, 'bicim' => $test['bicim'] ?? ''];
 
 if ($islem === 'ac') {
     if ($yapildi) tamam(['test' => $bilgi, 'sorular' => soru_gorunumu($test), 'sonuc' => sonuc_gorunumu($o, $test, $y)]);

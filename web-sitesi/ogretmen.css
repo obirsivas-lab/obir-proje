@@ -140,3 +140,20 @@ dialog p{font-weight:700;color:#55555d;line-height:1.5}
 .eks-s+.eks-s{margin-top:0}
 .eks-s small{display:block;color:var(--soluk);font-size:12.5px}
 .eks-s b{font-weight:900}
+
+.sq{border:1px solid var(--cizgi);border-radius:16px;overflow:hidden;margin-bottom:14px;background:#fff}
+.sq-ust{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--cizgi);font-size:13px;font-weight:800;color:var(--soluk)}
+.sq-ust b{background:var(--sari);color:var(--ink);width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:900;font-size:16px}
+.sq-resim{padding:12px}
+.sq-sik{display:grid;gap:7px;padding:0 14px 6px}
+.sq-sik>div{display:flex;align-items:center;gap:10px}
+.sq-sik i{font-style:normal;flex:none;width:30px;height:30px;border-radius:50%;background:#eae7dd;display:grid;place-items:center;font-weight:900;font-size:14px}
+.sq-sik input{flex:1;min-width:0;font-weight:700;font-size:15px;padding:9px 11px;border:2px solid var(--cizgi);border-radius:11px;background:#faf9f5}
+.sq-sik.yan{display:flex;gap:10px}
+.sq .dugmeler{padding:0 14px 14px}
+dialog.genis{max-width:760px}
+.cs{align-items:center;justify-content:space-between;font-weight:900}
+.ck{max-height:58vh;overflow:auto;border:1px solid var(--cizgi);border-radius:12px;margin-top:10px;padding:0 26px;background:#e9e6dd}
+.ckic{position:relative;touch-action:none;cursor:crosshair;user-select:none}
+.ckic canvas{display:block;width:100%;height:auto}
+.kut{position:absolute;border:3px solid #d2493c;background:rgba(246,215,12,.22);pointer-events:none}

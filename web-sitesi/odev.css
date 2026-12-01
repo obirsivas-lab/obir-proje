@@ -250,3 +250,8 @@ dialog.od-pencere::backdrop{background:rgba(20,20,24,.6)}
 .od-secler.yan .od-sec{flex:1;justify-content:center;flex-direction:column;gap:3px;padding:9px 4px;min-height:58px}
 .od-secler.yan .od-sec em{margin:0;font-size:11px;white-space:normal;text-align:center;line-height:1.15}
 @media(max-width:720px){.ots-ic{height:44vh}}
+
+/* soru soru gösterim */
+.otq{display:block;width:100%;overflow:auto;margin-bottom:16px;border-radius:12px;background:#fff}
+.otq img{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
+.otq.buyuk img{width:190%;max-width:none;margin:0}

@@ -31,7 +31,7 @@
       pencere.innerHTML = `<h2>${esc(baslik)}</h2><p>${esc(metin)}</p><div class="dugmeler"><button class="btn sari" data-e="1">${esc(evet)}</button><button class="btn sade" data-e="0">Vazgeç</button></div>`;
       let r = false;
       pencere.onclick = e => { const b = e.target.closest('[data-e]'); if (b) { r = b.dataset.e === '1'; pencere.close(); } };
-      pencere.addEventListener('close', () => coz(r), {once: true});
+      pencere.addEventListener('close', () => { pencere.onclick = null; coz(r); }, {once: true});
       pencere.showModal();
     });
   }
@@ -247,34 +247,162 @@
     try { return await L.getDocument({data: await dosya.arrayBuffer(), isEvalSupported: false}).promise; }
     catch (h) { throw new Error(h && h.name === 'PasswordException' ? 'PDF şifreli; şifresiz halini yükleyin.' : 'PDF okunamadı; dosya bozuk olabilir.'); }
   }
-  async function sayfalariHazirla(dosyalar, ilerleme) {
+  // Dosyaları sayfa tuvallerine çevirir; PDF'te yazıların yerini de okur: [{c: canvas, yazi: [{s, x, y, w, h}]}] (tuval ölçüsünde, sol üstten)
+  async function sayfalariHazirla(dosyalar, ilerleme, varolan = 0) {
     const l = [];
+    const ekle = (c, yazi) => { if (varolan + l.length >= 20) throw new Error('En çok 20 sayfa yüklenebilir.'); l.push({c, yazi}); };
     for (const d of dosyalar) {
       if (d.size > 40e6) throw new Error(`${d.name} çok büyük (en çok 40 MB).`);
       if (d.type === 'application/pdf' || /\.pdf$/i.test(d.name)) {
         const p = await pdfAc(d);
-        if (l.length + p.numPages > 20) throw new Error('En çok 20 sayfa yüklenebilir.');
+        if (varolan + l.length + p.numPages > 20) throw new Error('En çok 20 sayfa yüklenebilir.');
         for (let i = 1; i <= p.numPages; i++) {
           ilerleme(`${d.name}: ${i}/${p.numPages}. sayfa hazırlanıyor`);
-          const s = await p.getPage(i), v0 = s.getViewport({scale: 1}), v = s.getViewport({scale: Math.min(1700 / v0.width, 2600 / v0.height, 4)}), c = document.createElement('canvas');
+          const s = await p.getPage(i), v0 = s.getViewport({scale: 1}), v = s.getViewport({scale: Math.min(1900 / v0.width, 2700 / v0.height, 4)}), c = document.createElement('canvas');
           c.width = Math.round(v.width); c.height = Math.round(v.height);
-          const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+          const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
           await s.render({canvasContext: x, viewport: v, intent: 'print'}).promise;
-          l.push(await jpeg(c)); c.width = 0;
+          const yazi = [];
+          for (const t of (await s.getTextContent()).items) {
+            if (t.str && !t.str.trim() && t.width > 0 && yazi.length && !/\s$/.test(yazi[yazi.length - 1].s)) yazi[yazi.length - 1].s += ' ';
+            if (!t.str || !t.str.trim()) continue;
+            const m = window.pdfjsLib.Util.transform(v.transform, t.transform);
+            if (Math.abs(m[1]) > Math.abs(m[0]) * .2) continue;                 // dikey / eğik yazı (filigran) sayılmaz
+            const h = Math.hypot(m[2], m[3]);
+            yazi.push({s: t.str.replace(/00AD/g, ''), x: m[4], y: m[5] - h * .82, w: t.width * v.scale, h});
+          }
+          ekle(c, yazi);
         }
         p.destroy();
       } else if (/^image\//.test(d.type)) {
-        if (l.length >= 20) throw new Error('En çok 20 sayfa yüklenebilir.');
         ilerleme(`${d.name} hazırlanıyor`);
         let im; try { im = await createImageBitmap(d, {imageOrientation: 'from-image'}); } catch (_) { throw new Error(`${d.name} açılamadı. JPG, PNG ya da PDF yükleyin.`); }
-        const o = Math.min(1, 1800 / Math.min(im.width, im.height), 2800 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        const o = Math.min(1, 1900 / Math.min(im.width, im.height), 2900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(im.width * o)); c.height = Math.max(1, Math.round(im.height * o));
-        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); im.close();
+        const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); im.close();
         if (c.width < 300) throw new Error(`${d.name} çok küçük; yazılar okunmaz.`);
-        l.push(await jpeg(c)); c.width = 0;
+        ekle(c, []);
       } else throw new Error(`${d.name}: yalnız PDF, JPG ya da PNG yüklenebilir.`);
     }
     return l;
+  }
+  // ---- sayfadan soru ayırma ----
+  const satirla = l => { const r = []; l.slice().sort((a, b) => a.y - b.y).forEach(t => { const m = t.y + t.h / 2; let s = r.find(x => Math.abs(x.m - m) < Math.max(4, t.h * .55)); if (!s) r.push(s = {m, l: []}); s.l.push(t); }); r.forEach(s => { s.l.sort((a, b) => a.x - b.x); s.x = s.l[0].x; s.y = Math.min(...s.l.map(t => t.y)); s.alt = Math.max(...s.l.map(t => t.y + t.h * 1.15)); }); return r.sort((a, b) => a.m - b.m); };
+  const birlestir = l => { let o = '', son = null; l.forEach(t => { if (son && t.x - (son.x + son.w) > son.h * .24 && !/\s$/.test(o) && !/^\s/.test(t.s)) o += ' '; o += t.s; son = t; }); return o.replace(/\s+/g, ' ').trim(); };
+  const numarali = t => { const m = /^\s*soru\s*[-:]?\s*(\d{1,2})\s*[.):]?/i.exec(t) || /^\s*(\d{1,2})\s*[.)](?!\d)/.exec(t); return m ? {n: +m[1], uz: m[0].length} : null; };
+  function sutunlar(p) {                                 // [[sol, sağ], ...]
+    const W = p.c.width, H = p.c.height, g = p.yazi.filter(t => t.y > H * .1 && t.y < H * .93);
+    const orta = g.filter(t => t.x < W * .485 && t.x + t.w > W * .515).length, sol = g.filter(t => t.x + t.w <= W * .515 && t.x < W * .42), sag = g.filter(t => t.x >= W * .485);
+    if (sol.length < 4 || sag.length < 4 || orta > g.length * .14) return null;
+    // sağ sütunun solu: numaraların ya da en az 3 satırın hizası; sol sütunun sağı: ondan önce biten en geniş yazı
+    const xs = sag.map(t => t.x).sort((x, y) => x - y), hiza = xs.find(x => xs.filter(y => Math.abs(y - x) < 7).length >= 3) ?? xs[0];
+    const nm = satirla(p.yazi.filter(t => t.x >= W * .485)).filter(r => numarali(birlestir(r.l.slice(0, 4))) && r.x > hiza - W * .06).map(r => r.x), b = Math.min(hiza, ...nm);
+    const a = Math.max(...sol.map(t => t.x + t.w).filter(x => x < b - 3), W * .3), ara = b - a;
+    if (ara < 4) return null;
+    return [[0, a + Math.min(W * .009, ara * .4)], [b - Math.min(W * .012, ara * .4), W]];
+  }
+  function sutunBul(sayfalar) {
+    const l = sayfalar.map(sutunlar), v = l.filter(Boolean);
+    return sayfalar.map((p, i) => {
+      const W = p.c.width;
+      if (!p.yazi.length) return [[0, W]];
+      if (l[i]) { const say = r => satirla(p.yazi.filter(t => t.x >= r[0] - 2 && t.x < r[1])).filter(s => numarali(birlestir(s.l.slice(0, 3)))).length; if (say(l[i][0]) + say(l[i][1]) > 0) return l[i]; }
+      // sayfaların çoğu iki sütunluysa aynı düzen varsayılır
+      if (!l[i] && v.length * 2 >= sayfalar.length && v.length) return v[0].map(r => r.map((x, k) => r === v[0][1] && k === 1 ? W : x * W / sayfalar[l.indexOf(v[0])].c.width));
+      return [[0, W]];
+    });
+  }
+  function soruBul(sayfalar) {
+    const aday = [], kol = sutunBul(sayfalar);
+    sayfalar.forEach((p, pi) => kol[pi].forEach(([l, r], ki) => {
+      const ic = p.yazi.filter(t => t.x >= l - 2 && t.x < r);
+      satirla(ic).forEach(s => {
+        const m = numarali(birlestir(s.l.slice(0, 4)));
+        if (m && m.n >= 1 && m.n <= 60 && s.l[0].h > 6) aday.push({n: m.n, pi, ki, l, r, x: s.x, y: s.y, h: s.l[0].h, sat: s, uz: m.uz, ic});
+      });
+    }));
+    const dizi = l => {
+      let en = [];
+      l.forEach((a, i) => {
+        if (a.n !== 1) return;
+        const z = [a];
+        for (let j = i + 1; j < l.length; j++) { const b = l[j], son = z[z.length - 1]; if (b.n !== son.n + 1) continue; const e = z.find(q => q.pi === b.pi && q.ki === b.ki) || z.find(q => q.ki === b.ki); if (e && Math.abs(e.x - b.x) > b.h * 2.2) continue; z.push(b); }
+        if (z.length > en.length || (z.length === en.length && en.length && en[0].pi === a.pi && a.y - en[0].y < a.h * 14)) en = z;
+      });
+      return en;
+    };
+    // sütun sütun ya da satır satır (1-2 / 3-4) numaralama: hangisi daha çok soru veriyorsa
+    const A = dizi(aday), B = dizi(aday.slice().sort((a, b) => a.pi - b.pi || Math.round(a.y / 120) - Math.round(b.y / 120) || a.ki - b.ki)), C = dizi(aday.slice().sort((a, b) => a.pi - b.pi || a.y - b.y || a.ki - b.ki));
+    return [A, B, C].reduce((a, b) => b.length > a.length ? b : a);
+  }
+  const sinirli = (v, a, b) => Math.max(a, Math.min(b, v));
+  function dolu(c, x0, y0, x1, y1) {                     // beyaz olmayan alanın sınırı
+    x0 = Math.floor(sinirli(x0, 0, c.width - 1)); y0 = Math.floor(sinirli(y0, 0, c.height - 1)); const w = Math.ceil(sinirli(x1, x0 + 1, c.width)) - x0, h = Math.ceil(sinirli(y1, y0 + 1, c.height)) - y0;
+    const d = c.getContext('2d').getImageData(x0, y0, w, h).data; let a = w, b = h, e = -1, f = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (d[i] < 232 || d[i+1] < 232 || d[i+2] < 232) { if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; } }
+    return e < 0 ? null : [x0 + a, y0 + b, x0 + e + 1, y0 + f + 1];
+  }
+  function kes(c, k, ort = []) {                         // k: [x0,y0,x1,y1] ; ort: beyaza boyanacak kutular
+    const t = document.createElement('canvas'), kx = Math.floor(k[0]), ky = Math.floor(k[1]);
+    t.width = Math.max(1, Math.round(k[2] - k[0])); t.height = Math.max(1, Math.round(k[3] - k[1]));
+    const tx = t.getContext('2d', {willReadFrequently: true}); tx.fillStyle = '#fff'; tx.fillRect(0, 0, t.width, t.height); tx.drawImage(c, -kx, -ky); tx.fillStyle = '#fff';
+    ort.forEach(q => tx.fillRect(q[0] - kx - 3, q[1] - ky - 3, q[2] - q[0] + 6, q[3] - q[1] + 6));
+    const b = dolu(t, 0, 0, t.width, t.height) || [0, 0, t.width, t.height], p = 16, o = document.createElement('canvas');
+    o.width = Math.max(260, b[2] - b[0] + 2 * p); o.height = b[3] - b[1] + 2 * p;
+    const x = o.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height);
+    x.drawImage(t, b[0], b[1], b[2] - b[0], b[3] - b[1], p, p, b[2] - b[0], b[3] - b[1]);
+    return o;
+  }
+  // Şıkları yazı olarak çıkarır; emin değilse null (o zaman şıklar görselde kalır)
+  function sikOku(ic, alan, sik) {
+    const sat = satirla(ic.filter(t => t.x >= alan[0] - 2 && t.x < alan[2] && t.y >= alan[1] - 4 && t.y < alan[3]));
+    const H = 'ABCDE'.slice(0, sik), yer = [];
+    sat.forEach((s, i) => { const m = /^\s*([A-E])\s*\)/.exec(birlestir(s.l)); if (m) yer.push({h: m[1], i, s}); });
+    const ilk = yer.findIndex((y, i) => H.split('').every((h, k) => yer[i + k] && yer[i + k].h === h));
+    if (ilk < 0 || yer.length - ilk !== sik) {
+      // şıklar yan yana: yalnız bittiği yer bulunur
+      let say = '', son = null;
+      for (const t of sat) { const m = [...birlestir(t.l).matchAll(/(?:^|\s)([A-E])\s?\)(?=\s*(\S?))/g)]; if (!m.length) continue; if (m.some(x => x[1] === 'A')) say = ''; m.forEach(x => say += x[1]); son = m.every(x => x[2]) || sat.some(r => r !== t && Math.abs(r.m - t.m) < t.l[0].h * 1.5) ? t.alt : null; if ([...H].every(h => say.includes(h))) return {yer: null, son, metin: null, tam: true}; }
+      return {yer: null, son: null, metin: null, yok: !say && sat.length < 5};
+    }
+    const z = yer.slice(ilk), x0 = Math.min(...z.map(y => y.s.x)), x1 = Math.max(...z.map(y => y.s.x));
+    const sonH = z[sik - 1].s.l[0].h;
+    let bit = z[sik - 1].i; for (let i = bit + 1; i < sat.length; i++) { if (sat[i].y - sat[bit].alt > sonH * .9 || sat[i].x < x0 - sonH) break; bit = i; }
+    const sonuc = {yer: z[0].s.y, son: sat[bit].alt, metin: null, tam: true};
+    if (x1 - x0 > sonH * .8) return sonuc;
+    const hep = sat.slice(z[0].i, bit + 1).flatMap(s => s.l), hs = hep.map(t => t.h).sort((a, b) => a - b), med = hs[hs.length >> 1];
+    if (hep.some(t => Math.abs(t.h - med) > med * .18)) return sonuc;                      // üs, kesir vb.
+    const m = z.map((y, k) => { const l = sat.slice(y.i, k + 1 < sik ? z[k + 1].i : bit + 1).map(s => birlestir(s.l)); return l.reduce((a, b) => /[a-zçğıöşü]-$/i.test(a) && /^[a-zçğıöşü]/.test(b) ? a.slice(0, -1) + b : a + ' ' + b).replace(/^\s*[A-E]\s*\)\s*/, '').trim(); });
+    if (m.some(x => !x || x.length > 300 || /[-�□]/.test(x) || /(^|\s)[A-E]\s*\)/.test(x))) return sonuc;
+    sonuc.metin = m; return sonuc;
+  }
+  function sorulariAyir(sayfalar, sik) {
+    const z = soruBul(sayfalar);
+    return z.map((a, i) => {
+      const p = sayfalar[a.pi], sonraki = z.filter(b => b.pi === a.pi && b.ki === a.ki && b.y > a.y + 2).sort((x, y) => x.y - y.y)[0], H = p.c.height;
+      const alan = [a.l, Math.max(0, a.y - a.h * .32), a.r, sonraki ? sonraki.y - sonraki.h * .32 : H * .985];
+      const sk = sikOku(a.ic, [a.l, a.y, a.r, alan[3]], sik);
+      if (!sonraki && sk.son) {                          // son şıkkın altına taşan kesir paydası vb. de içeride kalsın
+        let son = sk.son;
+        for (let k = 0; k < 3; k++) a.ic.forEach(t => { if (t.y > a.y && t.y < son + t.h * .35) son = Math.max(son, t.y + t.h * 1.2); });
+        alan[3] = Math.min(alan[3], son + a.h * .6);
+      }
+      // soru numarasını sil (ekranda Obir numarası görünür)
+      const ort = []; let kalan = a.uz;
+      for (const t of a.sat.l) {
+        if (kalan <= 0) break;
+        const L = t.s.trimEnd().length, u = Math.min(1, kalan / L);
+        ort.push([t.x - 1, t.y - t.h * .1, t.x + t.w * u + (u < 1 ? 0 : t.h * .22), t.y + t.h * 1.12]);
+        kalan -= L;
+        if (u === 1 && /[.)]\s*$/.test(t.s)) break;
+      }
+      return {p: a.pi, alan, ort, metin: sk.metin, sikY: sk.yer, yazi: !!sk.metin, uyari: !sk.tam && !sk.yok};
+    });
+  }
+  function soruGorsel(sayfalar, q) {
+    const a = q.alan.slice();
+    if (q.yazi && q.metin) a[3] = Math.min(a[3], q.sikY - 2);
+    return kes(sayfalar[q.p].c, a, q.ort || []);
   }
   // "1-B 2) C  3. D" ya da tablo (1 2 3 ... / B C D ...) ya da yalnız "BCD..." metninden anahtar çıkarır: {n: harf}; çelişki varsa harf '?'
   function anahtarOku(metin, n) {
@@ -321,13 +449,14 @@
   }
   function testFormu() {
     const g = ++gecerli;
-    const f = {grup: ben.siniflar.length === 1 ? [ben.siniflar[0].grup] : [], ders: '', n: 12, sik: 4, a1: {}, a2: {}, sayfa: [], kz: {}};
+    const f = {grup: ben.siniflar.length === 1 ? [ben.siniflar[0].grup] : [], ders: '', n: 12, sik: 4, a1: {}, a2: {}, sayfalar: [], q: [], kz: {}};
     const pz = (() => { const d = gn(ben.bugun); d.setDate(d.getDate() + (7 - no(d)) || 7); if (no(gn(ben.bugun)) === 7) { const x = gn(ben.bugun); x.setDate(x.getDate() + 7); return iso(x); } return iso(d); })();
     ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">Yeni online test</h2>
       <div class="kart"><h3 class="ara" style="margin-top:0">1. Test</h3><div class="alan"><span class="et">Sınıf</span><div class="secim" id="fs"></div></div><div class="alan"><span class="et">Ders</span><div class="secim" id="fd"></div></div>
       <div class="alan"><label for="fb">Konu</label><input type="text" id="fb" maxlength="120" autocomplete="off" placeholder="Fiilde Çatı"></div>
       <div class="alan"><label for="ft">Son gün (20.00'de kapanır)</label><input type="date" id="ft" min="${ben.bugun}" value="${pz}"><p id="fty" style="font-weight:800;color:#55555d;margin-top:6px"></p></div></div>
-      <div class="kart"><h3 class="ara" style="margin-top:0">2. Test sayfaları</h3><p style="margin-bottom:10px">PDF ya da fotoğraf. Cevapların yazılı olduğu sayfayı eklemeyin.</p><label class="btn sade tam" for="fdosya">Dosya seç</label><input type="file" id="fdosya" accept="application/pdf,image/*" multiple class="gizli"><p class="uyari" id="fdu" role="alert"></p><div class="onizle" id="fon"></div></div>
+      <div class="kart"><h3 class="ara" style="margin-top:0">2. Sorular</h3><p style="margin-bottom:10px">PDF ya da fotoğraf seçin. Sorular ayrılır ve öğrenciye tek tek Obir ekranında gösterilir.</p><label class="btn sade tam" for="fdosya">Dosya seç</label><input type="file" id="fdosya" accept="application/pdf,image/*" multiple class="gizli"><p class="uyari" id="fdu" role="alert"></p><div id="fon"></div><div class="dugmeler" id="fek" hidden><button type="button" class="btn sade" id="fcer">Elle soru ekle</button></div>
+      <div class="alan" style="margin-top:14px"><label for="fkay">Kaynak</label><input type="text" id="fkay" maxlength="200" autocomplete="off" placeholder="Soruları siz hazırladıysanız boş bırakın"><p style="font-weight:700;font-size:13.5px;color:#55555d;margin-top:6px">Başkasına ait sorularda yazın; testin altında küçük görünür.</p></div></div>
       <div class="kart"><h3 class="ara" style="margin-top:0">3. Cevap anahtarı</h3><div class="alan"><span class="et">Soru sayısı</span><div class="sayac"><button type="button" id="neksi" aria-label="Azalt">−</button><input type="text" inputmode="numeric" id="fn" value="12" aria-label="Soru sayısı"><button type="button" id="narti" aria-label="Artır">+</button></div></div>
       <div class="alan"><span class="et">Seçenek</span><div class="secim" id="fq"><button type="button" data-v="4" aria-pressed="true">A–D</button><button type="button" data-v="5" aria-pressed="false">A–E</button><button type="button" data-v="3" aria-pressed="false">A–C</button></div></div>
       <div class="alan"><span class="et">Cevapları işaretleyin</span><div id="fa1" class="optik"></div></div></div>
@@ -377,31 +506,76 @@
       el('fd').innerHTML = l.map(x => `<button type="button" data-v="${esc(x)}" aria-pressed="${f.ders === x}">${esc(x)}</button>`).join('') || `<p style="font-weight:700;color:#55555d">${f.grup.length ? 'Seçilen sınıfların ortak dersi yok.' : 'Önce sınıf seçin.'}</p>`;
       el('fty').textContent = el('ft').value ? tarih(el('ft').value) + ' 20.00' : '';
     };
-    const sayi = n => { f.n = Math.max(1, Math.min(60, n || 1)); el('fn').value = f.n; for (const a of [f.a1, f.a2]) for (const k in a) if (+k > f.n) delete a[k]; if (yol === 'metin' && el('fam')) f.a2 = anahtarOku(el('fam').value, f.n); anahtarCiz(); kzCiz(); };
-    const onCiz = () => { el('fon').querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); el('fon').innerHTML = f.sayfa.map((b, i) => `<figure><img src="${URL.createObjectURL(b)}" alt="${i + 1}. sayfa"><figcaption>${i + 1}. sayfa <button type="button" data-cikar="${i}">Çıkar</button></figcaption></figure>`).join(''); };
+    const sayi = n => { f.n = Math.max(1, Math.min(60, n || 1)); el('fn').value = f.n; for (const a of [f.a1, f.a2, f.kz]) for (const k in a) if (+k > f.n) delete a[k]; if (yol === 'metin' && el('fam')) f.a2 = anahtarOku(el('fam').value, f.n); anahtarCiz(); kzCiz(); };
+    const onCiz = () => {
+      el('fon').innerHTML = f.q.map((q, i) => `<div class="sq"><div class="sq-ust"><b>${i + 1}</b><span>Öğrencinin göreceği soru</span>${q.uyari ? '<span class="rozet kotu">Şıkları kontrol edin</span>' : ''}</div><div class="sq-resim" id="sq${i}"></div>${q.yazi && q.metin ? `<div class="sq-sik">${q.metin.map((x, k) => `<div><i>${'ABCDE'[k]}</i><input type="text" maxlength="400" data-sik="${i}-${k}" value="${esc(x)}" aria-label="${i + 1}. soru ${'ABCDE'[k]} şıkkı"></div>`).join('')}</div>` : `<div class="sq-sik yan">${[...harf()].map(h => `<i>${h}</i>`).join('')}</div>`}
+        <div class="dugmeler"><button type="button" class="btn sade kucuk" data-cerceve="${i}">Çerçeveyi düzelt</button>${q.metin ? `<button type="button" class="btn sade kucuk" data-yazi="${i}">${q.yazi ? 'Şıklar görselde kalsın' : 'Şıkları yazıya çevir'}</button>` : ''}<button type="button" class="btn sade kucuk" data-cikar="${i}">Çıkar</button></div></div>`).join('');
+      f.q.forEach((q, i) => { const c = soruGorsel(f.sayfalar, q); c.style.cssText = 'width:100%;max-width:520px;height:auto;display:block;margin:0 auto'; el('sq' + i).append(c); });
+      el('fek').hidden = !f.sayfalar.length;
+    };
+    const soruDegisti = () => { if (f.q.length) sayi(f.q.length); onCiz(); bilgi(); };
+    const bilgi = () => { el('fdu').className = 'uyari bilgi'; el('fdu').textContent = f.q.length ? `${f.q.length} soru ayrıldı. Her birine göz atın.${f.q.some(q => q.uyari) ? ` ${f.q.map((q, i) => q.uyari ? i + 1 : 0).filter(Boolean).join(', ')}. soruda şıklar eksik görünüyor; çerçeveyi düzeltin.` : ''}` : f.sayfalar.length ? 'Sorular otomatik ayrılamadı. "Elle soru ekle" ile çerçeveleyin.' : ''; };
+    // sayfa üstünde sürükleyerek soru çerçeveleme
+    function cerceve(i) {
+      let si = i === null ? (f.q.length ? f.q[f.q.length - 1].p : 0) : f.q[i].p, k = i === null ? null : f.q[i].alan.slice(), bas = null;
+      pencere.className = 'genis';
+      pencere.innerHTML = `<h2>${i === null ? 'Yeni soru' : `${i + 1}. soru`}</h2><p>Sorunun etrafını parmağınızla ya da fareyle çizin. Numarayı dışarıda bırakın.</p><div class="dugmeler cs"><button class="btn sade kucuk" data-s="-1">‹ Sayfa</button><span id="csn"></span><button class="btn sade kucuk" data-s="1">Sayfa ›</button></div><div class="ck"><div class="ckic" id="ckic"><div class="kut" id="kut" hidden></div></div></div><div class="dugmeler"><button class="btn sari" data-e="1">Tamam</button><button class="btn sade" data-e="0">Vazgeç</button></div>`;
+      const ic = el('ckic'), kut = el('kut');
+      const oran = () => f.sayfalar[si].c.width / ic.clientWidth;
+      const kutCiz = () => { if (!k) { kut.hidden = true; return; } const o = oran(); kut.hidden = false; kut.style.cssText = `left:${k[0]/o}px;top:${k[1]/o}px;width:${(k[2]-k[0])/o}px;height:${(k[3]-k[1])/o}px`; };
+      const sayfaCiz = () => { ic.querySelectorAll('canvas').forEach(c => c.remove()); const s = f.sayfalar[si].c, c = document.createElement('canvas'); c.width = s.width / 2; c.height = s.height / 2; c.getContext('2d').drawImage(s, 0, 0, c.width, c.height); ic.prepend(c); el('csn').textContent = `${si + 1}/${f.sayfalar.length}`; kutCiz(); };
+      const nokta = e => { const r = ic.getBoundingClientRect(), o = oran(); return [sinirli((e.clientX - r.left) * o, 0, f.sayfalar[si].c.width), sinirli((e.clientY - r.top) * o, 0, f.sayfalar[si].c.height)]; };
+      ic.onpointerdown = e => { e.preventDefault(); ic.setPointerCapture(e.pointerId); bas = nokta(e); k = [...bas, ...bas]; kutCiz(); };
+      ic.onpointermove = e => { if (!bas) return; const n = nokta(e); k = [Math.min(bas[0], n[0]), Math.min(bas[1], n[1]), Math.max(bas[0], n[0]), Math.max(bas[1], n[1])]; kutCiz(); };
+      ic.onpointerup = ic.onpointercancel = () => { bas = null; if (k && (k[2] - k[0] < 60 || k[3] - k[1] < 30)) { k = null; kutCiz(); } };
+      pencere.onclick = e => {
+        const s = e.target.closest('[data-s]'), b = e.target.closest('[data-e]');
+        if (s) { const y = sinirli(si + +s.dataset.s, 0, f.sayfalar.length - 1); if (y !== si) { si = y; k = null; sayfaCiz(); } }
+        if (!b) return;
+        if (b.dataset.e === '1') {
+          if (!k) return bildir('Önce sorunun etrafını çizin.', true);
+          const sk = sikOku(f.sayfalar[si].yazi, k, f.sik), y = {p: si, alan: k, ort: [], metin: sk.metin, sikY: sk.yer, yazi: !!sk.metin, uyari: f.sayfalar[si].yazi.length > 0 && !sk.tam && !sk.yok};
+          if (i === null) f.q.push(y); else f.q[i] = y;
+          soruDegisti();
+        }
+        pencere.close();
+      };
+      pencere.addEventListener('close', () => { pencere.className = ''; pencere.onclick = null; ic.onpointerdown = ic.onpointermove = ic.onpointerup = null; }, {once: true});
+      pencere.showModal(); sayfaCiz();
+    }
     ciz(); yolCiz(); kzCiz();
     el('ft').oninput = ciz;
-    el('geri').onclick = async () => { if ((f.sayfa.length || Object.keys(f.a1).length) && !await sor('Çıkılsın mı?', 'Hazırladığınız test kaydedilmeyecek.', 'Çık')) return; testCiz(); };
+    el('geri').onclick = async () => { if ((f.q.length || Object.keys(f.a1).length) && !await sor('Çıkılsın mı?', 'Hazırladığınız test kaydedilmeyecek.', 'Çık')) return; testCiz(); };
     el('neksi').onclick = () => sayi(f.n - 1); el('narti').onclick = () => sayi(f.n + 1); el('fn').onchange = () => sayi(parseInt(el('fn').value, 10));
     el('fdosya').onchange = async e => {
       const d = [...e.target.files]; e.target.value = '';
       if (!d.length || mesgul) return;
       mesgul = true; el('fdu').textContent = 'Hazırlanıyor…'; el('fdu').className = 'uyari bilgi';
-      try { const l = await sayfalariHazirla(d, m => { if (g === gecerli) el('fdu').textContent = m; }); if (g !== gecerli) return; if (f.sayfa.length + l.length > 20) throw new Error('En çok 20 sayfa yüklenebilir.'); f.sayfa.push(...l); el('fdu').textContent = `${f.sayfa.length} sayfa hazır.`; onCiz(); }
+      try {
+        const l = await sayfalariHazirla(d, m => { if (g === gecerli) el('fdu').textContent = m; }, f.sayfalar.length); if (g !== gecerli) return;
+        if (f.q.length && !await sor('Yeni dosya eklensin mi?', 'Yeni dosyadaki sorular mevcutların ardına eklenecek.', 'Ekle')) { mesgul = false; return bilgi(); }
+        const kay = f.sayfalar.length; f.sayfalar.push(...l);
+        f.q.push(...sorulariAyir(l, f.sik).map(q => ({...q, p: q.p + kay})));
+        if (!el('fkay').value) { const m = /(?:https?:\/\/)?(?:www\.)?([a-zçğıöşü0-9-]+\.(?:meb\.)?(?:gov\.tr|k12\.tr|edu\.tr|com\.tr|com|net|org))/i.exec(l.map(p => satirla(p.yazi).map(s => birlestir(s.l)).join('\n')).join('\n')); if (m) el('fkay').value = m[1]; }
+        soruDegisti();
+      }
       catch (h) { if (g === gecerli) { el('fdu').className = 'uyari'; el('fdu').textContent = h.message; } }
       mesgul = false;
     };
-    ic().oninput = e => { const k = e.target.dataset.kz; if (k) f.kz[k] = e.target.value; };
+    ic().oninput = e => { const k = e.target.dataset.kz, sk = e.target.dataset.sik; if (k) f.kz[k] = e.target.value; if (sk) { const [a, b] = sk.split('-'); f.q[a].metin[b] = e.target.value; } };
     ic().onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
       const v = b.dataset.v, kap = b.parentElement && b.parentElement.id;
       if (kap === 'fs') { f.grup = f.grup.includes(v) ? f.grup.filter(x => x !== v) : [...f.grup, v]; ciz(); }
       else if (kap === 'fd') { f.ders = v; ciz(); }
-      else if (kap === 'fq') { f.sik = +v; el('fq').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); anahtarCiz(); }
+      else if (kap === 'fq') { f.sik = +v; el('fq').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); f.q.forEach(q => { const sk = sikOku(f.sayfalar[q.p].yazi, q.alan, f.sik); q.metin = sk.metin; q.sikY = sk.yer; q.yazi = !!sk.metin; }); onCiz(); anahtarCiz(); }
       else if (kap === 'fy') { yol = v; el('fy').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); yolCiz(); }
       else if (b.dataset.a1) { const k = b.dataset.a1; if (f.a1[k] === b.dataset.h) delete f.a1[k]; else f.a1[k] = b.dataset.h; anahtarCiz(); const y = ic().querySelector(`[data-a1="${k}"][data-h="${b.dataset.h}"]`); if (y) y.focus({preventScroll: true}); }
       else if (b.dataset.a2) { const k = b.dataset.a2; if (f.a2[k] === b.dataset.h) delete f.a2[k]; else f.a2[k] = b.dataset.h; anahtarCiz(); const y = ic().querySelector(`[data-a2="${k}"][data-h="${b.dataset.h}"]`); if (y) y.focus({preventScroll: true}); }
-      else if (b.dataset.cikar) { f.sayfa.splice(+b.dataset.cikar, 1); onCiz(); el('fdu').textContent = f.sayfa.length ? `${f.sayfa.length} sayfa hazır.` : ''; }
+      else if (b.dataset.cikar) { const i = +b.dataset.cikar; f.q.splice(i, 1); for (const a of [f.a1, f.a2, f.kz]) { for (let x = i + 1; x < 61; x++) { if (a[x + 1] !== undefined) a[x] = a[x + 1]; else delete a[x]; } } soruDegisti(); }
+      else if (b.dataset.yazi) { const q = f.q[+b.dataset.yazi]; q.yazi = !q.yazi; onCiz(); }
+      else if (b.dataset.cerceve) cerceve(+b.dataset.cerceve);
+      else if (b.id === 'fcer') cerceve(null);
       else if (b.id === 'fg') yayinla(b);
     };
     async function yayinla(b) {
@@ -410,22 +584,24 @@
       if (!f.ders) return u('Ders seçin.');
       if (!bas) return u('Testin konusunu yazın.');
       if (!son) return u('Son günü seçin.');
-      if (!f.sayfa.length) return u('Test sayfalarını yükleyin.');
+      if (!f.q.length) return u('Soruları yükleyin.');
+      if (f.q.length !== f.n) return u(`${f.q.length} soru var ama soru sayısı ${f.n}. İkisi aynı olmalı.`);
+      const bosS = f.q.findIndex(q => q.yazi && q.metin && q.metin.some(x => !x.trim())); if (bosS >= 0) return u(`${bosS + 1}. soruda boş şık var.`);
       if (e1.length) return u(`Cevap anahtarında eksik: ${e1.slice(0, 15).join(', ')}. soru`);
       if (fr.length) return u(`İki anahtar farklı: ${fr.join(', ')}. soru. Doğrusunu düzeltin.`);
       if (e2.length) return u(`Anahtarın doğrulaması eksik: ${e2.slice(0, 15).join(', ')}. soru`);
       u('');
-      if (!await sor('Test yayınlansın mı?', `${f.grup.map(sinifAd).join(', ')} · ${f.ders} · ${bas} · ${f.n} soru, ${f.sayfa.length} sayfa · Son gün ${tarih(son)} 20.00`, 'Yayınla')) return;
+      if (!await sor('Test yayınlansın mı?', `${f.grup.map(sinifAd).join(', ')} · ${f.ders} · ${bas} · ${f.n} soru · Son gün ${tarih(son)} 20.00`, 'Yayınla')) return;
       b.disabled = true;
       try {
         const {id} = await iste('test_taslak');
-        for (let i = 0; i < f.sayfa.length; i++) {
-          if (el('fu')) u(`${i + 1}/${f.sayfa.length}. sayfa yükleniyor…`);
-          const veri = await b64(f.sayfa[i]);
+        for (let i = 0; i < f.q.length; i++) {
+          if (el('fu')) u(`${i + 1}/${f.q.length}. soru yükleniyor…`);
+          const veri = await b64(await jpeg(soruGorsel(f.sayfalar, f.q[i]), 900000));
           for (let d = 0; ; d++) { try { await iste('test_sayfa', {id, n: i + 1, veri}); break; } catch (h) { if (d >= 2 || h.giris || !/Bağlantı/.test(h.message)) throw h; await new Promise(r => setTimeout(r, 1500)); } }
         }
         const dz = a => Array.from({length: f.n}, (_, i) => a[i + 1]);
-        const c = await iste('test_yayinla', {id, grup: f.grup, ders: f.ders, baslik: bas, bitis: son + 'T20:00', soru: f.n, sik: f.sik, sayfa: f.sayfa.length, anahtar: dz(f.a1), anahtar2: dz(f.a2), kazanim: Array.from({length: f.n}, (_, i) => f.kz[i + 1] || '')});
+        const c = await iste('test_yayinla', {id, grup: f.grup, ders: f.ders, baslik: bas, bitis: son + 'T20:00', soru: f.n, sik: f.sik, bicim: 'soru', kaynak: el('fkay').value.trim(), secenek: f.q.map(q => q.yazi && q.metin ? q.metin.map(x => x.trim()) : null), anahtar: dz(f.a1), anahtar2: dz(f.a2), kazanim: Array.from({length: f.n}, (_, i) => f.kz[i + 1] || '')});
         bildir(`Test ${c.ogrenci} öğrenciye yayınlandı`); ac('test');
       } catch (h) { if (el('fu')) { u(h.message); b.disabled = false; } }
     }

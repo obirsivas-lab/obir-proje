@@ -306,7 +306,10 @@
   }
   // sayfalı test: görseller bir kez indirilir
   async function sayfalariGetir(benim) {
-    for (let i = 0; i < benim.bilgi.sayfa; i++) {
+    // soru biçiminde önce bulunduğu soru, sonra ötekiler
+    const sira = Array.from({length: benim.bilgi.sayfa}, (_, i) => i);
+    if (benim.bilgi.bicim === 'soru') { await null; const b = Math.max(0, benim.i); sira.splice(b, 1); sira.unshift(b); }
+    for (const i of sira) {
       for (let d = 0; d < 3 && t === benim && !benim.sayfaUrl[i]; d++) {
         try {
           const v = new FormData(); v.append('oturum', oturum); v.append('id', benim.id); v.append('n', i + 1);
@@ -318,11 +321,14 @@
         } catch (_) { await new Promise(b => setTimeout(b, 900 * (d + 1))); }
       }
       if (t !== benim) return;
+      if (benim.bilgi.bicim === 'soru') { if (benim.i === i) { const k = el('otq'); if (k) k.innerHTML = soruResmi(i); } continue; }
       const f = el('ots' + i);
       if (f) f.innerHTML = benim.sayfaUrl[i] ? `<img src="${benim.sayfaUrl[i]}" alt="Test, ${i + 1}. sayfa">` : '<div class="od-bos">Sayfa yüklenemedi. Testten çıkıp tekrar girin; cevapların kayıtlı.</div>';
     }
   }
-  const sayfaKutu = () => t.bilgi.sayfa ? `<div class="ots" id="ots"><div class="ots-ust"><span>Test sayfaları</span><button type="button" data-buyut>${t.buyut ? 'Küçült' : 'Büyüt'}</button></div><div class="ots-ic${t.buyut ? ' buyuk' : ''}" id="otsIc">${
+  const soruResmi = i => t.sayfaUrl[i] ? `<img src="${t.sayfaUrl[i]}" alt="${i + 1}. soru">` : '<div class="od-bos">Yükleniyor…</div>';
+  const soruBicim = () => t.bilgi.bicim === 'soru';
+  const sayfaKutu = () => t.bilgi.sayfa && !soruBicim() ? `<div class="ots" id="ots"><div class="ots-ust"><span>Test sayfaları</span><button type="button" data-buyut>${t.buyut ? 'Küçült' : 'Büyüt'}</button></div><div class="ots-ic${t.buyut ? ' buyuk' : ''}" id="otsIc">${
     Array.from({length: t.bilgi.sayfa}, (_, i) => `<figure id="ots${i}">${t.sayfaUrl[i] ? `<img src="${t.sayfaUrl[i]}" alt="Test, ${i + 1}. sayfa">` : '<div class="od-bos">Yükleniyor…</div>'}</figure>`).join('')}</div></div>` : '';
   async function testKapat() {
     clearTimeout(zaman);
@@ -361,6 +367,7 @@
     const s = t.sorular[i], r = t.sonuc && t.sonuc.satir[i];
     const hatali = r && (r.durum === 'yanlis' || r.durum === 'bos' || r.durum === 'yarim');
     const acikDuzelt = hatali && s.tip !== 'acik' && !r.duzeltme && !t.sonuc.cevaplarAcik;
+    const harfli = t.bilgi.sayfa && s.sec.every((x, j) => x === HARF[j]);
     let govde;
     if (s.tip !== 'sec') {
       const uzun = s.tip === 'kisa' ? 100 : 1500, v = esc(t.cevap[i+1] || '');
@@ -375,7 +382,7 @@
           + (r.not ? `<div class="od-kutu"><b>Değerlendirme</b>${esc(r.not)}</div>` : '')
           + (acikDuzelt ? `<label class="od-etiket" for="odtYeni">Yeni cevabın</label><input class="od-yazi" id="odtYeni" maxlength="${uzun}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(t.duzelt || '')}">` : '');
       }
-    } else govde = `<div class="od-secler${t.bilgi.sayfa ? ' yan' : ''}">` + s.sec.map((x, j) => {
+    } else govde = `<div class="od-secler${harfli ? ' yan' : ''}">` + s.sec.map((x, j) => {
       const h = HARF[j];
       let c = '', em = '', kapali = false;
       if (!r) c = t.cevap[i+1] === h ? ' secili' : '';
@@ -387,7 +394,7 @@
         else if (acikDuzelt && t.duzelt === h) c = ' secili';
         if (r.duzeldi && r.duzeltme === h) em = 'Düzelttin';
       }
-      return `<button class="od-sec${c}" type="button" data-h="${h}"${kapali ? ' disabled' : ''}${!r ? ` aria-pressed="${t.cevap[i+1] === h}"` : ''}><i>${h}</i>${t.bilgi.sayfa ? '' : `<span>${bicim(x)}</span>`}${em ? `<em>${em}</em>` : ''}</button>`;
+      return `<button class="od-sec${c}" type="button" data-h="${h}"${kapali ? ' disabled' : ''}${!r ? ` aria-pressed="${t.cevap[i+1] === h}"` : ''}><i>${h}</i>${harfli ? '' : `<span>${bicim(x)}</span>`}${em ? `<em>${em}</em>` : ''}</button>`;
     }).join('') + '</div>';
     let alt = '';
     if (r) {
@@ -397,7 +404,7 @@
       else if (hatali && r.duzeltme && !r.duzeldi && !t.sonuc.cevaplarAcik) alt += `<div class="od-kutu">Düzeltme hakkını kullandın. Doğru cevap ${bitisYaz(t.sonuc.bitis)} itibarıyla açılacak.</div>`;
     }
     return `<div class="odt-soru"><div class="kafa"><b>${i+1}</b><span>Soru ${i+1} / ${t.sorular.length}</span></div><div class="odt-govde">
-      ${s.metin ? `<div class="odt-metin${/\[\[/.test(s.metin) ? ' numarali' : ''}">${bicim(s.metin)}</div>` : ''}${t.bilgi.sayfa ? '' : `<div class="odt-kok">${bicim(s.kok)}</div>`}${govde}${alt}</div></div>`;
+      ${s.metin ? `<div class="odt-metin${/\[\[/.test(s.metin) ? ' numarali' : ''}">${bicim(s.metin)}</div>` : ''}${soruBicim() ? `<button type="button" class="otq" id="otq" aria-label="Yakınlaştır">${soruResmi(i)}</button>` : t.bilgi.sayfa ? '' : `<div class="odt-kok">${bicim(s.kok)}</div>`}${govde}${alt}</div></div>`;
   }
   function ozetGovde() {
     const s = t.sonuc, tekrar = {};
@@ -419,7 +426,7 @@
         son || harfSayisi() === n ? '<button class="od-btn sari" type="button" data-g="bitir">Testi bitir</button>' : ''}${son ? '' : '<button class="od-btn" type="button" data-g="ileri">İleri</button>'}`;
     test.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(t.bilgi.baslik)}<small id="odtSay">${esc(t.bilgi.ders)} · ${t.sonuc ? 'Sonuç' : `${harfSayisi()}/${n} cevaplandı`}</small></div><button class="odt-kapat" type="button" data-g="kapat">${t.sonuc ? 'Kapat' : 'Kaydet ve çık'}</button></div><div class="odt-cubuk"><i style="width:${dolu / n * 100}%"></i></div></div>
       <div class="odt-ic"><div class="odt-nolar">${nolar()}</div>${t.i < 0 ? ozetGovde() : sayfaKutu() + soruGovde(t.i)}${t.bilgi.kaynak ? `<p class="odt-kaynak">Kaynak: ${esc(t.bilgi.kaynak)}</p>` : ''}</div><div class="odt-alt"><div>${alt}</div></div>`;
-    if (yukari && !t.bilgi.sayfa) test.scrollTop = 0;
+    if (yukari && (!t.bilgi.sayfa || soruBicim())) test.scrollTop = 0;
     if (yukari && t.bilgi.sayfa && t.i < 0) test.scrollTop = 0;
     if (el('otsIc') && t.kaydir) { el('otsIc').scrollTop = t.kaydir[0]; el('otsIc').scrollLeft = t.kaydir[1]; }
   }
@@ -428,6 +435,7 @@
   test.addEventListener('click', async e => {
     if (!t) return;
     const no = e.target.closest('[data-no]'), sec = e.target.closest('.od-sec'), g = e.target.closest('[data-g]');
+    if (e.target.closest('#otq')) { el('otq').classList.toggle('buyuk'); return; }
     if (e.target.closest('[data-buyut]')) { t.buyut = !t.buyut; const k = el('otsIc'); k.classList.toggle('buyuk', t.buyut); e.target.closest('[data-buyut]').textContent = t.buyut ? 'Küçült' : 'Büyüt'; return; }
     if (no) return git(+no.dataset.no);
     if (sec && !sec.disabled) {
