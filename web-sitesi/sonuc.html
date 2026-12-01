@@ -228,6 +228,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 .kz-sayi{font-size:13px;font-weight:900;text-align:right}
 @media (max-width:560px){.kz-satir{grid-template-columns:1fr 54px 34px;gap:8px}.tum-kz{padding:2px 14px}}
 </style>
+<link rel="stylesheet" href="odev.css?v=1">
 </head>
 <body>
 <div class="taslak-bant" id="ornekBant" style="display:none">ÖRNEK EKRAN · Veriler örnektir · Obir velileri çocuklarının tüm deneme sonuçlarını burada görür · <a href="index.html#iletisim" style="text-decoration:underline;font-weight:900">Bilgi alın</a></div>
@@ -239,7 +240,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
     <img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi">
     <form class="giris-kutu" id="girisForm" novalidate>
       <h1>Deneme Sonuçları</h1>
-      <p class="alt">Öğrencinizin tüm deneme sonuçlarını ve gelişimini görmek için bilgilerini girin.</p>
+      <p class="alt">Deneme sonuçlarını, ödevleri ve gelişimi görmek için öğrencinin bilgilerini girin.</p>
       <div class="alan" id="alanTc">
         <label for="tc">Öğrencinin T.C. Kimlik Numarası</label>
         <input id="tc" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="11 haneli numara">
@@ -491,6 +492,7 @@ $('girisForm').addEventListener('submit', async e => {
     veriyiHazirla(c);
     $('tc').value = ''; $('dt').value = '';
     paneliAc(c.ogrenci.ad, c.ogrenci.sube);
+    window.dispatchEvent(new CustomEvent('obir-giris', {detail: OTURUM}));
   } catch(err) {
     hataGoster(err.message || 'Bağlantı hatası. Lütfen tekrar deneyin.', 'alanTc');
   } finally {
@@ -540,6 +542,7 @@ $('cikis').addEventListener('click', () => {
   $('panel').classList.remove('acik'); $('giris').style.display='flex'; $('ornekBant').style.display='none';
   $('tc').value=''; $('dt').value=''; $('hata').textContent=''; window.scrollTo(0,0);
   DENEMELER = []; ornekMod = false; OTURUM = '';
+  window.dispatchEvent(new Event('obir-cikis'));
 });
 
 /* ---------- PANEL ---------- */
@@ -780,6 +783,7 @@ function pdfIndir(e){ e.preventDefault(); alert('Örnek ekran: gerçek portalda 
 // ?ornek ile gelindiyse (reklam / ana sayfa bağlantısı) örnek ekranı doğrudan aç
 if(new URLSearchParams(location.search).has('ornek')) $('ornekGiris').click();
 </script>
+<script defer src="odev.js?v=1"></script>
 <script defer src="sayac.js?v=1"></script>
 </body>
 </html>

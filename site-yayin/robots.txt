@@ -2,6 +2,8 @@ User-agent: *
 Disallow: /sonuc.html
 Disallow: /iletisim.php
 Disallow: /randevu.php
+Disallow: /odev-yonetim.php
+Disallow: /odev-api.php
 Disallow: /sayac.php
 Disallow: /kuyruk-isle.php
 Disallow: /sayac-veri.php

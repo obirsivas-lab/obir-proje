@@ -1,0 +1,197 @@
+<?php
+// Kurum tarafı: portal-araclari/odev.py buradan ödev gönderir, kontrol sonucu işler, yedek çeker.
+// Her istek, yalnızca kurum bilgisayarında ve sunucuda (obir-odev/anahtar.txt) duran gizli anahtarla imzalıdır.
+// Anahtar hiçbir zaman ağdan geçmez; eski istek yeniden gönderilemez (zaman + tek kullanımlık sayı).
+require __DIR__ . '/_odev-ortak.php';
+
+function ret($kod = 403) { usleep(300000); cevap(['ok' => false, 'mesaj' => 'Yetkisiz istek.'], $kod); }
+function hatali($m, $kod = 400) { cevap(['ok' => false, 'mesaj' => $m], $kod); }
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') hatali('Geçersiz istek.', 405);
+$k = odev_klasor();
+$anahtar = is_file($k . '/anahtar.txt') ? trim((string)file_get_contents($k . '/anahtar.txt')) : '';
+if (!preg_match('/^[a-f0-9]{64}$/', $anahtar)) cevap(['ok' => false, 'kurulum' => true, 'mesaj' => 'Kurulum tamamlanmamış.'], 503);
+
+$zaman = (string)($_SERVER['HTTP_X_OBIR_ZAMAN'] ?? '');
+$tek   = (string)($_SERVER['HTTP_X_OBIR_TEK'] ?? '');
+$imza  = (string)($_SERVER['HTTP_X_OBIR_IMZA'] ?? '');
+if (!preg_match('/^\d{10}$/', $zaman) || !preg_match('/^[a-f0-9]{32}$/', $tek) || !preg_match('/^[a-f0-9]{64}$/', $imza)) ret();
+if (abs(time() - (int)$zaman) > 300) ret();
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 4 * 1024 * 1024) ret(413);
+$govde = (string)file_get_contents('php://input');
+if (!hash_equals(hash_hmac('sha256', $zaman . '|' . $tek . '|' . hash('sha256', $govde), hex2bin($anahtar)), $imza)) ret();
+
+$kilit = kilitle();
+if (!$kilit) hatali('Klasöre yazılamıyor (obir-odev).', 500);
+
+// tek kullanımlık sayı
+$tekler = json_oku($k . '/tekler.json', []);
+if (!is_array($tekler)) $tekler = [];
+$tekler = array_filter($tekler, function ($z) { return (int)$z > time() - 900; });
+if (isset($tekler[$tek])) ret();
+$tekler[$tek] = time();
+if (!json_yaz($k . '/tekler.json', $tekler)) hatali('Klasöre yazılamıyor (obir-odev).', 500);
+
+$g = json_decode($govde, true);
+if (!is_array($g)) hatali('Geçersiz veri.');
+$depo = json_oku($k . '/odevler.json', ['odevler' => []]);
+if (!is_array($depo) || !is_array($depo['odevler'] ?? null)) hatali('odevler.json okunamıyor; hiçbir şey değiştirilmedi.', 500);
+
+function kimlik($g) {
+    $id = (string)($g['id'] ?? '');
+    if (!preg_match('/^[a-z0-9-]{4,40}$/', $id)) hatali('Geçersiz ödev kimliği.');
+    return $id;
+}
+function yazi($v, $n) {                    // tek satır
+    if (!is_string($v)) return '';
+    $v = trim(preg_replace('/[\x00-\x1F]+/', ' ', $v));
+    return preg_match('/^.{0,' . $n . '}/us', $v, $m) ? $m[0] : '';
+}
+function metin($v, $n) {                   // satır sonları korunur
+    if (!is_string($v)) return '';
+    $v = trim(preg_replace('/[\x00-\x09\x0B-\x1F]+/', ' ', $v));
+    return preg_match('/^.{0,' . $n . '}/us', $v, $m) ? $m[0] : '';
+}
+
+switch ($g['islem'] ?? '') {
+    case 'durum':
+        $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+        $oidli = 0; $gruplar = [];
+        foreach (is_array($p) ? ($p['ogrenciler'] ?? []) : [] as $o) {
+            if (!empty($o['oid'])) $oidli++;
+            if (!empty($o['grup'])) $gruplar[$o['grup']] = ($gruplar[$o['grup']] ?? 0) + 1;
+        }
+        cevap(['ok' => true, 'php' => PHP_VERSION, 'saat' => date('Y-m-d H:i:s'), 'portalSurum' => $p['surum'] ?? null,
+               'numaraliOgrenci' => $oidli, 'gruplar' => (object)$gruplar, 'odev' => count($depo['odevler'])]);
+
+    case 'odev_yaz':
+        $id = kimlik($g); $o = $g['odev'] ?? null;
+        if (!is_array($o) || !tarih_mi($o['verildi'] ?? null) || !is_array($o['grup'] ?? null) || !$o['grup']) hatali('Ödev bilgisi eksik ya da hatalı.');
+        $temiz = ['tur' => $o['tur'] ?? '', 'grup' => array_values(array_map(function ($x) { return yazi($x, 60); }, $o['grup'])),
+                  'ders' => yazi($o['ders'] ?? '', 60), 'not' => yazi($o['not'] ?? '', 400), 'verildi' => $o['verildi']];
+        if (isset($depo['odevler'][$id]) && $depo['odevler'][$id]['tur'] !== $temiz['tur']) hatali('Bu kimlikte başka türde bir ödev var.');
+        $temizSoru = [];
+        if ($temiz['tur'] === 'kitap') {
+            if (!tarih_mi($o['kontrol'] ?? null) || $o['kontrol'] < $o['verildi']) hatali('Kontrol tarihi hatalı.');
+            $temiz += ['kitap' => yazi($o['kitap'] ?? '', 120), 'bolum' => yazi($o['bolum'] ?? '', 200), 'kontrol' => $o['kontrol']];
+            if ($temiz['kitap'] === '' || $temiz['bolum'] === '') hatali('Kitap ve bölüm boş olamaz.');
+        } elseif ($temiz['tur'] === 'online') {
+            $bitis = (string)($o['bitis'] ?? '');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $bitis) || !tarih_mi(substr($bitis, 0, 10)) || strtotime($bitis) === false
+                || substr($bitis, 0, 10) < $o['verildi']) hatali('Bitiş zamanı hatalı.');
+            $sorular = $o['sorular'] ?? null;
+            if (!is_array($sorular) || count($sorular) < 1 || count($sorular) > 60) hatali('Soru sayısı hatalı.');
+            foreach (array_values($sorular) as $i => $s) {
+                $sec = is_array($s['sec'] ?? null) ? array_values($s['sec']) : [];
+                $d = (string)($s['dogru'] ?? '');
+                $kok = metin($s['kok'] ?? '', 2000);
+                $tp = tip($s);
+                $kabul = is_array($s['kabul'] ?? null) ? array_values(array_filter(array_map(function ($x) { return yazi($x, 100); }, $s['kabul']), 'strlen')) : [];
+                $olasi = is_array($s['olasi'] ?? null) ? array_values(array_filter(array_map(function ($x) { return metin($x, 500); }, $s['olasi']), 'strlen')) : [];
+                $olcut = [];
+                foreach (is_array($s['olcut'] ?? null) ? $s['olcut'] : [] as $grupO) {
+                    $grupO = is_array($grupO) ? array_values(array_filter(array_map(function ($x) { return yazi($x, 100); }, $grupO), function ($x) { return trim(metin_duz($x)) !== ''; })) : [];
+                    if (!$grupO) hatali('Boş ölçüt: ' . ($i + 1) . '. soru');
+                    $olcut[] = $grupO;
+                }
+                if ($kok === '' || yazi($s['kazanim'] ?? '', 200) === '' || !in_array($tp, ['sec', 'kisa', 'acik'], true)
+                    || ($tp === 'sec' && (count($sec) < 3 || count($sec) > 5 || strlen($d) !== 1 || strpos(substr('ABCDE', 0, count($sec)), $d) === false))
+                    || ($tp === 'kisa' && !$kabul)) hatali('Hatalı soru: ' . ($i + 1));
+                $temizSoru[] = ['tip' => $tp, 'metin' => metin($s['metin'] ?? '', 6000), 'kok' => $kok,
+                                'sec' => $tp === 'sec' ? array_map(function ($x) { return metin($x, 1000); }, $sec) : [],
+                                'dogru' => $tp === 'sec' ? $d : '', 'kabul' => $tp === 'kisa' ? $kabul : [], 'tam' => $tp === 'kisa' && !empty($s['tam']),
+                                'olasi' => $tp === 'acik' ? $olasi : [], 'olcut' => $tp === 'acik' ? $olcut : [], 'kazanim' => yazi($s['kazanim'], 200), 'hatirlatma' => metin($s['hatirlatma'] ?? '', 800), 'cozum' => metin($s['cozum'] ?? '', 1500)];
+            }
+            // yanıt gelmiş testte soru sayısı değişemez: kayıtlı yanıtların anlamı bozulur
+            $eskiTest = json_oku($k . '/test/' . $id . '.json', ['sorular' => []]);
+            if (!is_array($eskiTest)) hatali('Önceki test okunamıyor; değiştirilmedi.', 500);
+            if (glob($k . '/yanit/' . $id . '/*.json') && array_map('tip', $eskiTest['sorular']) !== array_map('tip', $temizSoru)) hatali('Yanıt gelmiş testin soru sayısı ve türleri değiştirilemez.');
+            $temiz += ['baslik' => yazi($o['baslik'] ?? '', 120), 'bitis' => $bitis, 'soru' => count($temizSoru)];
+            if ($temiz['baslik'] === '') hatali('Başlık boş olamaz.');
+            if (!json_yaz($k . '/test/' . $id . '.json', ['kaynak' => yazi($o['kaynak'] ?? '', 200), 'sorular' => $temizSoru])) hatali('Yazılamadı.', 500);
+        } else hatali('Bilinmeyen ödev türü.');
+        // ödevden sorumlu öğrenciler: süre bitene kadar güncel grup listesi, bittikten sonra sabit
+        $eskiO = $depo['odevler'][$id] ?? null;
+        $eskiSon = $eskiO ? ($eskiO['tur'] === 'kitap' ? strtotime($eskiO['kontrol'] . ' 23:59') : strtotime($eskiO['bitis'])) : 0;
+        if ($eskiO && $eskiSon < time()) $temiz['uyeler'] = $eskiO['uyeler'] ?? [];
+        else {
+            $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+            if (!is_array($p)) hatali('portal.json okunamıyor; ödev kaydedilmedi.', 500);
+            $temiz['uyeler'] = [];
+            foreach ($p['ogrenciler'] as $og) if (!empty($og['oid']) && in_array($og['grup'] ?? '', $temiz['grup'], true)) $temiz['uyeler'][] = $og['oid'];
+            if (!$temiz['uyeler']) hatali('Sunucuda bu gruplarda öğrenci yok; ödev kaydedilmedi.');
+        }
+        $depo['odevler'][$id] = $temiz;
+        if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
+        // cevap anahtarı düzeltildiyse gönderilmiş yanıtlar yeni anahtarla yeniden puanlanır
+        $yenilenen = 0;
+        if ($temizSoru) foreach (glob($k . '/yanit/' . $id . '/*.json') ?: [] as $yol) {
+            $y = json_oku($yol, null);
+            if (!is_array($y) || empty($y['gonderildi'])) continue;
+            $yy = degerlendir(['sorular' => $temizSoru], $y);
+            if ($yy == $y) continue;
+            if (!json_yaz($yol, $yy)) hatali('Yanıtlar yeniden puanlanamadı; tekrar gönderin.', 500);
+            $yenilenen++;
+        }
+        cevap(['ok' => true, 'id' => $id, 'toplam' => count($depo['odevler']), 'yenidenPuanlanan' => $yenilenen]);
+
+    case 'odev_sil':                       // sonucu / yanıtı olan ödev silinmez
+        $id = kimlik($g);
+        if (!isset($depo['odevler'][$id])) hatali('Böyle bir ödev yok.', 404);
+        if (is_file($k . '/kitap/' . $id . '.json') || glob($k . '/yanit/' . $id . '/*.json')) hatali('Bu ödevin kayıtlı sonucu var; silinmedi.', 409);
+        unset($depo['odevler'][$id]);
+        if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
+        @unlink($k . '/test/' . $id . '.json');
+        cevap(['ok' => true, 'toplam' => count($depo['odevler'])]);
+
+    case 'kontrol_yaz':                    // {id, sonuc: {oid: yapti|yarim|yapmadi|gelmedi}} ; öncekilerle birleşir
+        $id = kimlik($g); $s = $g['sonuc'] ?? null;
+        if (($depo['odevler'][$id]['tur'] ?? '') !== 'kitap') hatali('Böyle bir kitap ödevi yok.', 404);
+        if (!is_array($s) || !$s) hatali('Sonuç boş.');
+        foreach ($s as $oid => $d) {
+            if (!preg_match('/^[a-f0-9]{24}$/', (string)$oid) || !in_array($d, ['yapti', 'yarim', 'yapmadi', 'gelmedi'], true)) {
+                hatali('Sonuçlarda geçersiz satır var; hiçbiri işlenmedi.');
+            }
+        }
+        $yol = $k . '/kitap/' . $id . '.json';
+        $eski = json_oku($yol, []);
+        if (!is_array($eski)) hatali('Önceki sonuç okunamıyor; değiştirilmedi.', 500);
+        $yeni = array_merge($eski, $s);
+        if (!json_yaz($yol, $yeni)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'islenen' => count($s), 'toplam' => count($yeni)]);
+
+    case 'puan_yaz':                       // açık uçlu değerlendirme puanları: {id, puan: {oid: {soruNo: {p: 0|50|100, not}}}}
+        $id = kimlik($g); $pu = $g['puan'] ?? null;
+        $test = json_oku($k . '/test/' . $id . '.json', null);
+        if (($depo['odevler'][$id]['tur'] ?? '') !== 'online' || !is_array($test)) hatali('Böyle bir test yok.', 404);
+        if (!is_array($pu) || !$pu) hatali('Puan boş.');
+        $yazilacak = []; $adet = 0;
+        foreach ($pu as $oid => $l) {       // önce hepsini denetle, sonra yaz
+            $yol = $k . '/yanit/' . $id . '/' . $oid . '.json';
+            $y = preg_match('/^[a-f0-9]{24}$/', (string)$oid) ? json_oku($yol, null) : null;
+            if (!is_array($y) || empty($y['gonderildi']) || !is_array($l)) hatali('Yanıtı olmayan öğrenci var; hiçbiri işlenmedi.');
+            foreach ($l as $n => $x) {
+                $s = $test['sorular'][(int)$n - 1] ?? null;
+                if (!$s || tip($s) === 'sec' || !isset($y['cevap'][(string)$n]) || !in_array($x['p'] ?? null, [0, 50, 100], true)) hatali('Geçersiz puan satırı var; hiçbiri işlenmedi.');
+                $y['puan'][(string)$n] = ['p' => $x['p'], 'not' => yazi($x['not'] ?? '', 300)];
+                $adet++;
+            }
+            $yazilacak[$yol] = degerlendir($test, $y);
+        }
+        foreach ($yazilacak as $yol => $y) if (!json_yaz($yol, $y)) hatali('Yazılamadı; tekrar gönderin.', 500);
+        cevap(['ok' => true, 'islenen' => $adet]);
+
+    case 'yedek':
+        $kitap = []; $test = []; $yanit = [];
+        $oku = function ($y) {
+            $v = json_oku($y, null);
+            if (!is_array($v)) hatali('Okunamayan dosya: ' . basename(dirname($y)) . '/' . basename($y), 500);
+            return $v;
+        };
+        foreach (glob($k . '/kitap/*.json') ?: [] as $y) $kitap[basename($y, '.json')] = (object)$oku($y);
+        foreach (glob($k . '/test/*.json') ?: [] as $y) $test[basename($y, '.json')] = $oku($y);
+        foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
+        cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
+               'test' => (object)$test, 'yanit' => (object)$yanit]);
+}
+hatali('Bilinmeyen işlem.');
