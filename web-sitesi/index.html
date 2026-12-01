@@ -227,6 +227,12 @@ h2.bb{font-size:clamp(30px,4.2vw,50px);line-height:1.08;font-weight:900;letter-s
 .pk-kimler{font-size:17px;color:var(--soluk);font-weight:600}
 .pk-wa{background:#25D366;color:#06351a;margin-top:18px}
 .pk-wa[hidden]{display:none}
+.kisa-form{margin-top:16px;border:2px solid var(--cizgi);border-radius:20px;padding:18px 16px;background:#fff;position:relative}
+.kisa-form[hidden],.kisa-tamam[hidden],.kisa-form [hidden]{display:none}
+.kisa-bas{display:block;font-size:17px;font-weight:900;margin-bottom:12px}
+.kisa-form .f-alan{margin-bottom:12px}.kisa-form .kvkk{margin:4px 0 14px}.kisa-form .btn{width:100%}
+.kisa-tamam{margin-top:16px;border-radius:20px;padding:18px 16px;background:#fff6bf;display:grid;gap:4px;font-weight:700}.kisa-tamam b{font-size:19px;font-weight:900}
+#pkPanel{scroll-margin-top:84px}
 .pk-liste{list-style:none;display:grid;gap:11px;margin:22px 0}
 .pk-liste li{display:flex;gap:12px;font-weight:700;font-size:15.5px}
 .pk-liste li::before{content:"";width:22px;height:22px;flex:none;border-radius:7px;background:var(--sari) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231D1D20' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center/13px no-repeat}
@@ -738,6 +744,18 @@ footer a:hover{color:var(--sari)}
           <h3 id="pkBaslik"></h3>
           <p class="pk-kimler" id="pkKimler"></p>
           <a class="btn pk-wa" id="pkWa" href="#" target="_blank" rel="noopener" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .7.5l.9 2.2c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.6.3.1.2.1.8-.2 1.5Z"/></svg> WhatsApp’tan yaz</a>
+          <form id="kisaForm" class="kisa-form" action="iletisim.php" method="post" hidden>
+            <input type="text" name="web_sitesi" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+            <input type="hidden" name="t" id="kisaT"><input type="hidden" name="program" value="kulup">
+            <b class="kisa-bas">Ya da siz yazın, biz arayalım</b>
+            <div class="f-alan"><label for="kAd">Veli adı soyadı</label><input id="kAd" name="ad" required minlength="3" maxlength="80" autocomplete="name"></div>
+            <div class="f-alan"><label for="kTel">Telefon</label><input id="kTel" name="tel" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="05__ ___ __ __"></div>
+            <div class="f-alan" id="kSinif" hidden><label>Öğrencinin sınıfı</label><div class="sinif-sec"></div></div>
+            <label class="kvkk"><input type="checkbox" name="kvkk" value="1" required><span><a href="kvkk.html" target="_blank">KVKK Aydınlatma Metni</a>'ni okudum, benimle iletişime geçilmesini kabul ediyorum.</span></label>
+            <p class="form-hata" id="kisaHata" role="alert"></p>
+            <button class="btn btn-sari" type="submit">Beni arayın</button>
+          </form>
+          <div class="kisa-tamam" id="kisaTamam" role="status" hidden><b>Teşekkürler!</b><span>Bilgileriniz bize ulaştı. En kısa sürede sizi arayacağız.</span></div>
           <ul class="pk-liste" id="pkListe"></ul>
           <div class="pk-hediye" id="pkHediye"></div>
           <a href="#iletisim" class="btn btn-sari" id="pkBtn">Bu program için bilgi al <svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
@@ -1190,6 +1208,7 @@ const PROGRAMLAR = {
     akis:[['Ödev zamanı','Günün okul ödevleri öğretmen eşliğinde, anlayarak bitirilir.'],['Etüt','O haftanın derslerinden konu tekrarı ve soru çözümü.'],['Kitap okuma','Her gün düzenli okuma; okunan kitaplar takip edilir.'],['Yarına hazırlık','Çanta, defter ve ertesi günün dersleri gözden geçirilir.']],
   },
 };
+let KISA_GITTI = false;
 const GUNLER = ['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'];
 function programGoster(k, anim=true){
   const p = PROGRAMLAR[k], panel = $('#pkPanel');
@@ -1198,6 +1217,7 @@ function programGoster(k, anim=true){
     $('#pkBaslik').textContent = p.baslik;
     $('#pkKimler').textContent = p.kimler;
     $('#pkWa').hidden = !p.wa; if(p.wa) $('#pkWa').href = 'https://wa.me/905332298058?text=' + encodeURIComponent(p.wa);
+    $('#kisaForm').hidden = k !== 'kulup' || KISA_GITTI; $('#kisaTamam').hidden = k !== 'kulup' || !KISA_GITTI;
     $('#pkListe').innerHTML = p.liste.map(x => `<li>${x}</li>`).join('');
     $('#pkHediye').innerHTML = p.hediye || ''; $('#pkHediye').classList.toggle('var', !!p.hediye);
     const toplam = Object.values(p.gunler).reduce((a,[n])=>a+n,0);
@@ -1235,53 +1255,82 @@ const ILK_PROGRAM = PROGRAMLAR[URL_P.get('program')] ? URL_P.get('program') : 'g
 $$('#pkSekmeler button').forEach(x => x.classList.toggle('aktif', x.dataset.p === ILK_PROGRAM));
 programGoster(ILK_PROGRAM, false);
 if (ILK_PROGRAM !== 'genel' || URL_P.get('program')) {
-  addEventListener('load', () => setTimeout(() => $('#programlar .pk').scrollIntoView({behavior:'smooth'}), 400));
+  // sayfanın tamamı yüklenmeden hemen karta in; görseller yerleşince (veli kaydırmadıysa) yeniden hizala
+  let dokundu = false;
+  ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(t => addEventListener(t, () => dokundu = true, {passive:true, once:true}));
+  const in_ = () => { if (!dokundu) $('#pkPanel').scrollIntoView({behavior:'instant', block:'start'}); };
+  in_(); requestAnimationFrame(in_); addEventListener('load', () => { in_(); setTimeout(in_, 300); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(in_);
 }
 
 /* "Bilgi al" → formda programı ve sınıfı seç */
-$('#pkBtn').addEventListener('click', () => {
+$('#pkBtn').addEventListener('click', e => {
   const b = $('#pkBtn');
-  const r = document.querySelector(`input[name=program][value="${b.dataset.program}"]`); if(r) r.checked = true;
-  const s = document.querySelector(`input[name=sinif][value="${b.dataset.sinif}"]`); if(s) s.checked = true;
+  if (b.dataset.program === 'kulup' && !KISA_GITTI) { e.preventDefault(); $('#kAd').focus({preventScroll:true}); $('#kisaForm').scrollIntoView({behavior:'smooth', block:'center'}); return; }
+  const r = document.querySelector(`#bilgiForm input[name=program][value="${b.dataset.program}"]`); if(r) r.checked = true;
+  const s = document.querySelector(`#bilgiForm input[name=sinif][value="${b.dataset.sinif}"]`); if(s) s.checked = true;
+  siniflar();
 });
 
-/* bilgi formu → iletisim.php (e-posta) */
-$('#formT').value = Date.now();
-$('#bilgiForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.target, btn = $('#formBtn'), hata = $('#formHata');
-  hata.textContent = '';
-  btn.disabled = true; btn.textContent = 'Gönderiliyor…';
-  const veri = new FormData(f); veri.append('kaynak', 'ana sayfa' + (REKLAM_KAYNAK ? ' · reklam: ' + REKLAM_KAYNAK : ''));
-  try {
-    const r = await fetch(f.action, { method: 'POST', body: veri });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.mesaj);
-    $('#formIcerik').style.display = 'none';
-    $('#gonderildi').style.display = 'block';
-    if (window.obirSay) obirSay('form');
-  } catch (err) {
-    const dogrulama = err && err.message && /adınızı|telefon|KVKK/i.test(err.message);
-    if (dogrulama) { hata.textContent = err.message; }
-    else {
-      // Sunucu e-posta gönderemezse bilgiler kaybolmasın: veliyi hazır mesajla WhatsApp'a yönlendir.
-      const progAd = { genel:'Genel Program', kulup:'Matematik Kulübü', lgs:'LGS Hazırlık', odev:'Ödev Yardımı', burs:'Bursluluk' };
-      const p = veri.get('program'), sn = veri.get('sinif');
-      const satirlar = ['Merhaba, web sitenizden yazıyorum.', 'Veli: ' + veri.get('ad'), 'Telefon: ' + veri.get('tel'),
-        'Program: ' + (progAd[p] || '-'), 'Sınıf: ' + (sn ? sn + '. sınıf' : '-')];
-      if (veri.get('mesaj')) satirlar.push('Mesaj: ' + veri.get('mesaj'));
-      const metin = satirlar.join(String.fromCharCode(10));
-      hata.textContent = "Form şu an gönderilemedi. Bilgileriniz hazır, tek dokunuşla WhatsApp'tan iletebilirsiniz:";
-      const waBtn = document.createElement('a');
-      waBtn.className = 'btn btn-wa-form'; waBtn.target = '_blank'; waBtn.rel = 'noopener';
-      waBtn.href = 'https://wa.me/905332298058?text=' + encodeURIComponent(metin);
-      waBtn.textContent = 'WhatsApp ile gönder';
-      hata.appendChild(waBtn);
-    }
-  } finally {
-    btn.disabled = false; btn.textContent = 'Gönder';
-  }
+/* kulüp: sınıf seçenekleri forma dokununca gelir */
+const sinifHtml = l => l.map(n => `<label><input type="radio" name="sinif" value="${n}" required><span>${n}. sınıf</span></label>`).join('');
+$('#kisaForm').addEventListener('focusin', () => {
+  const k = $('#kSinif');
+  if (k.hidden) { k.querySelector('.sinif-sec').innerHTML = sinifHtml([3,4,5,6,7]); k.hidden = false; }
 });
+const anaSinif = $('#bilgiForm input[name=sinif]').closest('.sinif-sec'), ANA_SINIF = anaSinif.innerHTML;
+let sinifKip = '';
+function siniflar(){
+  const kip = $('#bilgiForm input[name=program]:checked').value === 'kulup' ? 'kulup' : '';
+  if (kip === sinifKip) return;
+  sinifKip = kip; anaSinif.innerHTML = kip ? sinifHtml([3,4,5,6,7]) : ANA_SINIF;
+}
+$('#bilgiForm').addEventListener('change', e => { if (e.target.name === 'program') siniflar(); });
+if (ILK_PROGRAM !== 'genel') {
+  const r = document.querySelector(`#bilgiForm input[name=program][value="${PROGRAMLAR[ILK_PROGRAM].form}"]`); if (r) r.checked = true;
+  if (ILK_PROGRAM === 'kulup') $('#bilgiForm').addEventListener('focusin', siniflar, {once:true});
+}
+
+/* bilgi formu → iletisim.php (e-posta) */
+$('#formT').value = $('#kisaT').value = Date.now();
+function formBagla(f, hata, kaynak, bitti){
+  const btn = f.querySelector('[type=submit]'), ad = btn.textContent;
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    hata.textContent = '';
+    btn.disabled = true; btn.textContent = 'Gönderiliyor…';
+    const veri = new FormData(f); veri.append('kaynak', kaynak + (REKLAM_KAYNAK ? ' · reklam: ' + REKLAM_KAYNAK : ''));
+    try {
+      const r = await fetch(f.action, { method: 'POST', body: veri });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.mesaj);
+      bitti();
+      if (window.obirSay) obirSay('form');
+    } catch (err) {
+      const dogrulama = err && err.message && /adınızı|telefon numarası|KVKK/i.test(err.message);
+      if (dogrulama) { hata.textContent = err.message; }
+      else {
+        // Sunucu gönderemezse bilgiler kaybolmasın: veliyi hazır mesajla WhatsApp'a yönlendir.
+        const progAd = { genel:'Genel Program', kulup:'Matematik Kulübü', lgs:'LGS Hazırlık', odev:'Ödev Yardımı', burs:'Bursluluk' };
+        const p = veri.get('program'), sn = veri.get('sinif');
+        const satirlar = ['Merhaba, web sitenizden yazıyorum.', 'Veli: ' + veri.get('ad'), 'Telefon: ' + veri.get('tel'),
+          'Program: ' + (progAd[p] || '-'), 'Sınıf: ' + (sn ? sn + '. sınıf' : '-')];
+        if (veri.get('mesaj')) satirlar.push('Mesaj: ' + veri.get('mesaj'));
+        const metin = satirlar.join(String.fromCharCode(10));
+        hata.textContent = "Form şu an gönderilemedi. Bilgileriniz hazır, tek dokunuşla WhatsApp'tan iletebilirsiniz:";
+        const waBtn = document.createElement('a');
+        waBtn.className = 'btn btn-wa-form'; waBtn.target = '_blank'; waBtn.rel = 'noopener';
+        waBtn.href = 'https://wa.me/905332298058?text=' + encodeURIComponent(metin);
+        waBtn.textContent = 'WhatsApp ile gönder';
+        hata.appendChild(waBtn);
+      }
+    } finally {
+      btn.disabled = false; btn.textContent = ad;
+    }
+  });
+}
+formBagla($('#bilgiForm'), $('#formHata'), 'ana sayfa', () => { $('#formIcerik').style.display = 'none'; $('#gonderildi').style.display = 'block'; });
+formBagla($('#kisaForm'), $('#kisaHata'), 'kart', () => { KISA_GITTI = true; $('#kisaForm').hidden = true; $('#kisaTamam').hidden = false; });
 
 /* ---------- galeri ---------- */
 (() => {

@@ -55,7 +55,7 @@ if (mb_strlen($ad, 'UTF-8') < 3 || strpos($ad, "\n") !== false) cevap(false, 'L�
 if (strlen($telRakam) < 10 || strlen($telRakam) > 12) cevap(false, 'Lütfen geçerli bir telefon numarası yazın.', 422);
 if (!$kvkk) cevap(false, 'Lütfen KVKK onay kutusunu işaretleyin.', 422);
 if (!isset($programlar[$prog])) $prog = 'genel';
-if (!in_array($sinif, ['4', '5', '6', '7', '8'], true)) $sinif = '-';
+if (!in_array($sinif, ['3', '4', '5', '6', '7', '8'], true)) $sinif = '-';
 
 // WhatsApp'tan tek tıkla yazabilmek için numarayı 90 ile başlat.
 $wa = $telRakam;
