@@ -227,6 +227,26 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($yol, $yeni)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'islenen' => count($s), 'toplam' => count($yeni)]);
 
+    case 'odev_grup':                      // {id, ekle: [grup]} ; süresi dolmamış ödeve sınıf ekler, başka hiçbir şeye dokunmaz
+        $id = kimlik($g);
+        $o = $depo['odevler'][$id] ?? null;
+        if (!$o || !in_array($o['tur'], ['online', 'kitap'], true)) hatali('Böyle bir ödev yok.', 404);
+        if (strtotime($o['tur'] === 'kitap' ? $o['kontrol'] . ' 23:59' : $o['bitis']) < time()) hatali('Süresi dolan ödeve sınıf eklenemez.');
+        $p = portal_verisi();
+        if (!is_array($p)) hatali('portal.json okunamıyor; değiştirilmedi.', 500);
+        $uye = $o['uyeler'] ?? []; $once = count($uye);
+        foreach (is_array($g['ekle'] ?? null) ? $g['ekle'] : [] as $gr) {
+            $yeni = [];
+            foreach ($p['ogrenciler'] as $og) if (!empty($og['oid']) && ($og['grup'] ?? '') === $gr) $yeni[] = $og['oid'];
+            if (!$yeni) hatali('Sunucuda bu grupta öğrenci yok: ' . yazi($gr, 60));
+            $uye = array_merge($uye, $yeni);
+            if (!in_array($gr, $o['grup'], true)) $o['grup'][] = $gr;
+        }
+        $o['uyeler'] = array_values(array_unique($uye));
+        $depo['odevler'][$id] = $o;
+        if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'grup' => $o['grup'], 'once' => $once, 'ogrenci' => count($o['uyeler'])]);
+
     case 'odev_sil':                       // sonucu / yanıtı olan ödev silinmez
         $id = kimlik($g);
         if (!isset($depo['odevler'][$id])) hatali('Böyle bir ödev yok.', 404);
