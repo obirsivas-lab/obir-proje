@@ -91,9 +91,14 @@ function havuz_idleri() {
     return $l;
 }
 function havuz_ozet($s) { return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
-// dersin o sınıf seviyesindeki öğretmeni onaylar; yönetim yalnız görür
+// grubun sınıf seviyesi: 3. ve 4. sınıf kulüplerinin kodu 5_ ile başlar (5_3_MAT, 5_4A_MAT, 5_4B_MAT)
+function grup_sinifi($g) { return (int)(preg_match('/^5_([34])/', $g, $m) ? $m[1] : $g); }
+// 3-4. sınıfta "Okuduğunu Anlama ve Mantık" dersi Türkçe havuzuna girer
+function havuz_dersi($d, $sinif) { return $sinif <= 4 && $d === 'Okuduğunu Anlama ve Mantık' ? 'Türkçe' : $d; }
+// dersin o sınıf seviyesindeki öğretmeni onaylar (birden çok öğretmen giriyorsa hepsi); yönetim yalnız görür
 function havuz_yetki($k, $h) {
-    foreach (ders_programi()['dersler'] ?? [] as $x) if (($x['pid'] ?? '') === $k['pid'] && $x['ders'] === $h['ders'] && strpos($x['grup'], $h['sinif'] . '_') === 0) return 'onay';
+    $n = (int)$h['sinif']; $d = havuz_dersi($h['ders'], $n);
+    foreach (ders_programi()['dersler'] ?? [] as $x) if (($x['pid'] ?? '') === $k['pid'] && grup_sinifi($x['grup']) === $n && havuz_dersi($x['ders'], $n) === $d) return 'onay';
     return rol($k, 'yonetim') ? 'gor' : null;
 }
 function havuz_sorulari($h, $onay) {

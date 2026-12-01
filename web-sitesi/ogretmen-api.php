@@ -402,6 +402,24 @@ if ($islem === 'test_rapor') {
     cevap(['ok' => true, 'id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'bitis' => $o['bitis'], 'bitiren' => count($bt),
            'ogrenciler' => $l, 'sorular' => $sorular, 'supheli' => (object)supheli_sorular($t, $yn)]);
 }
+// yönetim: yayındaki testin öğrencinin gördüğü hâli (cevap anahtarıyla). Görseller tek tek istenir.
+if ($islem === 'test_incele' || $islem === 'test_resim') {
+    if (!rol($ben, 'yonetim')) pdur('Testleri yalnız yönetim inceleyebilir.', 403);
+    [$id, $o, , $t] = test_bul($g, $ben);
+    if ($islem === 'test_resim') {
+        $n = $g['n'] ?? 0;
+        if (!is_int($n) || $n < 1 || $n > (int)($o['sayfa'] ?? 0)) pdur('Görsel bulunamadı.', 404);
+        $yol = odev_klasor() . '/testsayfa/' . $id . '-' . $n . '.jpg';
+        $ham = is_file($yol) ? @file_get_contents($yol) : false;
+        if ($ham === false) pdur('Görsel bulunamadı.', 404);
+        cevap(['ok' => true, 'veri' => base64_encode($ham)]);
+    }
+    $l = [];
+    foreach ($t['sorular'] as $s) $l[] = ['tip' => tip($s), 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'] ?? '', 'sec' => $s['sec'] ?? [], 'dogru' => $s['dogru'] ?? '', 'kabul' => $s['kabul'] ?? [], 'olasi' => $s['olasi'] ?? [],
+                                          'kazanim' => $s['kazanim'] ?? '', 'cozum' => $s['cozum'] ?? ''];
+    cevap(['ok' => true, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'verildi' => $o['verildi'], 'bitis' => $o['bitis'], 'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '',
+           'bicim' => $t['bicim'] ?? '', 'sayfa' => (int)($o['sayfa'] ?? 0), 'kaynak' => $t['kaynak'] ?? '', 'sorular' => $l]);
+}
 if ($islem === 'test_anahtar') {           // cevabı düzelt (herkes yeniden puanlanır) ya da "anahtar doğru" diye onayla
     $kilit = kilitle();
     if (!$kilit) pdur('Kaydedilemedi.', 503);

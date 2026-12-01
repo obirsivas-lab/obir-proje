@@ -553,9 +553,10 @@
       const bt = s => `${tarih(s.slice(0, 10))} ${s.slice(11).replace(':', '.')}`;
       ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Online testler</h2>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
         <p>${o.soru} soru · Son gün ${bt(o.bitis)}${o.kim ? ` · ${esc(o.kim)}` : ''}</p><p><b>${o.bitiren}/${o.ogrenci} öğrenci çözdü${o.ortalama === null ? '' : ` · Ortalama %${o.ortalama}`}</b></p>${o.supheli ? `<p style="color:#a8352a">${o.supheli} sorunun cevap anahtarı şüpheli</p>` : ''}
-        <div class="dugmeler"><button class="btn ${o.supheli ? 'sari' : 'sade'}" data-rapor="${esc(o.id)}">Sonuçlar</button>${!o.bitiren && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`).join('') || '<div class="bos">Henüz test yok.</div>'}`;
+        <div class="dugmeler"><button class="btn ${o.supheli ? 'sari' : 'sade'}" data-rapor="${esc(o.id)}">Sonuçlar</button>${ben.kisi.roller.includes('yonetim') ? `<button class="btn sade" data-incele="${esc(o.id)}">İncele</button>` : ''}${!o.bitiren && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`).join('') || '<div class="bos">Henüz test yok.</div>'}`;
       ic().onclick = async e => {
-        const r = e.target.closest('[data-rapor]'), s = e.target.closest('[data-sil]');
+        const r = e.target.closest('[data-rapor]'), s = e.target.closest('[data-sil]'), n = e.target.closest('[data-incele]');
+        if (n) return inceleCiz(n.dataset.incele);
         if (e.target.closest('#yeni')) testFormu();
         else if (r) raporCiz(r.dataset.rapor);
         else if (s && await sor('Test silinsin mi?', 'Öğrenciler bu testi artık görmez.', 'Sil')) { try { await iste('test_sil', {id: s.dataset.sil}); bildir('Silindi'); testCiz(); } catch (h) { bildir(h.message, true); } }
@@ -750,6 +751,39 @@
         bildir(`Test ${c.ogrenci} öğrenciye yayınlandı`); ac('test');
       } catch (h) { if (el('fu')) { u(h.message); b.disabled = false; } }
     }
+  }
+  // yönetim: yayındaki test, öğrencinin gördüğü görseller ve cevap anahtarıyla
+  async function inceleCiz(id) {
+    gecerli++; aktif = 'test'; window.scrollTo(0, 0);
+    document.querySelectorAll('.sekme').forEach(x => x.classList.toggle('aktif', x.dataset.s === 'test'));
+    const g = bekle();
+    let c; try { c = await iste('test_incele', {id}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const bic = s => esc(s).replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, '<u>$1</u> ($2)').replace(/__(.+?)__/g, '<u>$1</u>').replace(/\n/g, '<br>');
+    const tek = c.bicim === 'soru', HARF = 'ABCDE', yer = n => `<div class="ti-g" id="ti${n}"><div class="bos">Görsel yükleniyor…</div></div>`;
+    const soru = (s, i) => {
+      const harfli = c.sayfa && s.sec.every((x, j) => x === HARF[j]);
+      const cv = s.tip === 'sec' ? `Cevap ${esc(s.dogru)}` : s.tip === 'kisa' ? 'Kısa cevap' : 'Açık uçlu';
+      return `<div class="kart"><div class="satir"><h4>${i + 1}. soru</h4><span class="rozet iyi">${cv}</span></div><p style="margin-bottom:8px">${esc(s.kazanim)}</p>
+        <div class="hv-m">${s.metin ? `<p>${bic(s.metin)}</p>` : ''}</div>${tek ? yer(i + 1) : c.sayfa ? '' : `<p class="hv-k">${bic(s.kok)}</p>`}
+        ${s.tip === 'sec' ? (harfli ? `<div class="ti-h">${s.sec.map(x => `<i class="${x === s.dogru ? 'd' : ''}">${x}</i>`).join('')}</div>` : `<div class="hv-s">${s.sec.map((x, j) => `<div class="${HARF[j] === s.dogru ? 'd' : ''}"><i>${HARF[j]}</i><span>${bic(x)}</span></div>`).join('')}</div>`)
+          : `<p><b>${s.tip === 'kisa' ? 'Kabul edilen' : 'Olası cevaplar'}:</b> ${esc((s.tip === 'kisa' ? s.kabul : s.olasi).join(' · '))}</p>`}${s.cozum ? `<p class="hv-c">${bic(s.cozum)}</p>` : ''}</div>`;
+    };
+    const bt = s => `${tarih(s.slice(0, 10))} ${s.slice(11).replace(':', '.')}`;
+    ic().innerHTML = `<button class="geri" id="geri">‹ Testler</button><h2 class="bas">${esc(c.baslik)}</h2><p style="font-weight:700;margin:-6px 0 4px">${esc(c.grupAd)} · ${esc(c.ders)}${c.kim ? ` · ${esc(c.kim)}` : ''}</p>
+      <p style="font-weight:700;color:#55555d;margin-bottom:14px">${c.sorular.length} soru · Açılış ${tarih(c.verildi)} · Son gün ${bt(c.bitis)}. Öğrenciler cevap anahtarını görmez.</p>
+      ${c.sayfa && !tek ? Array.from({length: c.sayfa}, (_, i) => yer(i + 1)).join('') : ''}${c.sorular.map(soru).join('')}${c.kaynak ? `<p style="font-weight:700;font-size:13.5px;color:#55555d">Kaynak: ${esc(c.kaynak)}</p>` : ''}`;
+    ic().onclick = e => {
+      if (e.target.closest('#geri')) return testCiz();
+      const y = e.target.closest('[data-yine]'); if (y) resim(+y.dataset.yine);
+    };
+    async function resim(n) {
+      for (let d = 0; ; d++) {
+        try { const r = await iste('test_resim', {id, n}); if (g === gecerli && el('ti' + n)) el('ti' + n).innerHTML = `<img src="data:image/jpeg;base64,${r.veri}" alt="${n}. ${tek ? 'soru' : 'sayfa'}">`; return; }
+        catch (h) { if (g !== gecerli || h.giris) return; if (d >= 2) { if (el('ti' + n)) el('ti' + n).innerHTML = `<div class="bos">${esc(h.message)}<br><button class="btn sade kucuk" data-yine="${n}">Yeniden dene</button></div>`; return; } await new Promise(b => setTimeout(b, 900)); }
+      }
+    }
+    for (let n = 1; n <= c.sayfa && g === gecerli; n++) await resim(n);
   }
   async function raporCiz(id) {
     gecerli++; aktif = 'test'; window.scrollTo(0, 0);
