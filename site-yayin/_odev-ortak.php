@@ -77,6 +77,13 @@ function oturum_tazele($t) {
     return $a . '.' . $b . '.' . hash_hmac('sha256', $a . '|' . $b, $veri['tuz'] . '|karne');
 }
 
+// Haftalık program (grup ya da kişiye özel) bu öğrencinin mi? Hafta bittiyse yalnız o hafta listede olanlar.
+function program_sahibi($o, $oid, $grup) {
+    if (in_array($oid, $o['uyeler'] ?? [], true)) return true;
+    return $grup !== '' && in_array($grup, $o['grup'] ?? [], true) && date('Y-m-d') <= hafta_sonu($o['hafta'] ?? '');
+}
+function hafta_sonu($bas) { return tarih_mi($bas) ? date('Y-m-d', strtotime($bas . ' +6 days')) : ''; }   // program haftası Cumartesi–Cuma
+
 // ---- test soruları ----  tip: sec (çoktan seçmeli) · kisa (kısa yazılı, sistem puanlar) · acik (açık uçlu; olası cevaplara açıkça uyan hemen puan alır, kalanı kurum değerlendirir)
 function tip($s) { return $s['tip'] ?? 'sec'; }
 

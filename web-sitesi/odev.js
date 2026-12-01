@@ -27,10 +27,17 @@
     for (const k in ek) v.append(k, ek[k]);
     let c = null;
     const benim = nesil;
-    try {
-      const r = await fetch('odev-api.php', {method: 'POST', body: v, cache: 'no-store'});
-      c = await r.json();
-    } catch (_) { throw new Error('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); }
+    // kısa kopmalarda yeniden dener (düzeltme tek hak olduğu için yalnız bir kez gönderilir)
+    for (let deneme = 0; ; deneme++) {
+      try {
+        const r = await fetch('odev-api.php', {method: 'POST', body: v, cache: 'no-store'});
+        c = await r.json();
+        break;
+      } catch (_) {
+        if (islem === 'duzelt' || deneme >= 2 || benim !== nesil) throw new Error('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.');
+        await new Promise(r => setTimeout(r, 800 * (deneme + 1)));
+      }
+    }
     if (benim !== nesil) throw new Error('');          // bu arada çıkış yapılmış
     if (!c.ok) throw new Error(c.mesaj || 'Bir sorun oluştu. Lütfen tekrar deneyin.');
     if (c.oturum) oturum = c.oturum;
@@ -43,11 +50,13 @@
     <nav class="od-sekmeler" id="odSekmeler" style="display:none" aria-label="Portal bölümleri"><div>
       <button class="od-sekme aktif" type="button" data-b="deneme">Denemeler</button>
       <button class="od-sekme" type="button" data-b="test">Testler <b id="odSayiT" hidden></b></button>
-      <button class="od-sekme" type="button" data-b="kitap">Kitap Ödevleri <b id="odSayiK" hidden></b></button>
+      <button class="od-sekme" type="button" data-b="kitap"><span>Kitap<span class="od-genis"> Ödevleri</span></span> <b id="odSayiK" hidden></b></button>
+      <button class="od-sekme" type="button" data-b="program">Rehberlik <b id="odSayiP" hidden></b></button>
     </div></nav>
     <main id="odAlan"></main>`);
   document.body.insertAdjacentHTML('beforeend', `
     <section id="odTest" aria-label="Online test"></section>
+    <section id="odProg" aria-label="Çalışma programı"></section>
     <dialog class="od-pencere" id="odPencere"></dialog>`);
   const alan = el('odAlan'), test = el('odTest'), pencere = el('odPencere');
 
@@ -68,6 +77,11 @@
   // ---- liste ----
   const bekleyenOnline = () => veri.online.filter(o => o.durum === 'bekliyor');
   const bekleyenKitap = () => veri.kitap.filter(o => !o.durum && o.kontrol >= veri.bugun);
+  // yeni (bu cihazda henüz açılmamış) programlar
+  const gorulen = () => { try { return JSON.parse(localStorage.getItem('obir-program') || '[]'); } catch (_) { return []; } };
+  const goruldu = id => { try { localStorage.setItem('obir-program', JSON.stringify([...new Set([...gorulen(), id])].slice(-60))); } catch (_) {} };
+  const haftaSon = h => { const d = gun(h); d.setDate(d.getDate() + 6); return iso(d); };
+  const yeniProgram = () => veri.program.filter(p => p.sonuc === null && haftaSon(p.hafta) >= veri.bugun && !gorulen().includes(p.id));
   const ROZET = {yapti: ['Yaptı', 'iyi'], yarim: ['Yarım', 'orta'], yapmadi: ['Yapmadı', 'kotu'], gelmedi: ['Derse gelmedi', '']};
 
   const sonGun = o => o.bitis || o.kontrol;
@@ -118,22 +132,112 @@
         y === null ? '' : `<span class="od-rozet ${renk(y)}">${sayi(b.reduce((a, x) => a + x.y, 0))}/${b.length} yapıldı · %${y}</span>`}</div><div class="od-liste">${g[h].map(kart).join('')}</div></section>`;
     }).join('');
   }
+  // ---- rehberlik ----
+  function programOzet() {
+    const L = veri.program.filter(p => typeof p.sonuc === 'number'), bd = donem(veri.bugun), ay = veri.bugun.slice(0, 7);
+    const ort = l => l.length ? Math.round(l.reduce((a, p) => a + p.sonuc, 0) / l.length) : null;
+    const kutu = (ad, l) => { const y = ort(l); return `<div><span>${ad}</span><b${y === null ? '' : ` class="${renk(y)}"`}>${y === null ? '–' : '%' + y}</b></div>`; };
+    const son = L.filter(p => donem(haftaSon(p.hafta)) === bd);
+    const cubuk = [...son].sort((a, b) => a.hafta < b.hafta ? -1 : 1).slice(-12).map(p =>
+      `<li><b>%${p.sonuc}</b><div><i class="${renk(p.sonuc)}" style="height:${Math.max(4, p.sonuc)}%"></i></div><small>${gun(p.hafta).getDate()} ${AY[gun(p.hafta).getMonth()].slice(0, 3)}</small></li>`).join('');
+    return `<section class="od-karne"><h4>Program yapma durumu</h4><div class="od-ozet">${kutu('Son hafta', L.slice(0, 1))}${kutu(AY[+ay.slice(5) - 1], L.filter(p => haftaSon(p.hafta).slice(0, 7) === ay))}${kutu(bd.slice(-1) + '. dönem', son)}</div>${
+      cubuk ? `<h5 class="od-alt">Haftalık program düzeni</h5><ol class="od-cubuk">${cubuk}</ol>` : ''}<p>Yüzdeyi rehberlik öğretmenimiz kitapları kontrol ederek belirler. Derse gelinmeyen hafta ortalamaya girmez.</p></section>`;
+  }
+  function programKart(p) {
+    const r = typeof p.sonuc === 'number' ? [`%${p.sonuc} yapıldı`, renk(p.sonuc)] : p.sonuc === 'gelmedi' ? ['Derse gelmedi', '']
+      : p.hafta > veri.bugun ? [`${tarih(p.hafta)} başlıyor`, ''] : haftaSon(p.hafta) >= veri.bugun ? ['Devam ediyor', 'orta'] : ['Kontrol bekleniyor', ''];
+    return `<article class="od-kart ${p.sonuc === null && haftaSon(p.hafta) >= veri.bugun ? 'bekliyor' : ''}"><div class="od-ust"><div><div class="od-ders">${p.bireysel ? 'Sana özel program' : 'Sınıf programı'}</div><h5>${esc(p.baslik)}</h5></div><span class="od-rozet ${r[1]}">${r[0]}</span></div>
+      ${p.not ? `<p>${esc(p.not)}</p>` : ''}${typeof p.sonuc === 'number' ? `<div class="od-ilerle"><i class="${renk(p.sonuc)}" style="width:${p.sonuc}%"></i></div>` : ''}<button class="od-btn sari" type="button" data-prog="${esc(p.id)}">Programı görüntüle</button></article>`;
+  }
+  // ---- bugünün programı ----
+  let seciliGun = null;
+  const DERS_RENK = [['türkçe', '#e58f8f'], ['matematik', '#6ea3e8'], ['paragraf', '#a98ae0'], ['fen', '#4fc0b0'], ['sosyal', '#86c67c'], ['inkılap', '#86c67c'], ['ingilizce', '#9a86e6'], ['din', '#f0a765']];
+  const dersRenk = d => (DERS_RENK.find(x => d.toLocaleLowerCase('tr').startsWith(x[0])) || [, '#c9c5b8'])[1];
+  function gunlukProgram() {       // bugünü kapsayan program, yoksa sıradaki
+    const l = veri.program.filter(p => Object.keys(p.gunler || {}).length && haftaSon(p.hafta) >= veri.bugun).sort((a, b) => a.hafta < b.hafta ? -1 : 1);
+    return l[0] || null;
+  }
+  function gunlukCiz() {
+    const p = gunlukProgram();
+    if (!p) return '';
+    const gl = Array.from({length: 7}, (_, i) => { const d = gun(p.hafta); d.setDate(d.getDate() + i); return iso(d); });
+    const b = veri.bugun, g = gl.includes(seciliGun) ? seciliGun : gl.includes(b) ? b : gl[0], v = p.gunler[g] || {isler: [], yazili: [], yarin: []};
+    const soru = v.isler.reduce((a, x) => a + x.soru, 0);
+    const yarinMi = (() => { const d = gun(b); d.setDate(d.getDate() + 1); return iso(d) === g; })();
+    const bas = g === b ? 'Bugünün programı' : yarinMi ? 'Yarının programı' : `${GUN[gun(g).getDay()]} programı`;
+    const dugme = gl.map(x => { const d = gun(x), y = p.gunler[x] && p.gunler[x].yazili.length;
+      return `<button class="odg-gun${x === g ? ' secili' : ''}${x === b ? ' bugun' : ''}" type="button" data-gun="${x}" aria-pressed="${x === g}" aria-label="${tarih(x)}${x === b ? ', bugün' : ''}${y ? ', yazılı var' : ''}"><small>${['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'][d.getDay()]}</small><b>${d.getDate()}</b>${y ? '<i></i>' : ''}</button>`; }).join('');
+    const uyari = [...v.yazili.map(x => `<div class="odg-yazili bugun"><b>${g === b ? 'Bugün' : GUN[gun(g).getDay()]}: ${esc(x)} yazılısı</b><span>Başarılar!</span></div>`),
+                   ...v.yarin.map(x => `<div class="odg-yazili"><b>${g === b ? 'Yarın' : 'Ertesi gün'}: ${esc(x)} yazılısı</b><span>Son tekrarını yap</span></div>`)].join('');
+    const is = v.isler.map(x => `<li style="--r:${dersRenk(x.ders)}"><div><b>${esc(x.ders)}</b>${x.konu ? `<span>${esc(x.konu)}</span>` : ''}${x.ek ? `<em>${esc(x.ek)}</em>` : ''}</div>${x.soru ? `<strong>${x.soru}<small>soru</small></strong>` : ''}</li>`).join('')
+      + (v.kitap ? `<li style="--r:#8d8a80"><div><b>Kitap okuma</b></div><strong class="yazi">${esc(v.kitap)}</strong></li>` : '');
+    return `<section class="odg"><div class="odg-ust"><div><h4>${bas}</h4><p>${tarih(g)}</p></div>${soru ? `<div class="odg-top"><b>${soru}</b><small>soru</small></div>` : ''}</div>
+      <div class="odg-gunler">${dugme}</div><div class="odg-ic">${uyari}${is ? `<ul>${is}</ul>` : '<p class="odg-yok">Bu gün için program yazılmamış.</p>'}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
+      <button class="od-btn sade" type="button" data-prog="${esc(p.id)}">Programın tamamını gör</button></div></section>`;
+  }
+  function programCiz() {
+    const g = {}, b = veri.bugun, bu = h => h <= b && b <= haftaSon(h);      // program haftası Cumartesi–Cuma
+    veri.program.forEach(p => (g[p.hafta] = g[p.hafta] || []).push(p));
+    const liste = Object.keys(g).sort().reverse().map(h => `<section class="od-hafta${bu(h) ? ' bu' : ''}"><div class="od-bas"><h4>${haftaYaz(h)} çalışma programı</h4>${
+      bu(h) ? '<span class="od-rozet koyu">Bu hafta</span>' : h > b ? '<span class="od-rozet koyu">Gelecek hafta</span>' : ''}</div><div class="od-liste">${g[h].map(programKart).join('')}</div></section>`).join('');
+    return gunlukCiz() + programOzet() + (liste || '<div class="od-bos">Henüz çalışma programı eklenmedi.</div>')
+      + '<div class="od-bos od-rnd"><b>Programla ilgili görüşmek ister misiniz?</b><button class="od-btn" type="button" data-rnd>Rehberlikten randevu isteyin</button></div>';
+  }
+  let prog = null;
+  const prAlan = el('odProg');
+  async function programAc(id, dugme) {
+    const p = veri.program.find(x => x.id === id);
+    if (!p) return;
+    dugme.disabled = true;
+    prog = {id, p, url: [], nesil};
+    prAlan.classList.add('acik'); document.body.style.overflow = 'hidden';
+    prAlan.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(p.baslik)}<small>${haftaYaz(p.hafta)} · ${p.bireysel ? 'Sana özel' : 'Sınıf programı'}</small></div><button class="odt-kapat" type="button" data-kapat>Kapat</button></div></div><div class="odp-ic">${
+      p.sayfa.map((_, i) => `<figure id="odp${i}"><div class="od-bos">Yükleniyor…</div></figure>`).join('')}</div>`;
+    const benim = prog;
+    for (let i = 0; i < p.sayfa.length; i++) {
+      try {
+        const v = new FormData(); v.append('oturum', oturum); v.append('id', id); v.append('n', i + 1);
+        const r = await fetch('odev-dosya.php', {method: 'POST', body: v, cache: 'no-store'});
+        if (!r.ok) { let m = ''; try { m = (await r.json()).mesaj; } catch (_) {} throw new Error(m || 'Program açılamadı.'); }
+        const b = await r.blob();
+        if (prog !== benim || benim.nesil !== nesil) return;
+        const u = URL.createObjectURL(b); benim.url.push(u);
+        const ad = `Obir-Program-${p.hafta}${p.sayfa.length > 1 ? '-' + (i + 1) : ''}.${p.sayfa[i]}`, pdf = p.sayfa[i] === 'pdf';
+        el('odp' + i).innerHTML = (pdf ? '<div class="od-bos">Program PDF dosyası olarak eklendi.</div>' : `<button class="odp-resim" type="button" aria-label="Yakınlaştır"><img src="${u}" alt="${esc(p.baslik)}, ${i + 1}. sayfa"></button>`)
+          + `<figcaption>${pdf ? `<a class="od-btn" href="${u}" target="_blank" rel="noopener">Aç</a>` : '<span>Yakınlaştırmak için dokun</span>'}<a class="od-btn sari" href="${u}" download="${ad}">İndir</a></figcaption>`;
+      } catch (h) { if (prog === benim) el('odp' + i).innerHTML = `<div class="od-bos">${esc(h instanceof TypeError ? 'Bağlantı kurulamadı. Kapatıp tekrar deneyin.' : h.message)}</div>`; }
+    }
+    if (prog === benim && benim.url.length) goruldu(id);
+    dugme.disabled = false;
+  }
+  function programKapat() {
+    if (!prog) return;
+    prog.url.forEach(u => URL.revokeObjectURL(u)); prog = null;
+    prAlan.classList.remove('acik'); prAlan.innerHTML = ''; document.body.style.overflow = '';
+    if (veri) listeCiz();
+  }
+  prAlan.addEventListener('click', e => {
+    if (e.target.closest('[data-kapat]')) return programKapat();
+    const r = e.target.closest('.odp-resim'); if (r) r.classList.toggle('buyuk');
+  });
+
   function listeCiz() {
-    [['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
+    [['odSayiP', yeniProgram().length], ['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
+    if (acikSekme === 'program') { alan.innerHTML = programCiz(); return; }
     alan.innerHTML = ozet() + (acikSekme === 'kitap'
       ? haftalar(veri.kitap, kitapKart, kitaplar(), 'Henüz kitap ödevi verilmedi.')
       : haftalar(veri.online, testKart, testler(), 'Henüz test verilmedi.'));
   }
-  alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
+  alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); const pb = e.target.closest('[data-prog]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-gun]')) { const x = e.target.closest('[data-gun]').dataset.gun; seciliGun = x; listeCiz(); alan.querySelector(`[data-gun="${x}"]`).focus({preventScroll: true}); } else if (pb) programAc(pb.dataset.prog, pb); else if (e.target.closest('[data-rnd]')) el('rndAc').click(); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
 
   async function listeGetir(uyar) {
     try {
       const c = await iste('liste');
       if (!c.acik) { el('odSekmeler').style.display = 'none'; return; }
-      veri = c;
+      veri = {program: [], ...c};
       el('odSekmeler').style.display = '';
       listeCiz();
-      if (uyar && (bekleyenOnline().length || bekleyenKitap().length)) uyariAc();
+      if (uyar && (bekleyenOnline().length || bekleyenKitap().length || yeniProgram().length)) uyariAc();
     } catch (h) {
       if (!h.message) return;
       el('odSekmeler').style.display = '';
@@ -143,12 +247,14 @@
 
   // ---- pencereler ----
   function uyariAc() {
-    const o = bekleyenOnline(), k = bekleyenKitap(), n = o.length + k.length;
-    pencere.innerHTML = `<h2>${n === 1 ? 'Bekleyen bir ödevin var' : `Bekleyen ${n} ödevin var`}</h2><ul>${
+    const o = bekleyenOnline(), k = bekleyenKitap(), pr = yeniProgram(), n = o.length + k.length;
+    const hedef = o.length ? 'test' : k.length ? 'kitap' : 'program';
+    pencere.innerHTML = `<h2>${!n ? 'Yeni çalışma programın hazır' : (n === 1 ? 'Bekleyen bir ödevin' : `Bekleyen ${n} ödevin`) + (pr.length ? ' ve yeni programın var' : ' var')}</h2><ul>${
       o.map(x => `<li>${esc(x.ders)}: ${esc(x.baslik)}<small>${haftaYaz(hafta(x.bitis))} ödev haftası</small><small>${x.soru} soruluk test · Son gün ${bitisYaz(x.bitis)}</small></li>`).join('')}${
-      k.map(x => `<li>${esc(x.kitap)}<small>${haftaYaz(hafta(x.kontrol))} ödev haftası</small><small>${esc(x.bolum)} · Kontrol ${tarih(x.kontrol)}</small></li>`).join('')}</ul>
-      <div class="od-dugmeler"><button class="od-btn sari" type="button" data-p="git">${o.length ? 'Testlere git' : 'Kitap ödevlerine git'}</button><button class="od-btn sade" type="button" data-p="kapat">Sonra</button></div>`;
-    pencere.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pencere.close(); if (b.dataset.p === 'git') sekme(o.length ? 'test' : 'kitap'); };
+      k.map(x => `<li>${esc(x.kitap)}<small>${haftaYaz(hafta(x.kontrol))} ödev haftası</small><small>${esc(x.bolum)} · Kontrol ${tarih(x.kontrol)}</small></li>`).join('')}${
+      pr.map(x => `<li>${esc(x.baslik)}<small>${haftaYaz(x.hafta)} · Rehberlik</small></li>`).join('')}</ul>
+      <div class="od-dugmeler"><button class="od-btn sari" type="button" data-p="git">${{test: 'Testlere git', kitap: 'Kitap ödevlerine git', program: 'Programı gör'}[hedef]}</button><button class="od-btn sade" type="button" data-p="kapat">Sonra</button></div>`;
+    pencere.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pencere.close(); if (b.dataset.p === 'git') sekme(hedef); };
     pencere.showModal();
   }
   function sor(baslik, metin, evet, hayir) {
@@ -330,9 +436,9 @@
 
   // ---- giriş / çıkış ----
   function temizle() {
-    nesil++; oturum = ''; veri = null; clearTimeout(zaman);
+    nesil++; oturum = ''; veri = null; seciliGun = null; clearTimeout(zaman);
     if (pencere.open) pencere.close();
-    ekraniKapat(); alan.innerHTML = ''; el('odSayiT').hidden = el('odSayiK').hidden = true;
+    ekraniKapat(); alan.innerHTML = ''; programKapat(); el('odSayiT').hidden = el('odSayiK').hidden = el('odSayiP').hidden = true;
     el('odSekmeler').style.display = 'none'; sekme('deneme');
   }
   window.addEventListener('obir-giris', e => { temizle(); oturum = e.detail || ''; if (oturum) listeGetir(true); });

@@ -55,7 +55,7 @@ $islem = (string)($_POST['islem'] ?? 'liste');
 
 if ($islem === 'liste') {
     $bugun = date('Y-m-d');
-    $kitap = []; $online = [];
+    $kitap = []; $online = []; $program = [];
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
         if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || ($o['verildi'] ?? '') > $bugun) continue;   // ileri tarihli ödev günü gelince görünür
@@ -75,11 +75,27 @@ if ($islem === 'liste') {
             elseif (bitti_mi($o)) $r += ['durum' => 'suresi'];
             else $r += ['durum' => 'bekliyor', 'isaretli' => count($y['taslak'] ?? [])];
             $online[] = $r;
+        } elseif (($o['tur'] ?? '') === 'program') {
+            $sonuc = json_oku($k . '/program/' . $id . '.json', []);
+            $y = is_array($sonuc) ? ($sonuc[$oid] ?? null) : null;
+            if ($y === null && !program_sahibi($o, $oid, $grup)) continue;
+            $gunler = hafta_sonu($o['hafta'] ?? '') >= $bugun ? json_oku($k . '/programgun/' . $id . '.json', []) : [];
+            $program[] = $ortak + ['gunler' => is_array($gunler) ? (object)$gunler : (object)[], 'baslik' => $o['baslik'] ?? '', 'hafta' => $o['hafta'] ?? '', 'sayfa' => $o['sayfa'] ?? [],
+                                   'bireysel' => !empty($o['bireysel']), 'sonuc' => $y];
         }
     }
+    // aynı haftada kişiye özel program varsa grup programının yerine geçer (kontrol yüzdesi grup listesinden gelmiş olabilir)
+    $ozel = [];
+    foreach ($program as $i => $x) if ($x['bireysel']) $ozel[$x['hafta']] = $i;
+    foreach ($program as $i => $x) {
+        if ($x['bireysel'] || !isset($ozel[$x['hafta']])) continue;
+        if ($program[$ozel[$x['hafta']]]['sonuc'] === null) $program[$ozel[$x['hafta']]]['sonuc'] = $x['sonuc'];
+        unset($program[$i]);
+    }
+    usort($program, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
     usort($kitap, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
-    tamam(['acik' => $grup !== '' || $kitap || $online, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online]);
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program]);
 }
 
 // ---- bundan sonrası tek bir online testle ilgili ----

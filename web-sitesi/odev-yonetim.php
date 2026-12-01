@@ -135,13 +135,81 @@ switch ($g['islem'] ?? '') {
         }
         cevap(['ok' => true, 'id' => $id, 'toplam' => count($depo['odevler']), 'yenidenPuanlanan' => $yenilenen]);
 
+    case 'program_dosya':                  // {id, n, veri: base64} ; program_yaz'dan ÖNCE gönderilir
+        $id = kimlik($g); $n = (int)($g['n'] ?? 0);
+        $ham = base64_decode((string)($g['veri'] ?? ''), true);
+        if ($n < 1 || $n > 20 || $ham === false || strlen($ham) < 100) hatali('Dosya okunamadı.');
+        $tp = strncmp($ham, "\xFF\xD8\xFF", 3) === 0 ? 'jpg' : (strncmp($ham, "\x89PNG\r\n\x1A\n", 8) === 0 ? 'png' : (strncmp($ham, '%PDF-', 5) === 0 ? 'pdf' : ''));
+        if ($tp === '') hatali('Yalnız JPG, PNG ya da PDF yüklenebilir.');
+        if (!is_dir($k . '/program') && !@mkdir($k . '/program', 0700, true)) hatali('Yazılamadı.', 500);
+        $yol = $k . '/program/' . $id . '-' . $n . '.' . $tp;
+        if (@file_put_contents($yol . '.yeni', $ham) !== strlen($ham) || !@rename($yol . '.yeni', $yol)) hatali('Yazılamadı.', 500);
+        @chmod($yol, 0600);
+        foreach (['jpg', 'png', 'pdf'] as $x) if ($x !== $tp) @unlink($k . '/program/' . $id . '-' . $n . '.' . $x);
+        cevap(['ok' => true, 'tip' => $tp]);
+
+    case 'program_yaz':                    // {id, program: {baslik, hafta (Cumartesi), verildi, grup[] | oidler[], sayfa: [tip], not}}
+        $id = kimlik($g); $o = $g['program'] ?? null;
+        if (!is_array($o) || !tarih_mi($o['hafta'] ?? null) || date('N', strtotime($o['hafta'])) !== '6' || !tarih_mi($o['verildi'] ?? null)) hatali('Program bilgisi eksik ya da hatalı.');
+        if (isset($depo['odevler'][$id]) && $depo['odevler'][$id]['tur'] !== 'program') hatali('Bu kimlikte başka türde bir ödev var.');
+        $grupl = array_values(array_filter(array_map(function ($x) { return yazi($x, 60); }, is_array($o['grup'] ?? null) ? $o['grup'] : []), 'strlen'));
+        $kisiler = is_array($o['oidler'] ?? null) ? array_values($o['oidler']) : [];
+        if ((bool)$grupl === (bool)$kisiler) hatali('Program ya gruba ya da kişiye verilmeli.');
+        $sayfa = is_array($o['sayfa'] ?? null) ? array_values($o['sayfa']) : [];
+        if (!$sayfa || count($sayfa) > 20) hatali('Program dosyası yok.');
+        foreach ($sayfa as $i => $tp) if (!in_array($tp, ['jpg', 'png', 'pdf'], true) || !is_file($k . '/program/' . $id . '-' . ($i + 1) . '.' . $tp)) hatali('Program dosyası eksik: ' . ($i + 1));
+        $gunler = [];                      // isteğe bağlı gün gün iş listesi: {"2026-12-05": {isler: [{ders, konu, soru, ek}], yazili: [], yarin: [], kitap, cumle}}
+        foreach (is_array($o['gunler'] ?? null) ? $o['gunler'] : [] as $gunT => $gn) {
+            if (!tarih_mi((string)$gunT) || $gunT < $o['hafta'] || $gunT > hafta_sonu($o['hafta']) || !is_array($gn)) hatali('Gün program haftasının dışında: ' . yazi((string)$gunT, 12));
+            $is = [];
+            foreach (array_slice(is_array($gn['isler'] ?? null) ? array_values($gn['isler']) : [], 0, 20) as $x) {
+                if (!is_array($x) || yazi($x['ders'] ?? '', 40) === '') hatali('Dersi olmayan satır: ' . $gunT);
+                $soruS = $x['soru'] ?? 0;
+                if (!is_int($soruS) || $soruS < 0 || $soruS > 500) hatali('Soru sayısı hatalı: ' . $gunT);
+                $is[] = ['ders' => yazi($x['ders'], 40), 'konu' => yazi($x['konu'] ?? '', 120), 'soru' => $soruS, 'ek' => yazi($x['ek'] ?? '', 80)];
+            }
+            $adlar = function ($l) { return array_slice(array_values(array_filter(array_map(function ($x) { return yazi($x, 60); }, is_array($l) ? $l : []), 'strlen')), 0, 5); };
+            $gunler[$gunT] = ['isler' => $is, 'yazili' => $adlar($gn['yazili'] ?? null), 'yarin' => $adlar($gn['yarin'] ?? null),
+                              'kitap' => yazi($gn['kitap'] ?? '', 60), 'cumle' => yazi($gn['cumle'] ?? '', 200)];
+        }
+        $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+        if (!is_array($p)) hatali('portal.json okunamıyor; program kaydedilmedi.', 500);
+        $eskiO = $depo['odevler'][$id] ?? null;
+        $uyeler = [];
+        if ($eskiO && hafta_sonu($eskiO['hafta']) < date('Y-m-d')) $uyeler = $eskiO['uyeler'] ?? [];
+        else foreach ($p['ogrenciler'] as $og) if (!empty($og['oid']) && ($kisiler ? in_array($og['oid'], $kisiler, true) : in_array($og['grup'] ?? '', $grupl, true))) $uyeler[] = $og['oid'];
+        if (!$uyeler || ($kisiler && !$eskiO && count($uyeler) !== count($kisiler))) hatali('Sunucuda bu öğrenci(ler) bulunamadı; program kaydedilmedi.');
+        $depo['odevler'][$id] = ['tur' => 'program', 'grup' => $grupl, 'bireysel' => (bool)$kisiler, 'ders' => 'Rehberlik', 'baslik' => yazi($o['baslik'] ?? '', 120) ?: 'Haftalık çalışma programı',
+                                 'not' => yazi($o['not'] ?? '', 400), 'verildi' => $o['verildi'], 'hafta' => $o['hafta'], 'sayfa' => $sayfa, 'uyeler' => $uyeler];
+        if ($gunler ? !json_yaz($k . '/programgun/' . $id . '.json', $gunler) : (is_file($k . '/programgun/' . $id . '.json') && !@unlink($k . '/programgun/' . $id . '.json'))) hatali('Yazılamadı.', 500);
+        if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
+        for ($i = count($sayfa) + 1; $i <= 20; $i++) foreach (['jpg', 'png', 'pdf'] as $x) @unlink($k . '/program/' . $id . '-' . $i . '.' . $x);
+        cevap(['ok' => true, 'ogrenci' => count($uyeler)]);
+
+    case 'program_sonuc':                  // {id, sonuc: {oid: 0..100 | "gelmedi"}} ; öncekilerle birleşir
+        $id = kimlik($g); $s = $g['sonuc'] ?? null;
+        $o = $depo['odevler'][$id] ?? null;
+        if (($o['tur'] ?? '') !== 'program') hatali('Böyle bir program yok.', 404);
+        if (!is_array($s) || !$s) hatali('Sonuç boş.');
+        foreach ($s as $oid => $d) {
+            if (!in_array((string)$oid, $o['uyeler'], true) || !($d === 'gelmedi' || (is_int($d) && $d >= 0 && $d <= 100))) hatali('Sonuçlarda geçersiz satır var; hiçbiri işlenmedi.');
+        }
+        $yol = $k . '/program/' . $id . '.json';
+        $eski = json_oku($yol, []);
+        if (!is_array($eski)) hatali('Önceki sonuç okunamıyor; değiştirilmedi.', 500);
+        $yeni = array_merge($eski, $s);
+        if (!json_yaz($yol, $yeni)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'islenen' => count($s), 'toplam' => count($yeni)]);
+
     case 'odev_sil':                       // sonucu / yanıtı olan ödev silinmez
         $id = kimlik($g);
         if (!isset($depo['odevler'][$id])) hatali('Böyle bir ödev yok.', 404);
-        if (is_file($k . '/kitap/' . $id . '.json') || glob($k . '/yanit/' . $id . '/*.json')) hatali('Bu ödevin kayıtlı sonucu var; silinmedi.', 409);
+        if (is_file($k . '/kitap/' . $id . '.json') || is_file($k . '/program/' . $id . '.json') || glob($k . '/yanit/' . $id . '/*.json')) hatali('Bu ödevin kayıtlı sonucu var; silinmedi.', 409);
         unset($depo['odevler'][$id]);
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         @unlink($k . '/test/' . $id . '.json');
+        @unlink($k . '/programgun/' . $id . '.json');
+        for ($i = 1; $i <= 20; $i++) foreach (['jpg', 'png', 'pdf'] as $x) @unlink($k . '/program/' . $id . '-' . $i . '.' . $x);
         cevap(['ok' => true, 'toplam' => count($depo['odevler'])]);
 
     case 'kontrol_yaz':                    // {id, sonuc: {oid: yapti|yarim|yapmadi|gelmedi}} ; öncekilerle birleşir
@@ -182,16 +250,17 @@ switch ($g['islem'] ?? '') {
         cevap(['ok' => true, 'islenen' => $adet]);
 
     case 'yedek':
-        $kitap = []; $test = []; $yanit = [];
+        $kitap = []; $test = []; $yanit = []; $prog = [];
         $oku = function ($y) {
             $v = json_oku($y, null);
             if (!is_array($v)) hatali('Okunamayan dosya: ' . basename(dirname($y)) . '/' . basename($y), 500);
             return $v;
         };
         foreach (glob($k . '/kitap/*.json') ?: [] as $y) $kitap[basename($y, '.json')] = (object)$oku($y);
+        foreach (glob($k . '/program/*.json') ?: [] as $y) $prog[basename($y, '.json')] = (object)$oku($y);
         foreach (glob($k . '/test/*.json') ?: [] as $y) $test[basename($y, '.json')] = $oku($y);
         foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'test' => (object)$test, 'yanit' => (object)$yanit]);
+               'program' => (object)$prog, 'test' => (object)$test, 'yanit' => (object)$yanit]);
 }
 hatali('Bilinmeyen işlem.');

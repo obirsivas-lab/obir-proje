@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 .kz-sayi{font-size:13px;font-weight:900;text-align:right}
 @media (max-width:560px){.kz-satir{grid-template-columns:1fr 54px 34px;gap:8px}.tum-kz{padding:2px 14px}}
 </style>
-<link rel="stylesheet" href="odev.css?v=1">
+<link rel="stylesheet" href="odev.css?v=2">
 </head>
 <body>
 <div class="taslak-bant" id="ornekBant" style="display:none">ÖRNEK EKRAN · Veriler örnektir · Obir velileri çocuklarının tüm deneme sonuçlarını burada görür · <a href="index.html#iletisim" style="text-decoration:underline;font-weight:900">Bilgi alın</a></div>
@@ -482,7 +482,14 @@ $('girisForm').addEventListener('submit', async e => {
   girisBtn.disabled = true; girisBtn.textContent = 'Kontrol ediliyor…';
   try {
     const veri = new FormData(); veri.append('tc', tc); veri.append('dt', dt);
-    const r = await fetch('sonuc-api.php', {method:'POST', body:veri, cache:'no-store'});
+    let r = null;
+    for(let deneme = 0; !r; deneme++){            // kısa bağlantı kopmalarında yeniden dener
+      try { r = await fetch('sonuc-api.php', {method:'POST', body:veri, cache:'no-store'}); }
+      catch(_) {
+        if(deneme >= 2) throw new Error('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.');
+        await new Promise(b => setTimeout(b, 800 * (deneme + 1)));
+      }
+    }
     let c = null; try { c = await r.json(); } catch(_) {}
     if(!c) throw new Error('Sunucuya ulaşılamadı. Lütfen biraz sonra tekrar deneyin.');
     if(!c.ok) return hataGoster(c.mesaj, c.alan==='dt' ? 'alanDt' : 'alanTc');
@@ -783,7 +790,7 @@ function pdfIndir(e){ e.preventDefault(); alert('Örnek ekran: gerçek portalda 
 // ?ornek ile gelindiyse (reklam / ana sayfa bağlantısı) örnek ekranı doğrudan aç
 if(new URLSearchParams(location.search).has('ornek')) $('ornekGiris').click();
 </script>
-<script defer src="odev.js?v=1"></script>
+<script defer src="odev.js?v=3"></script>
 <script defer src="sayac.js?v=1"></script>
 </body>
 </html>
