@@ -524,12 +524,7 @@ function kontenjanDoldu(){
   k.scrollIntoView({behavior:'smooth', block:'start'});
 }
 fetch('burs-durum.php', {cache:'no-store'}).then(r => r.json()).then(d => {
-  if (!d || !d.ok) return;
-  if (d.dolu) { kontenjanDoldu(); return; }
-  if (d.kalan <= 30) {
-    const alt = $('#adim1 .alt');
-    if (alt) alt.innerHTML = `1 dakikanızı alır. <b style="color:#c0392b">Son ${d.kalan} kontenjan!</b>`;
-  }
+  if (d && d.ok && d.dolu) kontenjanDoldu();   // kalan sayı veliye gösterilmez; yalnızca dolunca form kapanır
 }).catch(() => {});
 </script>
 <script defer src="sayac.js?v=1"></script>

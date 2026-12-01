@@ -18,7 +18,7 @@ if ($adres) {
     if ($kod === 302 && $yer) [, , $icerik] = istek($yer);
     $j = json_decode((string)$icerik, true);
     if (is_array($j) && isset($j['kalan'])) {
-        $sonuc = ['ok' => true, 'kontenjan' => (int)$j['kontenjan'], 'kalan' => (int)$j['kalan'], 'dolu' => (int)$j['kalan'] <= 0];
+        $sonuc = ['ok' => true, 'dolu' => (int)$j['kalan'] <= 0];   // kalan sayı dışarı verilmez
     }
 }
 $json = json_encode($sonuc, JSON_UNESCAPED_UNICODE);
