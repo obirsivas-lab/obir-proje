@@ -151,9 +151,20 @@ dialog p{font-weight:700;color:#55555d;line-height:1.5}
 .sq-sik input{flex:1;min-width:0;font-weight:700;font-size:15px;padding:9px 11px;border:2px solid var(--cizgi);border-radius:11px;background:#faf9f5}
 .sq-sik.yan{display:flex;gap:10px}
 .sq .dugmeler{padding:0 14px 14px}
-dialog.genis{max-width:760px}
-.cs{align-items:center;justify-content:space-between;font-weight:900}
-.ck{max-height:58vh;overflow:auto;border:1px solid var(--cizgi);border-radius:12px;margin-top:10px;padding:0 26px;background:#e9e6dd}
-.ckic{position:relative;touch-action:none;cursor:crosshair;user-select:none}
-.ckic canvas{display:block;width:100%;height:auto}
-.kut{position:absolute;border:3px solid #d2493c;background:rgba(246,215,12,.22);pointer-events:none}
+#cer{position:fixed;inset:0;z-index:50;background:#e9e6dd;display:flex;flex-direction:column}
+.cer-ust,.cer-alt{background:var(--ink);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px}
+.cer-ust{padding-top:calc(10px + env(safe-area-inset-top))}
+.cer-alt{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.cer-ust b{font-weight:900}.cer-alt span{font-weight:900}
+.cer-not{padding:8px 14px;font-weight:800;font-size:13.5px;background:var(--sari-soft)}
+.cer-ic{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.cer-sayfa{position:relative;user-select:none;-webkit-user-select:none}
+.cer-sayfa canvas{display:block;width:100%;height:auto;background:#fff}
+.kut{position:absolute;border:3px solid #d2493c;background:rgba(246,215,12,.25);touch-action:none;cursor:move;-webkit-touch-callout:none}
+.kut i{position:absolute;width:40px;height:40px;touch-action:none}
+.kut i::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#d2493c;border:3px solid #fff}
+.kut i[data-k=nw]{left:-21px;top:-21px;cursor:nwse-resize}.kut i[data-k=ne]{right:-21px;top:-21px;cursor:nesw-resize}
+.kut i[data-k=sw]{left:-21px;bottom:-21px;cursor:nesw-resize}.kut i[data-k=se]{right:-21px;bottom:-21px;cursor:nwse-resize}
+.alan input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block;text-align:left}
+.alan input[type=date]::-webkit-date-and-time-value{text-align:left}
+#surum{position:fixed;left:16px;right:16px;top:12px;z-index:40;max-width:560px;margin:0 auto;background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px 12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:800;box-shadow:0 12px 30px -10px rgba(0,0,0,.5)}
