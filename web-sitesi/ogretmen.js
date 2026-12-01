@@ -37,40 +37,40 @@
   }
 
   // ---------------- giriş ----------------
-  async function girisCiz() {
-    const g = ++gecerli;
-    kok.innerHTML = '<div class="giris"><div><img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi"><h1>Öğretmen Portalı</h1><p class="alt">Adınızı seçin</p><div class="kisiler" id="kisiler"></div></div></div>';
-    try {
-      const c = await iste('kadro');
-      if (g !== gecerli) return;
-      el('kisiler').innerHTML = c.kadro.map(k => `<button class="kisi" data-pid="${esc(k.pid)}">${foto(k)}<b>${esc(k.ad)}</b><span>${esc(k.gorev)}</span></button>`).join('') || '<p>Portal henüz kurulmadı.</p>';
-      el('kisiler').onclick = e => { const b = e.target.closest('[data-pid]'); if (b) sifreCiz(c.kadro.find(x => x.pid === b.dataset.pid)); };
-    } catch (h) { if (g === gecerli) el('kisiler').innerHTML = `<p>${esc(h.message)}</p>`; }
-  }
-  function sifreCiz(k, kur = !k.kurulu) {
+  // Bu cihazda giriş yapan öğretmen: yalnız kendi adı ve fotoğrafı, yalnız bu cihazda tutulur
+  const tanidik = () => { try { const k = JSON.parse(localStorage.getItem('obir-ogretmen')); return k && k.ad ? k : null; } catch (_) { return null; } };
+  const tani = k => { try { k ? localStorage.setItem('obir-ogretmen', JSON.stringify({ad: k.ad, foto: k.foto, gorev: k.gorev})) : localStorage.removeItem('obir-ogretmen'); } catch (_) {} };
+  function girisCiz(kur = false) {
     gecerli++;
-    kok.innerHTML = `<div class="giris"><div><form class="sifre-kutu" id="gf" novalidate>${foto(k)}<h2>${esc(k.ad)}</h2>
+    const k = kur ? null : tanidik();
+    kok.innerHTML = `<div class="giris"><div><img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi"><h1>Öğretmen Girişi</h1><p class="alt">${kur ? 'İlk girişte size verilen davet kodu gerekir' : 'Yalnız kurum öğretmenleri içindir'}</p>
+      <form class="sifre-kutu" id="gf" novalidate>${k ? `${foto(k)}<h2>${esc(k.ad)}</h2><input type="text" name="username" autocomplete="username" value="${esc(k.ad)}" hidden>`
+        : '<label for="ad" style="margin-top:0">Adınız</label><input id="ad" name="username" autocomplete="username" autocapitalize="words" spellcheck="false" maxlength="80">'}
       ${kur ? `<label for="kod">Davet kodu</label><input id="kod" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
         <label for="sf">Yeni şifreniz (en az 8 karakter)</label><input id="sf" type="password" autocomplete="new-password"><label for="sf2">Şifre (tekrar)</label><input id="sf2" type="password" autocomplete="new-password">`
-      : '<label for="sf">Şifre</label><input id="sf" type="password" autocomplete="current-password">'}
+      : '<label for="sf">Şifre</label><input id="sf" type="password" name="password" autocomplete="current-password">'}
       <p class="hata" id="gh" role="alert"></p><button class="btn sari tam" id="gb">${kur ? 'Şifremi belirle' : 'Giriş yap'}</button>
-      <button class="geri-link" type="button" id="gg">Başka kişi seç</button>${k.kurulu ? `<br><button class="geri-link" type="button" id="gk">${kur ? 'Şifreyle gir' : 'Davet kodum var'}</button>` : ''}</form></div></div>`;
-    (el('kod') || el('sf')).focus();
-    el('gg').onclick = girisCiz;
-    if (el('gk')) el('gk').onclick = () => sifreCiz(k, !kur);
+      ${k ? '<button class="geri-link" type="button" id="gb0">Ben değilim</button><br>' : ''}<button class="geri-link" type="button" id="gk">${kur ? 'Şifreyle gir' : 'İlk kez giriyorum, davet kodum var'}</button>
+      ${kur ? '' : '<p class="unuttum">Şifrenizi unuttuysanız kurumdan yeni davet kodu isteyin.</p>'}</form></div></div>`;
+    (el('ad') || el('sf')).focus({preventScroll: true});
+    if (el('gb0')) el('gb0').onclick = () => { tani(null); girisCiz(); };
+    el('gk').onclick = () => girisCiz(!kur);
     el('gf').onsubmit = async e => {
       e.preventDefault();
-      const s = el('sf').value;
+      const ad = k ? k.ad : el('ad').value.trim(), s = el('sf').value;
+      if (!ad) return el('gh').textContent = 'Adınızı yazın.';
+      if (kur && !el('kod').value.trim()) return el('gh').textContent = 'Davet kodunu yazın.';
       if (!s) return el('gh').textContent = 'Şifreyi yazın.';
       if (kur && s.length < 8) return el('gh').textContent = 'Şifre en az 8 karakter olmalı.';
       if (kur && s !== el('sf2').value) return el('gh').textContent = 'Şifreler aynı değil.';
       el('gb').disabled = true; el('gh').textContent = '';
-      try { await iste(kur ? 'kur' : 'giris', {pid: k.pid, sifre: s, kod: kur ? el('kod').value : undefined}); await basla(); }
+      try { await iste(kur ? 'kur' : 'giris', {ad, sifre: s, kod: kur ? el('kod').value : undefined}); await basla(); }
       catch (h) { if (el('gh')) { el('gh').textContent = h.message; el('gb').disabled = false; } }
     };
   }
   async function basla() {
     ben = await iste('ben');
+    tani(ben.kisi);
     const r = ben.kisi.roller, s = [];
     s.push(['bugun', 'Bugün']);
     if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık']);

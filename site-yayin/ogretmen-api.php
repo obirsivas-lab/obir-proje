@@ -16,14 +16,24 @@ function metni($v, $n) {
 }
 
 // ---------------- giriş ----------------
-if ($islem === 'kadro') {
-    $sf = dosya_json('personel-sifre.json');
+// Kadro listesi giriş yapmamış kimseye gönderilmez; öğretmen adını yazar ("zeynep", "Zeynep Hoca", "Zeynep Altunbaş").
+function ad_duz($t) {
+    $t = strtr(metni($t, 80), ['İ' => 'i', 'I' => 'i', 'ı' => 'i', 'Ç' => 'c', 'ç' => 'c', 'Ğ' => 'g', 'ğ' => 'g', 'Ö' => 'o', 'ö' => 'o', 'Ş' => 's', 'ş' => 's', 'Ü' => 'u', 'ü' => 'u', 'Â' => 'a', 'â' => 'a', 'î' => 'i']);
+    $t = trim((string)preg_replace('/[^a-z]+/', ' ', strtolower($t)));
+    return (string)preg_replace('/ (hoca|hocam|ogretmen)$/', '', $t);
+}
+// Ad tek bir kişiye uyuyorsa pid, yoksa kişiyle ilgisiz sabit bir anahtar (kilit sayacı aynı davransın, kimin kayıtlı olduğu anlaşılmasın)
+function ad_pid($t) {
+    $d = ad_duz($t);
     $l = [];
-    foreach (kadro() as $pid => $k) if (!empty($k['aktif'])) $l[] = ['pid' => (string)$pid, 'ad' => $k['ad'], 'gorev' => $k['gorev'] ?? '', 'foto' => $k['foto'] ?? '', 'kurulu' => isset($sf[$pid])];
-    cevap(['ok' => true, 'kadro' => $l]);
+    if ($d !== '') foreach (kadro() as $pid => $k) {
+        $tam = ad_duz($k['ad']);
+        if (!empty($k['aktif']) && ($d === $tam || strpos($tam . ' ', $d . ' ') === 0)) $l[] = (string)$pid;
+    }
+    return count($l) === 1 ? $l[0] : '?' . substr(hash('sha256', $d), 0, 16);
 }
 if ($islem === 'giris' || $islem === 'kur') {
-    $pid = (string)($g['pid'] ?? '');
+    $pid = ad_pid($g['ad'] ?? '');
     $k = kadro()[$pid] ?? null;
     // yanlış deneme kilidi: kişi+IP başına 5 / 15 dk, kişi başına 30 / saat
     $kilit = kilitle();
@@ -48,12 +58,12 @@ if ($islem === 'giris' || $islem === 'kur') {
         $sifre = (string)($g['sifre'] ?? '');
         $ozet = $sfl[$pid]['ozet'] ?? '$2y$10$usesomesillystringforsalttttttttttttttttttttttttttttt';
         $dogru = password_verify(substr($sifre, 0, 200), $ozet);
-        if (!$k || empty($k['aktif']) || !isset($sfl[$pid]) || !$dogru) $hata('Şifre yanlış.');
+        if (!$k || empty($k['aktif']) || !isset($sfl[$pid]) || !$dogru) $hata('Ad ya da şifre yanlış.');
     } else {
         $kod = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', (string)($g['kod'] ?? '')));
         $davet = dosya_json('personel-davet.json');
         $d = $davet[$pid] ?? null;
-        if (!$k || empty($k['aktif']) || !is_array($d) || $d['bitis'] < time() || !hash_equals($d['ozet'], hash('sha256', $kod))) $hata('Davet kodu geçersiz ya da süresi dolmuş.');
+        if (!$k || empty($k['aktif']) || !is_array($d) || $d['bitis'] < time() || !hash_equals($d['ozet'], hash('sha256', $kod))) $hata('Ad ya da davet kodu yanlış, ya da kodun süresi dolmuş.');
         $sifre = (string)($g['sifre'] ?? '');
         if (strlen($sifre) < 8 || strlen($sifre) > 72) pdur('Şifre en az 8 karakter olmalı.', 422);
         $sfl[$pid] = ['ozet' => password_hash($sifre, PASSWORD_BCRYPT), 'surum' => bin2hex(random_bytes(8)), 'zaman' => date('c')];

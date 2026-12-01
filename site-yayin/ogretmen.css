@@ -13,18 +13,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .giris .logo{display:block;width:170px;margin:0 auto 18px}
 .giris h1{text-align:center;font-size:26px;font-weight:900}
 .giris .alt{text-align:center;color:#b9b6ab;font-weight:700;margin:4px 0 24px}
-.kisiler{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
-.kisi{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:14px 8px;text-align:center;color:var(--krem)}
-.kisi:hover{border-color:var(--sari)}
 .foto{width:76px;height:76px;border-radius:50%;object-fit:cover;object-position:50% 15%;background:var(--sari);color:var(--ink);display:grid;place-items:center;font-weight:900;font-size:24px;margin:0 auto 8px}
-.kisi b{display:block;font-size:14.5px;font-weight:900;line-height:1.25}
-.kisi span{display:block;font-size:12.5px;color:#b9b6ab;font-weight:700;margin-top:2px}
 .sifre-kutu{max-width:380px;margin:0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:24px;text-align:center}
 .sifre-kutu .foto{width:110px;height:110px;font-size:34px}
 .sifre-kutu h2{font-size:21px;font-weight:900}
 .sifre-kutu label{display:block;text-align:left;font-size:13.5px;font-weight:800;color:#d9d6cb;margin:16px 0 6px}
 .sifre-kutu input{width:100%;font-size:18px;font-weight:700;padding:14px 16px;border-radius:14px;border:2px solid rgba(255,255,255,.18);background:rgba(0,0,0,.25);color:#fff;outline:none}
 .sifre-kutu input:focus{border-color:var(--sari)}
+.unuttum{font-size:13px;font-weight:700;color:#b9b6ab;margin-top:14px}
 .hata{color:#ff9a8f;font-weight:800;font-size:14px;min-height:20px;margin:8px 0}
 .geri-link{color:var(--sari);font-weight:800;font-size:14.5px;text-decoration:underline;text-underline-offset:3px;margin-top:14px;padding:8px}
 
