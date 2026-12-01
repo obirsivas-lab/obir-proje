@@ -205,7 +205,13 @@ switch ($g['islem'] ?? '') {
     case 'odev_sil':                       // sonucu / yanıtı olan ödev silinmez
         $id = kimlik($g);
         if (!isset($depo['odevler'][$id])) hatali('Böyle bir ödev yok.', 404);
-        if (is_file($k . '/kitap/' . $id . '.json') || is_file($k . '/program/' . $id . '.json') || glob($k . '/yanit/' . $id . '/*.json')) hatali('Bu ödevin kayıtlı sonucu var; silinmedi.', 409);
+        if (is_file($k . '/kitap/' . $id . '.json') || is_file($k . '/program/' . $id . '.json')) hatali('Bu ödevin kayıtlı sonucu var; silinmedi.', 409);
+        $yn = glob($k . '/yanit/' . $id . '/*.json') ?: [];
+        foreach ($yn as $y) { $v = json_oku($y, null); if (!is_array($v) || !empty($v['gonderildi'])) hatali('Bitirilmiş test silinmez.', 409); }
+        if ($yn) {                         // yalnız yarım cevaplar: arşive taşınır
+            if (!is_dir($k . '/silinen') && !@mkdir($k . '/silinen', 0700)) hatali('Silinemedi.', 500);
+            if (!@rename($k . '/yanit/' . $id, $k . '/silinen/' . $id . '-' . date('YmdHis'))) hatali('Silinemedi.', 500);
+        }
         unset($depo['odevler'][$id]);
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         @unlink($k . '/test/' . $id . '.json');
