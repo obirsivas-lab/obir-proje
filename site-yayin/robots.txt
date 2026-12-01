@@ -3,6 +3,7 @@ Disallow: /sonuc.html
 Disallow: /iletisim.php
 Disallow: /randevu.php
 Disallow: /sayac.php
+Disallow: /kuyruk-isle.php
 Disallow: /sayac-veri.php
 Disallow: /sayac-panel.html
 Disallow: /burs-basvuru.php

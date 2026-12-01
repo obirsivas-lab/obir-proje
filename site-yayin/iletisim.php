@@ -1,7 +1,7 @@
 <?php
 // Obir Kurs Merkezi - bilgi formu.
 // Gelen başvuruyu kurumun Google E-Tablosuna iletir (Google bildirim e-postası da gönderir);
-// sitenin sunucusunda hiçbir kişisel veri SAKLANMAZ.
+// başvuru yalnızca aktarılana kadar (genelde birkaç saniye) obir-kuyruk klasöründe durur, sonra silinir.
 // (Yalnızca kötüye kullanımı önlemek için IP'nin tek yönlü özeti 1 saat geçici tutulur.)
 
 header('Content-Type: application/json; charset=utf-8');
@@ -63,12 +63,15 @@ if (strlen($wa) === 10) $wa = '90' . $wa;
 elseif (strlen($wa) === 11 && $wa[0] === '0') $wa = '9' . $wa;
 
 // ---- Google E-Tablo'ya ilet ----
-require __DIR__ . '/_form-ortak.php';
+require __DIR__ . '/_kuyruk.php';
 
-[$gitti, $neden] = tabloya_gonder([
+$alanlar = [
     'ad' => $ad, 'tel' => $tel, 'program' => $programlar[$prog],
     'sinif' => $sinif === '-' ? '' : $sinif, 'mesaj' => $mesaj, 'kaynak' => $kaynak ?: 'site',
-]);
+];
+if (kuyruga_ekle($alanlar)) kuyruk_cevapla(['ok' => true, 'mesaj' => 'Teşekkürler! En kısa sürede sizi arayacağız.']);
+// kuyruğa yazılamadıysa eski yol: doğrudan Google'a
+[$gitti, $neden] = tabloya_gonder($alanlar);
 if (!$gitti) header('X-Obir-Neden: ' . $neden);
 if (!$gitti) cevap(false, 'Şu an gönderilemedi. Lütfen bizi arayın ya da WhatsApp\'tan yazın: 0533 229 80 58', 500);
 cevap(true, 'Teşekkürler! En kısa sürede sizi arayacağız.');

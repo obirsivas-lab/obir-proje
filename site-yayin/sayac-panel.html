@@ -109,7 +109,7 @@ function ciz(){
   [['Ziyaret', topla(k, o('ziyaret')), 1], ['Reklamdan gelen', topla(k, x => x.olay === 'ziyaret' && x.kaynak.startsWith('ig-'))],
    ['Sayfa görüntüleme', topla(k, x => x.olay === 'ziyaret' || x.olay === 'sayfa')], ['WhatsApp’a basan', topla(k, o('wa'))],
    ['Telefona basan', topla(k, o('tel'))], ['Form gönderen', topla(k, o('form'))], ['Bursluluk başvurusu', topla(k, o('burs'))],
-   ['Sonuç ekranı girişi', topla(k, o('sonuc-giris'))], ['Randevu talebi', topla(k, o('randevu'))]]
+   ['Aktarılmayı bekleyen başvuru', VERI.bekleyen || 0], ['Sonuç ekranı girişi', topla(k, o('sonuc-giris'))], ['Randevu talebi', topla(k, o('randevu'))]]
   .forEach(([ad, n, ana]) => { const d = document.createElement('div'); d.className = 'kutu' + (ana ? ' ana' : '');
     const b = document.createElement('b'), s = document.createElement('span'); b.textContent = n; s.textContent = ad; d.append(b, s); $('kutular').appendChild(d); });
   const bos = (id, n) => { if(!$(id).children.length) satir($(id), ['Bu aralıkta kayıt yok', ...Array(n).fill('')]); };

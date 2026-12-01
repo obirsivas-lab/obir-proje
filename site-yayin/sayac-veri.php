@@ -60,4 +60,5 @@ for ($i = 0; $i < 31; $i++) {
         if (is_array($d)) $gunler[$gun] = $d;
     }
 }
-cevap(['ok' => true, 'simdi' => date('Y-m-d H:i'), 'gunler' => $gunler]);
+require __DIR__ . '/_kuyruk.php';
+cevap(['ok' => true, 'bekleyen' => kuyruk_sayisi(), 'simdi' => date('Y-m-d H:i'), 'gunler' => $gunler]);

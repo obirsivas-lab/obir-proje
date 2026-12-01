@@ -456,6 +456,12 @@ $('#adim2').addEventListener('submit', async e => {
     const r = await fetch('burs-basvuru.php', {method: 'POST', body: veri});
     const j = await r.json();
     if (j.ok) { no = j.no; if (window.obirSay) obirSay('burs'); } else mesaj = j.mesaj || '';
+    if (j.oturumDolu) {
+      btn.disabled = false; btn.textContent = 'Başvuruyu tamamla';
+      oturumDurumu(durum.seans, {dolu: true}); adimGec(1);
+      const fa = $('#seansSec').closest('.f-alan'); fa.classList.add('hata');
+      alert(j.mesaj); return;
+    }
     if (j.dolu) { btn.disabled = false; btn.textContent = 'Başvuruyu tamamla'; kontenjanDoldu(); return; }
   } catch (_) {}
   btn.disabled = false; btn.textContent = 'Başvuruyu tamamla';
@@ -510,7 +516,13 @@ ctaGozlem.observe($('#form'));
 const io = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting){ e.target.classList.add('gorundu'); io.unobserve(e.target); } }), {threshold:.15});
 $$('.gor').forEach((el,i) => { el.style.transitionDelay = (i%3)*0.1 + 's'; io.observe(el); });
 
-/* ---------- kontenjan (150) ---------- */
+/* ---------- kontenjan (her oturum için 150) ---------- */
+function oturumDurumu(saat, o){
+  const i = document.querySelector(`#seansSec input[value="${saat}"]`); if (!i) return;
+  const s = i.nextElementSibling;
+  if (o.dolu) { i.checked = false; i.disabled = true; s.style.opacity = '.45'; s.style.textDecoration = 'line-through'; s.style.cursor = 'not-allowed'; s.textContent = saat + ' · Dolu'; }
+  else if (o.kalan) s.textContent = saat + ' · son ' + o.kalan + ' yer';
+}
 function kontenjanDoldu(){
   const k = $('#form'), y = k.querySelector('.yakinda');
   y.querySelector('h2').textContent = 'Kontenjan doldu';
@@ -524,7 +536,9 @@ function kontenjanDoldu(){
   k.scrollIntoView({behavior:'smooth', block:'start'});
 }
 fetch('burs-durum.php', {cache:'no-store'}).then(r => r.json()).then(d => {
-  if (d && d.ok && d.dolu) kontenjanDoldu();   // kalan sayı veliye gösterilmez; yalnızca dolunca form kapanır
+  if (!d || !d.ok) return;
+  if (d.dolu) { kontenjanDoldu(); return; }
+  Object.entries(d.oturumlar || {}).forEach(([saat, o]) => oturumDurumu(saat, o));
 }).catch(() => {});
 </script>
 <script defer src="sayac.js?v=1"></script>

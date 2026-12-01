@@ -1,7 +1,7 @@
 <?php
 // Obir Kurs Merkezi · veli portalından rehberlik randevu talebi.
 // Öğrenci adı/şubesi tarayıcıdan DEĞİL, imzalı oturum anahtarından (sonuc-api.php verir) okunur.
-// Talep, bilgi formuyla aynı Google E-Tablosuna gider; sunucuda saklanmaz. T.C. / doğum tarihi gönderilmez.
+// Talep, bilgi formuyla aynı Google E-Tablosuna gider; yalnızca aktarılana kadar kuyrukta durur. T.C. / doğum tarihi gönderilmez.
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -47,16 +47,18 @@ if (mb_strlen($ad, 'UTF-8') < 3) cevap(false, 'Lütfen adınızı ve soyadınız
 if (strlen($rakam) < 10 || strlen($rakam) > 12) cevap(false, 'Lütfen geçerli bir telefon numarası yazın.', 422);
 if (empty($_POST['kvkk'])) cevap(false, 'Lütfen KVKK onay kutusunu işaretleyin.', 422);
 
-require __DIR__ . '/_form-ortak.php';
+require __DIR__ . '/_kuyruk.php';
 if (!hiz_siniri('randevu', 5)) cevap(false, 'Çok fazla talep gönderildi. Lütfen bizi arayın: 0533 229 80 58', 429);
 
 $sube  = (string)($ogr['sube'] ?? '');
 $sinif = preg_match('/^\s*([4-8])/', $sube, $sm) ? $sm[1] : '';
 $mesaj = 'REHBERLİK RANDEVUSU · Öğrenci: ' . $ogr['ad'] . ($sube !== '' ? ' (' . $sube . ')' : '')
        . ' · Uygun zaman: ' . $zaman . ($not !== '' ? ' · Not: ' . $not : '');
-[$gitti, $neden] = tabloya_gonder([
+$alanlar = [
     'ad' => $ad, 'tel' => $tel, 'program' => 'Rehberlik Randevusu', 'sinif' => $sinif,
     'mesaj' => $mesaj, 'kaynak' => 'sonuç ekranı',
-]);
+];
+if (kuyruga_ekle($alanlar)) kuyruk_cevapla(['ok' => true, 'mesaj' => 'Talebiniz bize ulaştı. Rehberlik öğretmenimiz randevu için sizi arayacak.']);
+[$gitti, $neden] = tabloya_gonder($alanlar);
 if (!$gitti) { header('X-Obir-Neden: ' . $neden); cevap(false, 'Şu an gönderilemedi. Lütfen bizi arayın: 0533 229 80 58', 500); }
 cevap(true, 'Talebiniz bize ulaştı. Rehberlik öğretmenimiz randevu için sizi arayacak.');

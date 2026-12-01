@@ -41,4 +41,9 @@ fwrite($f, json_encode($veri));
 fflush($f);
 flock($f, LOCK_UN);
 fclose($f);
-bitir();
+// bekleyen form başvurusu varsa arkada Google'a aktar (ziyaretçi beklemez)
+http_response_code(204);
+if (function_exists('litespeed_finish_request')) litespeed_finish_request();
+elseif (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+try { require __DIR__ . '/_kuyruk.php'; kuyruk_isle(2); } catch (Throwable $e) { }
+exit;

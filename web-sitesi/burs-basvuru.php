@@ -1,7 +1,7 @@
 <?php
 // Obir Kurs Merkezi · Bursluluk Sınavı başvurusu
 // Başvuruyu kurumun Google E-Tablosundaki "Bursluluk Başvuruları" sayfasına iletir.
-// Sitenin sunucusunda hiçbir kişisel veri SAKLANMAZ.
+// Başvuru yalnızca aktarılana kadar (genelde birkaç saniye) obir-kuyruk klasöründe durur, sonra silinir.
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Robots-Tag: noindex');
@@ -14,7 +14,7 @@ function cevap($ok, $mesaj, $kod = 200, $ek = []) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') cevap(false, 'Geçersiz istek.', 405);
-require __DIR__ . '/_form-ortak.php';
+require __DIR__ . '/_kuyruk.php';
 
 // Bot tuzağı ve çok hızlı gönderim
 if (!empty($_POST['web_sitesi'])) cevap(true, 'Teşekkürler.', 200, ['no' => 'BS27-0000']);
@@ -51,12 +51,22 @@ $program = implode(', ', array_map(function ($k) use ($programAd) { return $prog
 
 $no = 'BS27-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
 
-[$gitti, $neden] = tabloya_gonder([
+// son bilinen kontenjan durumu (burs-durum.php'nin önbelleği): dolu oturuma başvuru alınmaz
+$durum = json_decode((string)@file_get_contents(sys_get_temp_dir() . '/obir_burs_durum2.json'), true);
+if (is_array($durum) && !empty($durum['dolu'])) cevap(false, 'Üzgünüz, bursluluk sınavı kontenjanı doldu.', 409, ['dolu' => true]);
+if (is_array($durum) && !empty($durum['oturumlar'][$seans]['dolu'])) {
+    cevap(false, 'Saat ' . $seans . ' oturumu doldu. Lütfen başka bir oturum seçin.', 409, ['oturumDolu' => true]);
+}
+
+$alanlar = [
     'tur' => 'burs', 'no' => $no, 'seans' => $seans, 'ogrenci' => $ogrenci, 'sinif' => $sinif, 'okul' => $okul,
     'veli' => $veli, 'tel' => $tel, 'program' => $program, 'bulusma' => $bulusma, 'ticari' => $ticari,
-], 'burs-adresi.txt');   // bursluluk ayrı tabloda: obir-veri/burs-adresi.txt
+];
+// bursluluk ayrı tabloda: obir-veri/burs-adresi.txt
+if (kuyruga_ekle($alanlar, 'burs-adresi.txt')) kuyruk_cevapla(['ok' => true, 'mesaj' => 'Başvurunuz alındı.', 'no' => $no]);
+[$gitti, $neden] = tabloya_gonder($alanlar, 'burs-adresi.txt');
 if (!$gitti && $neden === 'script:dolu') {
-    @unlink(sys_get_temp_dir() . '/obir_burs_durum.json');   // kontenjan önbelleğini tazele
+    @unlink(sys_get_temp_dir() . '/obir_burs_durum2.json');   // kontenjan önbelleğini tazele
     cevap(false, 'Üzgünüz, bursluluk sınavı kontenjanı doldu. Yedek listeye yazılmak için bize WhatsApp\'tan ulaşabilirsiniz.', 409, ['dolu' => true]);
 }
 if (!$gitti) {
