@@ -20,7 +20,7 @@ function kadro() { return dosya_json('personel.json')['kisiler'] ?? []; }
 function ders_programi() { return dosya_json('ders.json', ['dersler' => [], 'gruplar' => []]); }
 function grup_adi($g) { static $a = null; if ($a === null) $a = ders_programi()['gruplar'] ?? []; return $a[$g] ?? $g; }
 function portal_ogrenciler() {
-    $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+    $p = portal_verisi();
     if (!is_array($p) || !isset($p['ogrenciler'])) pdur('Öğrenci listesi şu an okunamıyor.', 503);
     return $p['ogrenciler'];
 }

@@ -55,7 +55,7 @@ function metin($v, $n) {                   // satır sonları korunur
 
 switch ($g['islem'] ?? '') {
     case 'durum':
-        $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+        $p = portal_verisi();
         $oidli = 0; $gruplar = [];
         foreach (is_array($p) ? ($p['ogrenciler'] ?? []) : [] as $o) {
             if (!empty($o['oid'])) $oidli++;
@@ -115,7 +115,7 @@ switch ($g['islem'] ?? '') {
         $eskiSon = $eskiO ? ($eskiO['tur'] === 'kitap' ? strtotime($eskiO['kontrol'] . ' 23:59') : strtotime($eskiO['bitis'])) : 0;
         if ($eskiO && $eskiSon < time()) $temiz['uyeler'] = $eskiO['uyeler'] ?? [];
         else {
-            $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+            $p = portal_verisi();
             if (!is_array($p)) hatali('portal.json okunamıyor; ödev kaydedilmedi.', 500);
             $temiz['uyeler'] = [];
             foreach ($p['ogrenciler'] as $og) if (!empty($og['oid']) && in_array($og['grup'] ?? '', $temiz['grup'], true)) $temiz['uyeler'][] = $og['oid'];
@@ -173,7 +173,7 @@ switch ($g['islem'] ?? '') {
             $gunler[$gunT] = ['isler' => $is, 'yazili' => $adlar($gn['yazili'] ?? null), 'yarin' => $adlar($gn['yarin'] ?? null),
                               'kitap' => yazi($gn['kitap'] ?? '', 60), 'cumle' => yazi($gn['cumle'] ?? '', 200)];
         }
-        $p = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+        $p = portal_verisi();
         if (!is_array($p)) hatali('portal.json okunamıyor; program kaydedilmedi.', 500);
         $eskiO = $depo['odevler'][$id] ?? null;
         $uyeler = [];
@@ -293,6 +293,36 @@ switch ($g['islem'] ?? '') {
         }
         if (!json_yaz($k . '/ders.json', ['dersler' => $dl, 'ozel' => $oz, 'gruplar' => $gruplar, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'ders' => count($dl), 'sinif' => count($gruplar)]);
+
+    case 'grup_yaz':                       // {oidler: [], grup} ; şube değişikliği: yeni sınıfın süren ödevleri eklenir, eski sınıfın sonuçsuz süren ödevleri kalkar
+        $p = portal_verisi(); $yg = yazi($g['grup'] ?? '', 60); $eskiG = []; $var = false;
+        if (!is_array($p)) hatali('portal.json okunamıyor; değiştirilmedi.', 500);
+        foreach ($p['ogrenciler'] as $og) { if (($og['grup'] ?? '') === $yg && $yg !== '') $var = true; if (!empty($og['oid'])) $eskiG[$og['oid']] = (string)($og['grup'] ?? ''); }
+        if (!$var) hatali('Böyle bir sınıf yok.');
+        $oidler = array_values(array_unique(array_filter(is_array($g['oidler'] ?? null) ? $g['oidler'] : [], 'is_string')));
+        if (!$oidler) hatali('Öğrenci yok.');
+        foreach ($oidler as $oid) if (!isset($eskiG[$oid])) hatali('Öğrenci bulunamadı; hiçbiri değiştirilmedi.', 404);
+        $gd = json_oku($k . '/grup.json', []);
+        if (!is_array($gd)) hatali('grup.json okunamıyor; değiştirilmedi.', 500);
+        $ekle = $cikar = $kalan = 0;
+        foreach ($oidler as $oid) {
+            $gd[$oid] = $yg;
+            if ($eskiG[$oid] === $yg) continue;
+            foreach ($depo['odevler'] as $id => &$o) {
+                if (empty($o['grup']) || !is_array($o['grup'])) continue;
+                $acik = $o['tur'] === 'kitap' ? date('Y-m-d') <= ($o['kontrol'] ?? '') : ($o['tur'] === 'program' ? date('Y-m-d') <= hafta_sonu($o['hafta'] ?? '') : time() < (int)strtotime($o['bitis'] ?? '1970-01-01'));
+                if (!$acik) continue;
+                $icinde = in_array($oid, $o['uyeler'] ?? [], true);
+                if (in_array($yg, $o['grup'], true)) { if (!$icinde) { $o['uyeler'][] = $oid; $ekle++; } continue; }
+                if (!$icinde || !in_array($eskiG[$oid], $o['grup'], true)) continue;
+                $sn = $o['tur'] === 'online' ? is_file($k . '/yanit/' . $id . '/' . $oid . '.json') : isset((json_oku($k . '/' . $o['tur'] . '/' . $id . '.json', []) ?: [])[$oid]);
+                if ($sn) { $kalan++; continue; }
+                $o['uyeler'] = array_values(array_diff($o['uyeler'], [$oid])); $cikar++;
+            }
+            unset($o);
+        }
+        if (!json_yaz($k . '/grup.json', $gd) || !json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'ogrenci' => count($oidler), 'eklenen' => $ekle, 'cikan' => $cikar, 'kalan' => $kalan]);
 
     case 'veli_yaz':                       // {veliler: {oid: [{ad, tel: 905XXXXXXXXX}]}}
         $vl = [];

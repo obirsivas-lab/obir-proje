@@ -55,12 +55,22 @@ function tarih_mi($t) {
     return is_string($t) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $t, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
 }
 
+// Portal verisi + şube değişiklikleri (obir-odev/grup.json: {oid: grup}); portal paketi yeniden yüklenmeden geçerli olur
+function portal_verisi() {
+    $v = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+    if (!is_array($v) || !is_array($v['ogrenciler'] ?? null)) return $v;
+    $gd = json_oku(odev_klasor() . '/grup.json', []);
+    if ($gd) foreach ($v['ogrenciler'] as &$o) if (!empty($o['oid']) && isset($gd[$o['oid']])) $o['grup'] = $gd[$o['oid']];
+    unset($o);
+    return $v;
+}
+
 // Portal oturumunu doğrular (anahtarı sonuc-api.php girişte verir). Dönüş: öğrenci kaydı (oid, grup dahil)
 function oturum_ogrenci($t) {
     $yeniden = ['ok' => false, 'oturum' => true, 'mesaj' => 'Oturum süresi doldu. Lütfen çıkış yapıp yeniden giriş yapın.'];
     if (!preg_match('/^([a-f0-9]{64})\.(\d{10})\.([a-f0-9]{64})$/', (string)$t, $m)) cevap($yeniden, 403);
     if ((int)$m[2] < time()) cevap($yeniden, 403);
-    $veri = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+    $veri = portal_verisi();
     if (!is_array($veri) || empty($veri['tuz'])) cevap(['ok' => false, 'mesaj' => 'Portal şu an güncelleniyor. Lütfen biraz sonra tekrar deneyin.'], 503);
     $beklenen = hash_hmac('sha256', $m[1] . '|' . $m[2], $veri['tuz'] . '|karne');
     if (!hash_equals($beklenen, $m[3]) || !isset($veri['ogrenciler'][$m[1]])) cevap($yeniden, 403);
@@ -71,7 +81,7 @@ function oturum_ogrenci($t) {
 function oturum_tazele($t) {
     [$a, $bitis] = explode('.', (string)$t);
     if ((int)$bitis - time() > 3600) return null;
-    $veri = json_oku(odev_kok() . '/obir-veri/portal.json', null);
+    $veri = portal_verisi();
     if (!is_array($veri)) return null;
     $b = time() + 7200;
     return $a . '.' . $b . '.' . hash_hmac('sha256', $a . '|' . $b, $veri['tuz'] . '|karne');
