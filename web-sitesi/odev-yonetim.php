@@ -64,6 +64,17 @@ switch ($g['islem'] ?? '') {
         cevap(['ok' => true, 'php' => PHP_VERSION, 'saat' => date('Y-m-d H:i:s'), 'portalSurum' => $p['surum'] ?? null,
                'numaraliOgrenci' => $oidli, 'gruplar' => (object)$gruplar, 'odev' => count($depo['odevler'])]);
 
+    case 'test_gorsel':                    // {id, n, veri: base64 JPEG} ; soru soru kesilmiş test. Görseller bekleme alanına yazılır, odev_yaz ile birlikte yerine geçer
+        $id = kimlik($g); $n = $g['n'] ?? 0;
+        $ham = base64_decode((string)($g['veri'] ?? ''), true);
+        $b = $ham === false ? false : @getimagesizefromstring($ham);
+        if (!is_int($n) || $n < 1 || $n > 60 || !$b || $b[2] !== IMAGETYPE_JPEG || strlen($ham) > 1500000 || $b[0] < 120 || $b[1] < 20 || $b[0] > 5000 || $b[1] > 8000) hatali('Soru görseli geçersiz: ' . yazi((string)(is_int($n) ? $n : ''), 4));
+        if (!is_dir($k . '/testsayfa') && !@mkdir($k . '/testsayfa', 0700, true)) hatali('Yazılamadı.', 500);
+        $yol = $k . '/testsayfa/' . $id . '-' . $n . '.bekleyen';
+        if (@file_put_contents($yol, $ham) !== strlen($ham)) hatali('Yazılamadı.', 500);
+        @chmod($yol, 0600);
+        cevap(['ok' => true]);
+
     case 'odev_yaz':
         $id = kimlik($g); $o = $g['odev'] ?? null;
         if (!is_array($o) || !tarih_mi($o['verildi'] ?? null) || !is_array($o['grup'] ?? null) || !$o['grup']) hatali('Ödev bilgisi eksik ya da hatalı.');
@@ -108,7 +119,17 @@ switch ($g['islem'] ?? '') {
             if (glob($k . '/yanit/' . $id . '/*.json') && array_map('tip', $eskiTest['sorular']) !== array_map('tip', $temizSoru)) hatali('Yanıt gelmiş testin soru sayısı ve türleri değiştirilemez.');
             $temiz += ['baslik' => yazi($o['baslik'] ?? '', 120), 'bitis' => $bitis, 'soru' => count($temizSoru)];
             if ($temiz['baslik'] === '') hatali('Başlık boş olamaz.');
-            if (!json_yaz($k . '/test/' . $id . '.json', ['kaynak' => yazi($o['kaynak'] ?? '', 200), 'sorular' => $temizSoru])) hatali('Yazılamadı.', 500);
+            $testEk = [];
+            if (($o['bicim'] ?? '') === 'soru') {   // her sorunun görseli var
+                $ss = count($temizSoru);
+                $gyol = function ($i, $u) use ($k, $id) { return $k . '/testsayfa/' . $id . '-' . $i . $u; };
+                for ($i = 1; $i <= $ss; $i++) if (!is_file($gyol($i, '.bekleyen'))) hatali($i . '. sorunun görseli yüklenmemiş.');
+                $testEk = ['bicim' => 'soru', 'sayfa' => $ss];
+                $temiz['sayfa'] = $ss;
+            }
+            $kim = (string)($o['kim'] ?? '');
+            if ($kim !== '') { if (!isset(kadro()[$kim])) hatali('Kadroda böyle bir öğretmen yok.'); $temiz['kim'] = $kim; }
+            if (!json_yaz($k . '/test/' . $id . '.json', ['kaynak' => yazi($o['kaynak'] ?? '', 200)] + $testEk + ['sorular' => $temizSoru])) hatali('Yazılamadı.', 500);
         } else hatali('Bilinmeyen ödev türü.');
         // ödevden sorumlu öğrenciler: süre bitene kadar güncel grup listesi, bittikten sonra sabit
         $eskiO = $depo['odevler'][$id] ?? null;
@@ -122,6 +143,10 @@ switch ($g['islem'] ?? '') {
             if (!$temiz['uyeler']) hatali('Sunucuda bu gruplarda öğrenci yok; ödev kaydedilmedi.');
         }
         if (isset($eskiO['kim'])) $temiz['kim'] = $eskiO['kim'];
+        if (!empty($temiz['sayfa'])) {
+            for ($i = 1; $i <= $temiz['sayfa']; $i++) if (!@rename($gyol($i, '.bekleyen'), $gyol($i, '.jpg'))) hatali('Görseller yerine konamadı; tekrar gönderin.', 500);
+            for ($i = $temiz['sayfa'] + 1; $i <= 60; $i++) { @unlink($gyol($i, '.jpg')); @unlink($gyol($i, '.bekleyen')); }
+        }
         $depo['odevler'][$id] = $temiz;
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         // cevap anahtarı düzeltildiyse gönderilmiş yanıtlar yeni anahtarla yeniden puanlanır
@@ -216,7 +241,7 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         @unlink($k . '/test/' . $id . '.json');
         @unlink($k . '/programgun/' . $id . '.json');
-        for ($i = 1; $i <= 60; $i++) @unlink($k . '/testsayfa/' . $id . '-' . $i . '.jpg');
+        for ($i = 1; $i <= 60; $i++) foreach (['.jpg', '.bekleyen'] as $x) @unlink($k . '/testsayfa/' . $id . '-' . $i . $x);
         for ($i = 1; $i <= 20; $i++) foreach (['jpg', 'png', 'pdf'] as $x) @unlink($k . '/program/' . $id . '-' . $i . '.' . $x);
         cevap(['ok' => true, 'toplam' => count($depo['odevler'])]);
 
