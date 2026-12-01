@@ -288,6 +288,8 @@ if ($islem === 'test_liste') {
     usort($l, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
     cevap(['ok' => true, 'bugun' => $bugun, 'testler' => $l]);
 }
+const TEST_YUKLE = false;                  // 2026-12-01: testler haftalık toplanıp kurumdan yükleniyor
+if (!TEST_YUKLE && in_array($islem, ['test_taslak', 'test_sayfa', 'test_yayinla'], true)) pdur('Testler artık kurumdan yükleniyor. PDF ve cevap anahtarını Fırat Hoca’ya gönderin.', 403);
 if ($islem === 'test_taslak') {
     if (!yetkili_gruplar($ben)) pdur('Dersine girdiğiniz sınıf yok.', 403);
     $kilit = kilitle();

@@ -544,13 +544,14 @@
     }
     p.destroy(); return m;
   }
+  const TEST_YUKLE = false;                              // 2026-12-01: testler haftalık toplanıp kurumdan yükleniyor
   async function testCiz() {
     const g = bekle();
     try {
       const c = await iste('test_liste');
       if (g !== gecerli) return;
       const bt = s => `${tarih(s.slice(0, 10))} ${s.slice(11).replace(':', '.')}`;
-      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Online testler</h2><button class="btn sari" id="yeni">Yeni test</button></div>${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Online testler</h2>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
         <p>${o.soru} soru · Son gün ${bt(o.bitis)}${o.kim ? ` · ${esc(o.kim)}` : ''}</p><p><b>${o.bitiren}/${o.ogrenci} öğrenci çözdü${o.ortalama === null ? '' : ` · Ortalama %${o.ortalama}`}</b></p>${o.supheli ? `<p style="color:#a8352a">${o.supheli} sorunun cevap anahtarı şüpheli</p>` : ''}
         <div class="dugmeler"><button class="btn ${o.supheli ? 'sari' : 'sade'}" data-rapor="${esc(o.id)}">Sonuçlar</button>${!o.bitiren && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`).join('') || '<div class="bos">Henüz test yok.</div>'}`;
       ic().onclick = async e => {
