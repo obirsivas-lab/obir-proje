@@ -77,6 +77,7 @@
     if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevi']);
     if (ben.siniflar.length) s.push(['test', 'Online Test']);
     if (r.includes('yonetim')) s.push(['eksik', 'Eksik Ödevler']);
+    if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
     kok.innerHTML = `<header class="ust"><div><img class="logo" src="assets/logo-obir.png" alt="Obir"><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
@@ -104,7 +105,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -121,6 +122,7 @@
       const dv = ben.kisi.roller.includes('devamsizlik') ? await iste('devam_ozet') : null;
       const ek = ben.kisi.roller.includes('yonetim') ? await iste('eksik') : null;
       const ts = ben.siniflar.length ? (await iste('test_liste')).testler.filter(x => x.supheli && (x.benim || ben.kisi.roller.includes('yonetim'))) : [];
+      const hv = ben.havuz ? (await iste('havuz_liste')).havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
       if (g !== gecerli) return;
       const bek = k.odevler.filter(o => o.kontrol <= k.bugun && o.isaretli < o.ogrenci && (o.benim || !ben.kisi.roller.includes('yonetim')));
       const eksik = dv ? dv.gunler.flatMap(x => x.siniflar.filter(s => !s.bitti).map(s => ({...s, t: x.t, gun: x.ad}))) : [];
@@ -128,6 +130,7 @@
       ic().innerHTML = `<h2 class="bas">Merhaba, ${esc(ben.kisi.ad.split(' ')[0])}</h2>
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
+        ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
         ${ts.map(x => `<div class="kart" style="border-color:#d2493c"><h4>Cevap anahtarı şüpheli: ${esc(x.baslik)}</h4><p>${esc(x.grupAd)} · ${x.supheli} soru</p><div class="dugmeler"><button class="btn sari" data-rapor="${esc(x.id)}">İncele</button></div></div>`).join('')}
         ${bek.map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
         <h3 class="ara">Bugünkü derslerim · ${tarih(ben.bugun)}</h3>${d.map(dersSatir).join('') || '<div class="bos">Bugün dersiniz yok.</div>'}`;
@@ -785,6 +788,67 @@
         <p style="font-weight:700;font-size:13.5px;color:#55555d">Kontrolü ya da son günü bu haftaya denk gelen ödevler sayılır. Pazartesi 12.00'den sonra yüklenenler "Geç" görünür. Mantık ve Okuduğunu Anlama dersleri kapsam dışı.</p>`;
       ic().onclick = null;
     } catch (h) { hataCiz(g, h); }
+  }
+
+  // ---------------- soru havuzu ----------------
+  function hvGrafik(gr) {
+    const renk = ['#1e2b4a', '#e0b400', '#3f9c78', '#b5533c'], E = gr.etiket, S = gr.seri, en = Math.max(...S.flatMap(s => s.v)), ad = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find(x => en / x <= 5) || en / 5, ust = Math.ceil(en / ad) * ad;
+    const y = d => 190 - d / ust * 172, gen = 470 / E.length, bw = Math.min(38, gen * .78 / S.length); let t = '';
+    for (let d = 0; d <= ust; d += ad) t += `<line x1="40" x2="512" y1="${y(d)}" y2="${y(d)}" stroke="#e2ded2"/><text x="34" y="${y(d) + 5}" text-anchor="end">${d}</text>`;
+    E.forEach((e, i) => { const m = 40 + gen * (i + .5), x0 = m - bw * S.length / 2; S.forEach((s, j) => t += `<rect x="${x0 + j * bw + 2}" y="${y(s.v[i])}" width="${bw - 4}" height="${190 - y(s.v[i])}" rx="3" fill="${renk[j]}"/><text x="${x0 + (j + .5) * bw}" y="${y(s.v[i]) - 4}" text-anchor="middle">${s.v[i]}</text>`); t += `<text x="${m}" y="211" text-anchor="middle">${esc(e)}</text>`; });
+    S.forEach((s, j) => t += `<rect x="${90 + j * 110}" y="226" width="14" height="14" rx="3" fill="${renk[j]}"/><text x="${110 + j * 110}" y="239">${esc(s.ad)}</text>`);
+    return `<svg class="hv-g" viewBox="0 0 520 248" role="img" aria-label="${esc(E.map((e, i) => e + ': ' + S.map(s => s.ad + ' ' + s.v[i]).join(', ')).join('; '))}">${t}</svg>`;
+  }
+  async function havuzCiz() {
+    const g = bekle();
+    try {
+      const c = await iste('havuz_liste');
+      if (g !== gecerli) return;
+      if (c.havuzlar.length === 1) return havuzAc(c.havuzlar[0].id);
+      ic().innerHTML = `<h2 class="bas">Soru Havuzu</h2>${c.havuzlar.map(h => `<button class="sinif" data-hv="${esc(h.id)}"><span><b>${esc(h.ad)}</b><span class="k">${h.soru} soru · ${h.onay} havuzda${h.duzelt ? ` · ${h.duzelt} düzeltilecek` : ''}</span></span><span class="rozet ${h.bekliyor ? 'orta' : 'iyi'}">${h.bekliyor ? h.bekliyor + ' bekliyor' : 'Tamam'}</span></button>`).join('') || '<div class="bos">Havuz yok.</div>'}`;
+      ic().onclick = e => { const b = e.target.closest('[data-hv]'); if (b) havuzAc(b.dataset.hv); };
+    } catch (h) { hataCiz(g, h); }
+  }
+  const HD = {onay: ['iyi', 'Havuzda'], duzelt: ['kotu', 'Düzeltilecek']};
+  async function havuzAc(id, sec = {konu: null, tur: 'kazanim'}, yer = null) {
+    const g = yer === null ? bekle() : ++gecerli;
+    let c;
+    try { c = await iste('havuz_ac', {id}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const konular = [...new Set(c.sorular.map(s => s.konu))], onayci = c.yetki === 'onay';
+    if (!konular.includes(sec.konu)) sec.konu = konular[0];
+    const say = f => c.sorular.filter(f).length, bekler = s => !s.d;
+    const kart = s => `<div class="kart hv" id="hv-${s.no}"><div class="hv-ust"><b>${s.no}</b><span>${esc(s.kazanim)}</span><span class="rozet ${s.d ? HD[s.d][0] : 'orta'}">${s.d ? HD[s.d][1] : 'Bekliyor'}</span></div>
+      <div class="hv-m">${s.metin}${s.grafik ? hvGrafik(s.grafik) : ''}</div><p class="hv-k">${s.kok}</p><div class="hv-s">${s.sec.map((x, i) => `<div class="${'ABCDE'[i] === s.dogru ? 'd' : ''}"><i>${'ABCDE'[i]}</i><span>${x}</span></div>`).join('')}</div><p class="hv-c"><b>Cevap ${s.dogru}.</b> ${s.cozum}</p>
+      ${s.d === 'duzelt' ? `<p class="hv-not"><b>Düzeltme notu:</b> ${esc(s.not)}</p>` : ''}
+      ${onayci ? `<div class="dugmeler">${s.d === 'onay' ? '' : `<button class="btn sari kucuk" data-o="${s.no}">Havuza ekle</button>`}${s.d === 'duzelt' ? '' : `<button class="btn sade kucuk" data-n="${s.no}">Düzeltme iste</button>`}${s.d ? `<button class="btn sade kucuk" data-g="${s.no}">Geri al</button>` : ''}</div><div class="hv-y" id="hvy-${s.no}" hidden><textarea maxlength="500" rows="3" aria-label="Düzeltme notu" placeholder="Ne düzeltilsin?"></textarea><button class="btn kucuk" data-y="${s.no}">Gönder</button></div>` : ''}</div>`;
+    const ciz = () => {
+      const l = c.sorular.filter(s => s.konu === sec.konu && s.tur === sec.tur), b = l.filter(bekler);
+      ic().innerHTML = `<h2 class="bas">Soru Havuzu · ${esc(c.ad)}</h2><p style="font-weight:800;margin:-6px 0 4px">${say(s => s.d === 'onay')} havuzda · ${say(bekler)} bekliyor${say(s => s.d === 'duzelt') ? ` · ${say(s => s.d === 'duzelt')} düzeltilecek` : ''}</p>
+        <p style="font-weight:700;color:#55555d;margin-bottom:14px">${onayci ? 'Uygun soruyu havuza ekleyin. ' : 'Soruları dersin öğretmeni onaylar. '}Öğrenciler havuzu şu an görmüyor.</p>
+        <div class="secim" style="margin-bottom:8px">${konular.map((k, i) => `<button data-kn="${i}" aria-pressed="${k === sec.konu}">${esc(k)}</button>`).join('')}</div><div class="secim" style="margin-bottom:16px">${[['kazanim', 'Kazanım'], ['baglam', 'Bağlam temelli']].map(t => `<button data-tr="${t[0]}" aria-pressed="${t[0] === sec.tur}">${t[1]}</button>`).join('')}</div>
+        ${l.map(kart).join('') || '<div class="bos">Bu bölümde soru yok.</div>'}${onayci && b.length > 1 ? `<button class="btn sari tam" id="hvtum">Bekleyen ${b.length} sorunun hepsini havuza ekle</button>` : ''}`;
+    };
+    let mesgul = false;
+    const yaz = async (l, d, not) => {
+      if (mesgul) return;
+      mesgul = true;
+      try { await iste('havuz_onay', {id, d, not, sorular: Object.fromEntries(l.map(s => [s.no, s.ozet]))}); bildir(d === 'onay' ? (l.length > 1 ? `${l.length} soru havuza eklendi` : 'Havuza eklendi') : d ? 'Düzeltme notu gönderildi' : 'Geri alındı'); } catch (h) { bildir(h.message, true); mesgul = false; return; }
+      if (g === gecerli) await havuzAc(id, sec, window.scrollY);
+    };
+    ic().onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const d = b.dataset, s = c.sorular.find(x => x.no === (d.o || d.n || d.g || d.y));
+      if (d.kn) { sec.konu = konular[+d.kn]; ciz(); }
+      else if (d.tr) { sec.tur = d.tr; ciz(); }
+      else if (d.o) yaz([s], 'onay');
+      else if (d.g) yaz([s], null);
+      else if (d.n) { const y = el('hvy-' + s.no); y.hidden = !y.hidden; if (!y.hidden) y.querySelector('textarea').focus(); }
+      else if (d.y) { const t = el('hvy-' + s.no).querySelector('textarea').value.trim(); if (!t) return bildir('Neyin düzeltileceğini yazın.', true); yaz([s], 'duzelt', t); }
+      else if (b.id === 'hvtum') { const l = c.sorular.filter(x => x.konu === sec.konu && x.tur === sec.tur && bekler(x)); if (await sor(`${l.length} soru havuza eklensin mi?`, `${sec.konu}, ${sec.tur === 'kazanim' ? 'kazanım' : 'bağlam temelli'} soruları. Sonra geri alabilirsiniz.`, 'Ekle')) yaz(l, 'onay'); }
+    };
+    ciz();
+    if (yer !== null) window.scrollTo(0, yer);
   }
 
   // ---------------- devamsızlık ----------------

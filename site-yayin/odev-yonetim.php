@@ -337,6 +337,47 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/veli.json', $vl)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'ogrenci' => count($vl)]);
 
+    case 'havuz_yaz':                      // {id, havuz: {sinif, ders, ad, konular: [{ad, sorular: [...]}]}} ; öğretmen onayına düşer
+        $id = kimlik($g); $h = $g['havuz'] ?? null;
+        if (!is_array($h) || !is_int($h['sinif'] ?? null) || yazi($h['ders'] ?? '', 60) === '' || yazi($h['ad'] ?? '', 80) === '' || !is_array($h['konular'] ?? null) || !$h['konular']) hatali('Havuz bilgisi eksik.');
+        $guvenli = function ($t) {         // yalnız basit biçim etiketleri
+            $t = is_string($t) ? trim($t) : '';
+            $kalan = preg_replace('~</?(p|b|u|i|ul|ol|li|table|tr|th|td|span|br)( class="(bas|tek|rom)")?>~', '', $t);
+            if (strpbrk($kalan, '<>') !== false) hatali('Soruda izin verilmeyen etiket var.');
+            return $t;
+        };
+        $konular = []; $nolar = [];
+        foreach ($h['konular'] as $kn) {
+            $sl = [];
+            foreach (is_array($kn['sorular'] ?? null) ? $kn['sorular'] : [] as $s) {
+                $no = (string)($s['no'] ?? ''); $sec = is_array($s['sec'] ?? null) ? array_values($s['sec']) : []; $d = (string)($s['dogru'] ?? '');
+                if (!preg_match('/^[A-Z]{1,3}\d{1,3}$/', $no) || isset($nolar[$no])) hatali('Soru numarası hatalı: ' . $no);
+                if (!in_array($s['tur'] ?? '', ['kazanim', 'baglam'], true) || count($sec) < 3 || count($sec) > 5 || strlen($d) !== 1 || strpos(substr('ABCDE', 0, count($sec)), $d) === false || trim((string)($s['kok'] ?? '')) === '' || trim((string)($s['cozum'] ?? '')) === '') hatali('Hatalı soru: ' . $no);
+                $nolar[$no] = 1;
+                $t = ['no' => $no, 'tur' => $s['tur'], 'kazanim' => yazi($s['kazanim'] ?? '', 200), 'metin' => $guvenli($s['metin'] ?? ''), 'kok' => $guvenli($s['kok']), 'sec' => array_map($guvenli, $sec), 'dogru' => $d, 'cozum' => $guvenli($s['cozum'])];
+                if (isset($s['grafik'])) {
+                    $gr = $s['grafik']; $et = array_map(function ($x) { return yazi($x, 40); }, is_array($gr['etiket'] ?? null) ? $gr['etiket'] : []); $sr = [];
+                    foreach (is_array($gr['seri'] ?? null) ? $gr['seri'] : [] as $x) { $vv = array_map('floatval', is_array($x['v'] ?? null) ? $x['v'] : []); if (count($vv) !== count($et)) hatali('Grafik hatalı: ' . $no); $sr[] = ['ad' => yazi($x['ad'] ?? '', 40), 'v' => $vv]; }
+                    if (!$et || !$sr || count($sr) > 4) hatali('Grafik hatalı: ' . $no);
+                    $t['grafik'] = ['etiket' => $et, 'seri' => $sr];
+                }
+                $sl[] = $t;
+            }
+            if (!$sl || yazi($kn['ad'] ?? '', 80) === '') hatali('Konu boş.');
+            $konular[] = ['ad' => yazi($kn['ad'], 80), 'sorular' => $sl];
+        }
+        if (!json_yaz($k . '/havuz/' . $id . '.json', ['sinif' => $h['sinif'], 'ders' => yazi($h['ders'], 60), 'ad' => yazi($h['ad'], 80), 'konular' => $konular, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'soru' => count($nolar)]);
+
+    case 'havuz_durum':
+        $l = [];
+        foreach (havuz_idleri() as $id) {
+            $h = json_oku($k . '/havuz/' . $id . '.json', []); $on = json_oku($k . '/havuz/' . $id . '.onay.json', []);
+            if (!isset($h['konular'])) continue;
+            $l[$id] = ['ad' => $h['ad'], 'sorular' => array_map(function ($s) { return ['no' => $s['no'], 'd' => $s['d'], 'not' => $s['not'], 'kim' => $s['kim']]; }, havuz_sorulari($h, is_array($on) ? $on : []))];
+        }
+        cevap(['ok' => true, 'havuzlar' => (object)$l]);
+
     case 'eksik':
         cevap(['ok' => true] + eksik_odevler());
 

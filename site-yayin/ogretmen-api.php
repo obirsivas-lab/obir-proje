@@ -95,7 +95,48 @@ if ($islem === 'ben') {
         $tum = array_map(function ($x) use ($adlar) { return $x + ['hoca' => $adlar[$x['pid']] ?? '']; }, array_merge(ders_programi()['dersler'] ?? [], $ozel));
     }
     cevap(['ok' => true, 'bugun' => $bugun, 'kisi' => ['pid' => $ben['pid'], 'ad' => $ben['ad'], 'gorev' => $ben['gorev'] ?? '', 'foto' => $ben['foto'] ?? '', 'roller' => $ben['roller'] ?? []],
-           'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y]);
+           'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y, 'havuz' => count(havuz_gorunen($ben))]);
+}
+
+// ---------------- soru havuzu ----------------
+function havuz_gorunen($ben) {
+    $l = [];
+    foreach (havuz_idleri() as $id) {
+        $h = dosya_json('havuz/' . $id . '.json');
+        $y = isset($h['konular']) ? havuz_yetki($ben, $h) : null;
+        if (!$y) continue;
+        $ss = havuz_sorulari($h, dosya_json('havuz/' . $id . '.onay.json'));
+        $d = array_count_values(array_map(function ($s) { return $s['d'] ?? 'bekliyor'; }, $ss));
+        $l[] = ['id' => $id, 'ad' => $h['ad'], 'yetki' => $y, 'soru' => count($ss), 'bekliyor' => $d['bekliyor'] ?? 0, 'onay' => $d['onay'] ?? 0, 'duzelt' => $d['duzelt'] ?? 0];
+    }
+    return $l;
+}
+if ($islem === 'havuz_liste') cevap(['ok' => true, 'havuzlar' => havuz_gorunen($ben)]);
+if ($islem === 'havuz_ac' || $islem === 'havuz_onay') {
+    $id = (string)($g['id'] ?? '');
+    if (!in_array($id, havuz_idleri(), true)) pdur('Böyle bir havuz yok.', 404);
+    $kilit = $islem === 'havuz_onay' ? kilitle() : true;
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $h = dosya_json('havuz/' . $id . '.json');
+    $y = havuz_yetki($ben, $h);
+    if (!$y) pdur('Bu havuzu göremezsiniz.', 403);
+    $onay = dosya_json('havuz/' . $id . '.onay.json');
+    $ss = havuz_sorulari($h, $onay);
+    if ($islem === 'havuz_ac') cevap(['ok' => true, 'id' => $id, 'ad' => $h['ad'], 'yetki' => $y, 'sorular' => $ss]);
+    if ($y !== 'onay') pdur('Soruları yalnız dersin öğretmeni onaylar.', 403);
+    $d = $g['d'] ?? null; $not = metni($g['not'] ?? '', 500);
+    if (!in_array($d, ['onay', 'duzelt', null], true)) pdur('Geçersiz istek.');
+    if ($d === 'duzelt' && $not === '') pdur('Neyin düzeltileceğini yazın.', 422);
+    $ozetler = is_array($g['sorular'] ?? null) ? $g['sorular'] : [];      // {no: ozet}: öğretmenin gördüğü hâl
+    $var = array_column($ss, 'ozet', 'no');
+    if (!$ozetler) pdur('Geçersiz istek.');
+    foreach ($ozetler as $no => $oz) if (!isset($var[$no])) pdur('Soru bulunamadı.', 404); elseif ($var[$no] !== $oz) pdur('Soru bu arada güncellendi. Sayfayı yenileyip tekrar bakın.', 409);
+    foreach ($ozetler as $no => $oz) {
+        if ($d === null) unset($onay[$no]);
+        else $onay[$no] = ['d' => $d, 'not' => $d === 'duzelt' ? $not : '', 'kim' => $ben['pid'], 'z' => date('c'), 'ozet' => $oz];
+    }
+    dosya_yaz('havuz/' . $id . '.onay.json', $onay);
+    cevap(['ok' => true, 'sayi' => count($ozetler)]);
 }
 
 // ---------------- kitap ödevi ----------------

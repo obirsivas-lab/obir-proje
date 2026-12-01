@@ -83,6 +83,29 @@ function odev_yetkisi($k, $o) {
     return !empty($o['grup']);
 }
 
+// ---------------- soru havuzu ----------------
+// havuz/<id>.json: sorular · havuz/<id>.onay.json: {soruNo: {d: onay|duzelt, not, kim, z, ozet}} ; soru değişirse eski onay düşer
+function havuz_idleri() {
+    $l = [];
+    foreach (glob(odev_klasor() . '/havuz/*.json') ?: [] as $y) if (preg_match('/^([a-z0-9-]{4,40})\.json$/', basename($y), $m)) $l[] = $m[1];
+    return $l;
+}
+function havuz_ozet($s) { return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
+// dersin o sınıf seviyesindeki öğretmeni onaylar; yönetim yalnız görür
+function havuz_yetki($k, $h) {
+    foreach (ders_programi()['dersler'] ?? [] as $x) if (($x['pid'] ?? '') === $k['pid'] && $x['ders'] === $h['ders'] && strpos($x['grup'], $h['sinif'] . '_') === 0) return 'onay';
+    return rol($k, 'yonetim') ? 'gor' : null;
+}
+function havuz_sorulari($h, $onay) {
+    $l = [];
+    foreach ($h['konular'] as $k) foreach ($k['sorular'] as $s) {
+        $oz = havuz_ozet($s); $o = $onay[$s['no']] ?? null;
+        if ($o && $o['ozet'] !== $oz) $o = null;
+        $l[] = $s + ['konu' => $k['ad'], 'ozet' => $oz, 'd' => $o['d'] ?? null, 'not' => $o['not'] ?? '', 'kim' => $o ? (kadro()[$o['kim']]['ad'] ?? '') : ''];
+    }
+    return $l;
+}
+
 // ---------------- devamsızlık ----------------
 const DEVAM_GERI = 2;     // bugün + önceki 2 gün
 function devam_gunu($t) {
