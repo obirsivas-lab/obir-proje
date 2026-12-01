@@ -355,6 +355,11 @@ switch ($g['islem'] ?? '') {
                 if (!in_array($s['tur'] ?? '', ['kazanim', 'baglam'], true) || count($sec) < 3 || count($sec) > 5 || strlen($d) !== 1 || strpos(substr('ABCDE', 0, count($sec)), $d) === false || trim((string)($s['kok'] ?? '')) === '' || trim((string)($s['cozum'] ?? '')) === '') hatali('Hatalı soru: ' . $no);
                 $nolar[$no] = 1;
                 $t = ['no' => $no, 'tur' => $s['tur'], 'kazanim' => yazi($s['kazanim'] ?? '', 200), 'metin' => $guvenli($s['metin'] ?? ''), 'kok' => $guvenli($s['kok']), 'sec' => array_map($guvenli, $sec), 'dogru' => $d, 'cozum' => $guvenli($s['cozum'])];
+                if (isset($s['gorsel'])) {         // SVG yalnız <img> içinde gösterilir (betik çalışamaz); yine de dış bağlantı / betik kabul edilmez
+                    $sv = (string)$s['gorsel'];
+                    if (strncmp($sv, '<svg ', 5) !== 0 || strlen($sv) > 40000 || preg_match('/<(script|foreignObject|image|use|style|a)\b|\bon\w+\s*=|href|url\(|<!/i', $sv)) hatali('Görsel kabul edilmedi: ' . $no);
+                    $t['gorsel'] = $sv; $t['galt'] = yazi($s['galt'] ?? '', 500);
+                }
                 if (isset($s['grafik'])) {
                     $gr = $s['grafik']; $et = array_map(function ($x) { return yazi($x, 40); }, is_array($gr['etiket'] ?? null) ? $gr['etiket'] : []); $sr = [];
                     foreach (is_array($gr['seri'] ?? null) ? $gr['seri'] : [] as $x) { $vv = array_map('floatval', is_array($x['v'] ?? null) ? $x['v'] : []); if (count($vv) !== count($et)) hatali('Grafik hatalı: ' . $no); $sr[] = ['ad' => yazi($x['ad'] ?? '', 40), 'v' => $vv]; }
