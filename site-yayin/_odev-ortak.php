@@ -226,6 +226,18 @@ function yildiz_havuz(array $dogrular) {
     return $l;
 }
 
+// Kitap ödevinin yaklaşık soru sayısı (öğretmen sayı girmiyor): "51-55 arası testler" / "Test 3-6" → test sayısı, "5 test" → 5,
+// sayı yoksa 2 test. Bir test 12 soru sayılır. Yalnız çalışma programından düşmek için kullanılır.
+const KITAP_TEST_SORU = 12, KITAP_VARSAYILAN_TEST = 2;
+function kitap_soru_tahmini($metin) {
+    $t = (string)$metin;
+    $test = 0;
+    if (preg_match('/(\d{1,3})\s*[-–—]\s*(\d{1,3})/u', $t, $m) && (int)$m[2] > (int)$m[1]) $test = (int)$m[2] - (int)$m[1] + 1;
+    elseif (preg_match('/(\d{1,2})\s*(adet\s*)?test/iu', $t, $m)) $test = (int)$m[1];
+    if ($test < 1 || $test > 30) $test = KITAP_VARSAYILAN_TEST;
+    return $test * KITAP_TEST_SORU;
+}
+
 // ---- soru havuzu (ortak) ----
 // havuz/<id>.json: sorular · havuz/<id>.onay.json: {soruNo: {d: onay|duzelt, not, kim, z, ozet}} ; soru değişirse eski onay düşer
 function havuz_idleri() {

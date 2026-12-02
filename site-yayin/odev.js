@@ -237,35 +237,61 @@
   const DERS_KOK = [['paragraf', 'paragraf'], ['matematik', 'matematik'], ['türkçe', 'türkçe'], ['fen', 'fen'], ['sosyal', 'sosyal'], ['t.c.', 'inkılap'], ['inkılap', 'inkılap'], ['ingilizce', 'ingilizce'], ['din', 'din']];
   const dersKok = d => (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
   const paragrafMi = (d, k) => /paragraf|okuduğunu anlama|okuma/.test(kucuk(d + ' ' + k));
-  function dusum(v, t) {
-    const sat = ((v && v.isler) || []).map((x, i) => ({i, ad: x.ders, kok: dersKok(x.ders), hedef: x.soru || 0, test: 0, havuz: 0})).filter(x => x.hedef && x.kok);
-    let artan = 0;
-    (veri.calisma || []).filter(c => c.t === t).forEach(c => {
-      let n = c.n;
+  // Bütün program günleri birlikte hesaplanır: önce o gün çözülen test/havuz soruları, sonra kontrol edilen kitap ödevleri
+  // (verildiği günden kontrol gününe kadarki, bugünü geçmeyen günlere eşit dağıtılır; iki haftaya taşan ödev iki haftaya yayılır).
+  let dzOnbellek = null;
+  function dusumTum() {
+    if (dzOnbellek && dzOnbellek.veri === veri) return dzOnbellek.g;
+    const G = {};
+    veri.program.forEach(p => Object.entries(p.gunler || {}).forEach(([t, v]) => {
+      if (G[t]) return;
+      G[t] = {sat: (v.isler || []).map((x, i) => ({i, ad: x.ders, kok: dersKok(x.ders), hedef: x.soru || 0, test: 0, havuz: 0, kitap: 0})).filter(x => x.hedef && x.kok), artan: 0};
+    }));
+    const koy = (t, c, n) => {                   // t gününde c'nin derslerine en çok n soru yerleştirir; yerleşeni döndürür
+      let kal = n;
       for (const k of [paragrafMi(c.ders, c.konu) ? 'paragraf' : '', dersKok(c.ders)].filter(Boolean)) {
-        for (const s of sat.filter(s => s.kok === k)) { const al = Math.min(s.hedef - s.test - s.havuz, n); if (al > 0) { s[c.kaynak] += al; n -= al; } }
-        if (!n) break;
+        for (const s of G[t].sat.filter(s => s.kok === k)) { const al = Math.min(s.hedef - s.test - s.havuz - s.kitap, kal); if (al > 0) { s[c.kaynak] += al; kal -= al; } }
+        if (!kal) break;
       }
-      artan += n;
+      return n - kal;
+    };
+    (veri.calisma || []).filter(c => c.kaynak !== 'kitap' && G[c.t]).forEach(c => { G[c.t].artan += c.n - koy(c.t, c, c.n); });
+    (veri.calisma || []).filter(c => c.kaynak === 'kitap').forEach(c => {
+      let gunler = Object.keys(G).filter(t => t >= c.bas && t < c.bit && t <= veri.bugun).sort();
+      if (!gunler.length) gunler = Object.keys(G).filter(t => t >= c.bas && t <= c.bit && t <= veri.bugun).sort();
+      let kal = c.n;
+      gunler.forEach((t, j) => { if (kal > 0) kal -= koy(t, c, Math.ceil(kal / (gunler.length - j))); });
+      gunler.forEach(t => { if (kal > 0) kal -= koy(t, c, kal); });      // o gün dersi olmayan / dolu günlerin payı diğer günlere
     });
-    sat.forEach(s => { s.cozulen = s.test + s.havuz; });
-    return {sat, artan, toplam: sat.reduce((a, s) => a + s.cozulen, 0)};
+    Object.values(G).forEach(d => { d.sat.forEach(s => { s.cozulen = s.test + s.havuz + s.kitap; }); d.toplam = d.sat.reduce((a, s) => a + s.cozulen, 0); });
+    dzOnbellek = {veri, g: G};
+    return G;
   }
-  const kaynakYaz = s => [s.test ? `testte ${s.test}` : '', s.havuz ? `havuzda ${s.havuz}` : ''].filter(Boolean).join(' · ');
+  const dusum = (v, t) => dusumTum()[t] || {sat: [], artan: 0, toplam: 0};
+  const kaynakYaz = s => [s.test ? `testte ${s.test}` : '', s.havuz ? `havuzda ${s.havuz}` : '', s.kitap ? `kitap ödevinde ~${s.kitap}` : ''].filter(Boolean).join(' · ');
   // bugünkü düşüşler bu cihazda gösterildi mi; yeni düşüş varsa animasyonla bildirilir
+  // Bu haftanın programında (bugüne kadarki günler) yeni düşüş varsa animasyonla bildirir. Bugün değişmişse "bugün kalan", yoksa "bu hafta kalan" gösterilir.
   async function programDusBildir() {
     if (!veri || !YZ() || !YZ().programDus || !veri.yildiz) return;
-    const p = gunlukProgram(), t = veri.bugun;
-    if (!p || !p.gunler[t]) return;
-    const d = dusum(p.gunler[t], t), an = 'obir-dus-' + veri.yildiz.kim;
-    let gor = {}; try { gor = JSON.parse(localStorage.getItem(an) || '{}'); } catch (_) { return; }
-    const once = gor.t === t ? gor.s || {} : {};
-    const yeni = d.sat.filter(s => s.cozulen > (once[s.i] || 0));
-    if (!yeni.length) return;
-    try { localStorage.setItem(an, JSON.stringify({t, s: Object.fromEntries(d.sat.map(s => [s.i, s.cozulen]))})); } catch (_) { return; }
-    const hedef = d.sat.reduce((a, s) => a + s.hedef, 0), onceT = d.sat.reduce((a, s) => a + (once[s.i] || 0), 0);
-    await YZ().programDus({satirlar: yeni.map(s => ({ad: s.ad, hedef: s.hedef, once: once[s.i] || 0, sonra: s.cozulen, alt: kaynakYaz(s)})),
-      kalanOnce: hedef - onceT, kalanSonra: hedef - d.toplam, cozulen: d.toplam - onceT});
+    const p = gunlukProgram(), b = veri.bugun;
+    if (!p) return;
+    const G = dusumTum(), gunler = Object.keys(p.gunler || {}).filter(t => G[t]).sort(), an = 'obir-dus-' + veri.yildiz.kim;
+    let gor; try { gor = JSON.parse(localStorage.getItem(an) || '{}'); } catch (_) { return; }
+    if (gor.p !== p.id) gor = {p: p.id, s: {}};         // yeni program haftası: sıfırdan
+    const once = gor.s || {}, satirlar = [];
+    gunler.filter(t => t <= b).forEach(t => G[t].sat.forEach(s => {
+      const k = t + '|' + s.i;
+      if (s.cozulen > (once[k] || 0)) satirlar.push({t, s, once: once[k] || 0});
+    }));
+    if (!satirlar.length) return;
+    const yeniS = {}; gunler.forEach(t => G[t].sat.forEach(s => { yeniS[t + '|' + s.i] = s.cozulen; }));
+    try { localStorage.setItem(an, JSON.stringify({p: p.id, s: yeniS})); } catch (_) { return; }
+    const bugunMu = satirlar.some(x => x.t === b) && G[b], kapsam = bugunMu ? [b] : gunler;
+    const hedef = kapsam.reduce((a, t) => a + G[t].sat.reduce((x, s) => x + s.hedef, 0), 0), simdi = kapsam.reduce((a, t) => a + G[t].toplam, 0);
+    const onceT = kapsam.reduce((a, t) => a + G[t].sat.reduce((x, s) => x + (once[t + '|' + s.i] || 0), 0), 0);
+    const gunAd = t => t === b ? '' : ` · ${GUN[gun(t).getDay()]}`;
+    await YZ().programDus({satirlar: satirlar.map(x => ({ad: x.s.ad + gunAd(x.t), hedef: x.s.hedef, once: x.once, sonra: x.s.cozulen, alt: kaynakYaz(x.s)})),
+      kalanOnce: hedef - onceT, kalanSonra: hedef - simdi, cozulen: satirlar.reduce((a, x) => a + x.s.cozulen - x.once, 0), kalanEtiket: bugunMu ? 'Bugün kalan' : 'Bu hafta kalan'});
   }
   function gunlukProgram() {       // bugünü kapsayan program, yoksa sıradaki
     const l = veri.program.filter(p => Object.keys(p.gunler || {}).length && haftaSon(p.hafta) >= veri.bugun).sort((a, b) => a.hafta < b.hafta ? -1 : 1);

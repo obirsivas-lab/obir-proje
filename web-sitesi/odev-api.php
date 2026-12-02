@@ -167,6 +167,12 @@ if ($islem === 'liste') {
             if ($durum === null && !sorumlu($o, $oid, $grup, ($o['kontrol'] ?? '') < $bugun)) continue;
             $kitap[] = $ortak + ['kitap' => $o['kitap'] ?? '', 'bolum' => $o['bolum'] ?? '', 'kontrol' => $o['kontrol'] ?? '', 'durum' => $durum];
             $yildiz = array_merge($yildiz, yildiz_kitap($id, $o['kontrol'] ?? '', $o['kitap'] ?? '', $durum));
+            // öğretmen "Yaptı / Yarım" işaretleyince çalışma programından düşülür (verildiği gün – kontrol günü arasına dağıtılır)
+            if (($durum === 'yapti' || $durum === 'yarim') && ($o['kontrol'] ?? '') >= $calismaBas && tarih_mi($o['verildi'] ?? '')) {
+                $n = kitap_soru_tahmini(($o['bolum'] ?? '') . ' ' . ($o['not'] ?? ''));
+                $calisma[] = ['kaynak' => 'kitap', 'bas' => $o['verildi'], 'bit' => $o['kontrol'], 'ders' => $o['ders'] ?? '', 'konu' => ($o['bolum'] ?? '') . ' ' . ($o['kitap'] ?? ''),
+                              'n' => $durum === 'yarim' ? (int)ceil($n / 2) : $n, 'ad' => $o['kitap'] ?? ''];
+            }
             if ($durum !== 'gelmedi' && tarih_mi($o['kontrol'] ?? '')) $haftaDurum[pazartesi($o['kontrol'])][] = $durum === null ? null : ($durum === 'yapti' ? 1 : 0);
         } elseif (($o['tur'] ?? '') === 'online') {
             $y = json_oku(yanit_yolu($id, $oid), []);

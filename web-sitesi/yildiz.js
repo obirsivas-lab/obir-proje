@@ -346,12 +346,12 @@
      o: {satirlar: [{ad, hedef, once, sonra, alt}], kalanOnce, kalanSonra, cozulen} */
   function programDus(o) {
     return sirala(async () => {
-      const tamam = o.kalanSonra <= 0;
+      const tamam = o.kalanSonra <= 0 && (o.kalanEtiket || 'Bugün kalan') === 'Bugün kalan';
       const k = kabuk('dus', `<div class="oy-m-kutu s-liste">${maskot(PANO)}</div>${tamam ? konfeti() : ''}`,
         `<p class="oy-etiket">Programından ${o.cozulen} soru düştü</p><h2 id="oyBaslik">${esc(rastgele(tamam ? TAMAM_SOZ : PROGRAM_SOZ))}</h2>
          <ul class="oy-dus">${o.satirlar.map(s => `<li data-s="${s.sonra}" data-h="${s.hedef}"><div><b>${esc(s.ad)}</b>${s.alt ? `<small>${esc(s.alt)}</small>` : ''}</div>
            <span class="oy-dus-say"><em>${s.once}</em>/${s.hedef}</span><i><u style="width:${s.once / s.hedef * 100}%"></u></i></li>`).join('')}</ul>
-         <div class="oy-kalan"><small>Bugün kalan</small><b><span class="oy-sayi">${o.kalanOnce}</span> soru</b></div>
+         <div class="oy-kalan"><small>${esc(o.kalanEtiket || 'Bugün kalan')}</small><b><span class="oy-sayi">${o.kalanOnce}</span> soru</b></div>
          <p class="oy-ipucu">Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma!</p>
          <button class="oy-btn" type="button" data-oy="kapat" disabled>${tamam ? 'Süper!' : 'Devam'}</button>`, {vurgu: tamam ? '#F6D70C' : '#4fc0b0', isik: tamam});
       const bitis = k.kapat();
