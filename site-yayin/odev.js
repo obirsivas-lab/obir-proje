@@ -152,8 +152,17 @@
     <dialog class="od-pencere" id="odPencere"></dialog>`);
   const alan = el('odAlan'), test = el('odTest'), pencere = el('odPencere');
 
+  // Güvenlik ağı: tam ekran bir pencere (yıldız, test, program, soru havuzu) açık değilken sayfa kaydırması kilitli kalmasın
+  function kaydirmaAc() {
+    const tam = ['odTest', 'odProg', 'odHv'].some(id => { const x = el(id); return x && x.classList.contains('acik'); });
+    if (!tam && document.body.style.overflow === 'hidden') document.body.style.overflow = '';
+    if (!document.querySelector('.oy') && document.documentElement.style.overflow === 'hidden') document.documentElement.style.overflow = '';
+  }
+  setInterval(kaydirmaAc, 1500);
+
   let acikSekme = 'deneme';
   function sekme(b) {
+    kaydirmaAc();
     acikSekme = b;
     panel.classList.toggle('od-acik', b !== 'deneme');
     document.querySelectorAll('.od-sekme').forEach(x => {
