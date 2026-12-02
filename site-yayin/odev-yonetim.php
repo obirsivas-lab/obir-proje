@@ -419,6 +419,17 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/havuz/' . $id . '.json', ['sinif' => $h['sinif'], 'ders' => yazi($h['ders'], 60), 'ad' => yazi($h['ad'], 80), 'konular' => $konular, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'soru' => count($nolar)]);
 
+    case 'eslesme_yaz':                    // {eslesme: {"8|Türkçe": {kazanım: konu | null}}} ; deneme analizi için (soru-havuzu/deneme-eslesme.json)
+        $e = $g['eslesme'] ?? null;
+        if (!is_array($e) || !$e) hatali('Eşleştirme boş.');
+        $t = [];
+        foreach ($e as $kk => $m) {
+            if (!preg_match('/^[3-8]\|.{2,60}$/u', (string)$kk) || !is_array($m)) hatali('Eşleştirme hatalı: ' . yazi((string)$kk, 40));
+            foreach ($m as $kz => $konu) $t[(string)$kk][yazi((string)$kz, 400)] = $konu === null ? null : yazi((string)$konu, 120);
+        }
+        if (!json_yaz($k . '/deneme-eslesme.json', $t)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'kazanim' => array_sum(array_map('count', $t))]);
+
     case 'havuz_durum':
         $l = [];
         foreach (havuz_idleri() as $id) {

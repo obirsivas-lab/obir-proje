@@ -108,6 +108,103 @@ if ($islem === 'ben') {
            'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y, 'havuz' => count(havuz_gorunen($ben))]);
 }
 
+// ---------------- deneme analizi: eksik konu bildirimleri ve önlemler ----------------
+// Ders öğretmeni yalnız kendi sınıflarındaki kendi derslerini, rehberlik ve yönetim hepsini görür.
+// Kart: aynı konuda en az 3 öğrenci eksik ya da bir öğrencide ciddi düşüş (en az 3 soruda %25 ve altı). Önlem kartın son denemesine bağlanır;
+// sonraki denemede aynı öğrencilerin o konudaki sonucu "önce → sonra" olarak gösterilir.
+function ders_kok($d) {
+    $d = strtr((string)preg_replace('/^T\.C\.\s*/u', '', (string)$d), ['İ' => 'i', 'I' => 'ı', 'Ç' => 'ç', 'Ğ' => 'ğ', 'Ö' => 'ö', 'Ş' => 'ş', 'Ü' => 'ü']);
+    return strtolower(explode(' ', trim($d))[0]);
+}
+function analiz_kartlari($ben) {
+    $tum = rol($ben, 'rehberlik') || rol($ben, 'yonetim');
+    $yg = yetkili_gruplar($ben);
+    $pv = portal_verisi();
+    $sinavlar = is_array($pv) ? ($pv['sinavlar'] ?? []) : [];
+    $es = dosya_json('deneme-eslesme.json');
+    $K = [];
+    foreach (portal_ogrenciler() as $o) {
+        $gr = (string)($o['grup'] ?? '');
+        if ($gr === '' || empty($o['oid']) || empty($o['sonuclar']) || (!$tum && !isset($yg[$gr]))) continue;
+        $izin = $tum ? null : array_map('ders_kok', $yg[$gr]);
+        foreach (deneme_analizi($o, $sinavlar, $es, true) as $e) {
+            if ($izin !== null && !in_array(ders_kok($e['ders']), $izin, true)) continue;
+            $kk = $gr . '|' . $e['ders'] . '|' . ($e['konu'] ?? '#' . $e['kazanim']);
+            if (!isset($K[$kk])) $K[$kk] = ['kart' => $kk, 'grup' => $gr, 'grupAd' => grup_adi($gr), 'ders' => $e['ders'], 'konu' => $e['konu'], 'kazanim' => $e['kazanim'], 'eksik' => [], 'son' => []];
+            $K[$kk]['son'][$o['oid']] = $e['son'];
+            if ($e['eksik']) $K[$kk]['eksik'][] = ['oid' => $o['oid'], 'ad' => $o['ad'], 'basari' => $e['basari'], 'soru' => $e['son']['soru'], 'dogru' => $e['son']['dogru']];
+        }
+    }
+    $onlem = dosya_json('onlem.json');
+    $adlar = array_map(function ($k) { return $k['ad']; }, kadro());
+    $l = [];
+    foreach ($K as $kk => $c) {
+        $sinav = null;                                   // kartın son denemesi: öğrencilerin en yeni sınavı
+        foreach ($c['son'] as $s) if (!$sinav || $s['tarih'] > $sinav['tarih']) $sinav = $s;
+        $on = null; $onceki = null;
+        foreach ($onlem as $a => $o) {
+            if (($o['kart'] ?? '') !== $kk) continue;
+            $x = ['anahtar' => $a, 'tur' => $o['tur'], 'turAd' => ONLEM_TUR[$o['tur']] ?? $o['tur'], 'tarih' => $o['tarih'] ?? '', 'saat' => $o['saat'] ?? '', 'not' => $o['not'] ?? '',
+                  'kim' => $adlar[$o['kim']] ?? '', 'benim' => $o['kim'] === $ben['pid'], 'sayi' => count($o['ogrenciler'] ?? []), 'once' => $o['once'] ?? null, 'z' => $o['z'] ?? ''];
+            if (($o['sinav'] ?? '') === $sinav['s']) { $on = $x; continue; }
+            // önceki önlem: o öğrencilerin daha yeni denemedeki sonucu
+            $t = 0; $d = 0;
+            foreach ($o['ogrenciler'] ?? [] as $oid) { $s = $c['son'][$oid] ?? null; if ($s && $s['s'] !== $o['sinav'] && $s['tarih'] > ($o['sinavTarih'] ?? '')) { $t += $s['soru']; $d += $s['dogru']; } }
+            $x['sonra'] = $t ? (int)round($d * 100 / $t) : null;
+            if (!$onceki || $x['z'] > $onceki['z']) $onceki = $x;
+        }
+        $n = count($c['eksik']);
+        $ciddi = array_filter($c['eksik'], function ($x) { return $x['basari'] <= 25 && $x['soru'] >= 3; });
+        if ($n < 3 && !$ciddi && !$on && !($onceki && $onceki['sonra'] !== null)) continue;
+        usort($c['eksik'], function ($a, $b) { return $a['basari'] <=> $b['basari']; });
+        $l[] = ['kart' => $kk, 'grup' => $c['grup'], 'grupAd' => $c['grupAd'], 'ders' => $c['ders'], 'konu' => $c['konu'] ?: $c['kazanim'], 'havuzlu' => (bool)$c['konu'],
+                'sinav' => $sinav['ad'], 'sinavTarih' => $sinav['tarih'], 'ogrenciler' => $c['eksik'], 'ortak' => $n >= 3,
+                'ort' => $n ? (int)round(array_sum(array_column($c['eksik'], 'basari')) / $n) : null, 'onlem' => $on, 'onceki' => $onceki];
+    }
+    usort($l, function ($a, $b) { return ((bool)$a['onlem'] <=> (bool)$b['onlem']) ?: (count($b['ogrenciler']) <=> count($a['ogrenciler'])) ?: ($a['ort'] <=> $b['ort']); });
+    return [$l, $K];
+}
+if ($islem === 'analiz') {
+    [$l] = analiz_kartlari($ben);
+    cevap(['ok' => true, 'kartlar' => array_slice($l, 0, 80), 'turler' => ONLEM_TUR, 'bekleyen' => count(array_filter($l, function ($x) { return !$x['onlem'] && $x['ogrenciler']; }))]);
+}
+if ($islem === 'onlem_yaz') {                     // {kart, tur, tarih?, saat?, not, ogrenciler[oid]}
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    [$l, $K] = analiz_kartlari($ben);
+    $kk = (string)($g['kart'] ?? '');
+    $kart = null; foreach ($l as $x) if ($x['kart'] === $kk) $kart = $x;
+    if (!$kart) pdur('Bu bildirim artık yok ya da size ait değil; sayfayı yenileyin.', 404);
+    $tur = (string)($g['tur'] ?? '');
+    if (!isset(ONLEM_TUR[$tur])) pdur('Önlem türünü seçin.');
+    $tarih = (string)($g['tarih'] ?? '');
+    if (in_array($tur, ['etut', 'tekrar'], true) && (!tarih_mi($tarih) || $tarih < date('Y-m-d', strtotime('-7 days')))) pdur('Tarihi seçin.');
+    $saat = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)($g['saat'] ?? '')) ? $g['saat'] : '';
+    $gecerli = array_column($kart['ogrenciler'], 'oid');
+    $ogr = array_values(array_intersect(is_array($g['ogrenciler'] ?? null) ? $g['ogrenciler'] : [], array_keys($K[$kk]['son'])));
+    if (!$ogr) $ogr = $gecerli;
+    $once = []; foreach ($kart['ogrenciler'] as $x) if (in_array($x['oid'], $ogr, true)) $once[] = $x['soru'] ? $x['dogru'] * 100 / $x['soru'] : 0;
+    $sinavS = ''; foreach ($K[$kk]['son'] as $s) if ($s['ad'] === $kart['sinav']) $sinavS = $s['s'];
+    $onlem = dosya_json('onlem.json');
+    $a = $kk . '|' . $sinavS;                         // kart + son deneme başına bir önlem (yeniden kaydetmek düzeltir)
+    $onlem[$a] = ['kart' => $kk, 'grup' => $kart['grup'], 'ders' => $kart['ders'], 'konu' => $kart['havuzlu'] ? $kart['konu'] : null, 'kazanim' => $kart['havuzlu'] ? '' : $kart['konu'],
+                  'tur' => $tur, 'tarih' => tarih_mi($tarih) ? $tarih : '', 'saat' => $saat, 'not' => metni($g['not'] ?? '', 300), 'kim' => $ben['pid'], 'z' => date('c'),
+                  'ogrenciler' => $ogr, 'sinav' => $sinavS, 'sinavTarih' => $kart['sinavTarih'], 'once' => $once ? (int)round(array_sum($once) / count($once)) : null];
+    dosya_yaz('onlem.json', $onlem);
+    cevap(['ok' => true]);
+}
+if ($islem === 'onlem_sil') {
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $onlem = dosya_json('onlem.json');
+    $a = (string)($g['anahtar'] ?? '');
+    if (!isset($onlem[$a])) pdur('Bulunamadı.', 404);
+    if ($onlem[$a]['kim'] !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Yalnız önlemi alan öğretmen ya da yönetim silebilir.', 403);
+    unset($onlem[$a]);
+    dosya_yaz('onlem.json', $onlem);
+    cevap(['ok' => true]);
+}
+
 // ---------------- soru havuzu ----------------
 function havuz_gorunen($ben) {
     $l = [];

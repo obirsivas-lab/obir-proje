@@ -76,6 +76,55 @@ function ogr_sinifi($ogr) {
 
 $islem = (string)($_POST['islem'] ?? 'liste');
 
+// ---- deneme sonuçlarına göre havuz önerisi + öğretmen önlemleri (etüt vb.) ----
+if ($islem === 'oneri') {
+    $sinif = ogr_sinifi($ogr);
+    $pv = portal_verisi();
+    $es = json_oku($k . '/deneme-eslesme.json', []);
+    $hy = json_oku(havuz_yanit_yolu($oid), []);
+    if (!is_array($pv) || !is_array($es) || !is_array($hy)) ret('Öneriler şu an hazırlanamıyor.', 503);
+    $eksik = deneme_analizi($ogr, $pv['sinavlar'] ?? [], $es);
+    // sınıfın havuzlarında konu başına onaylı ve henüz çözülmemiş soru
+    $hk = [];
+    if ($sinif) foreach (havuz_idleri() as $hid) {
+        [$h, $sl] = havuz_onayli($hid);
+        if (!$h || (int)$h['sinif'] !== $sinif) continue;
+        foreach ($sl as $no => $s) {
+            $kk = $h['ders'] . '|' . $s['konu'];
+            if (!isset($hk[$kk])) $hk[$kk] = ['id' => $hid, 'toplam' => 0, 'yeni' => 0];
+            $hk[$kk]['toplam']++;
+            if (!isset($hy[$hid . ':' . $no])) $hk[$kk]['yeni']++;
+        }
+    }
+    // öğretmenin bu öğrenci için aldığı önlemler (havuz önerisi ve yaklaşan etüt / tekrar)
+    $onlem = json_oku($k . '/onlem.json', []);
+    $hoca = []; $etut = [];
+    $kadro = json_oku($k . '/personel.json', []); $kadro = is_array($kadro) ? ($kadro['kisiler'] ?? []) : [];
+    foreach (is_array($onlem) ? $onlem : [] as $o) {
+        if (!in_array($oid, $o['ogrenciler'] ?? [], true)) continue;
+        $ad = $kadro[$o['kim']]['ad'] ?? '';
+        if ($o['tur'] === 'havuz') $hoca[$o['ders'] . '|' . $o['konu']] = $ad;
+        if (in_array($o['tur'], ['etut', 'tekrar'], true) && ($o['tarih'] ?? '') >= date('Y-m-d'))
+            $etut[] = ['tur' => $o['tur'], 'tarih' => $o['tarih'], 'saat' => $o['saat'] ?? '', 'ders' => $o['ders'], 'konu' => $o['konu'] ?: ($o['kazanim'] ?? ''), 'hoca' => $ad, 'not' => $o['not'] ?? ''];
+    }
+    usort($etut, function ($a, $b) { return strcmp($a['tarih'] . $a['saat'], $b['tarih'] . $b['saat']); });
+    $l = [];
+    foreach ($eksik as $e) {
+        if (!$e['konu']) continue;
+        $kk = deneme_ders_havuz($e['ders']) . '|' . $e['konu'];
+        $hv = $hk[$kk] ?? null;
+        if (!$hv || !$hv['yeni']) continue;
+        // denemeden sonra havuzda bu konudan en az 10 soru, %70+ doğru: gelişti, önerilmez
+        $n = 0; $d = 0;
+        foreach ($hy as $r) if (($r['dr'] ?? '') === deneme_ders_havuz($e['ders']) && ($r['kn'] ?? '') === $e['konu'] && substr((string)$r['z'], 0, 10) >= $e['son']['tarih']) { $n++; $d += (int)$r['d']; }
+        if ($n >= 10 && $d / $n >= .7) continue;
+        $l[] = ['ders' => $e['ders'], 'konu' => $e['konu'], 'havuz' => $hv['id'], 'yeni' => $hv['yeni'], 'basari' => $e['basari'], 'son' => $e['son'],
+                'cozulen' => $n, 'hoca' => $hoca[$e['ders'] . '|' . $e['konu']] ?? ''];
+    }
+    usort($l, function ($a, $b) { return ($b['hoca'] !== '') <=> ($a['hoca'] !== ''); });     // öğretmenin önerdiği önce (usort kararlı: kalan sıra korunur)
+    tamam(['oneriler' => array_slice($l, 0, 8), 'etutler' => array_slice($etut, 0, 5)]);
+}
+
 // ---- soru havuzu (öğrenci) ----  Doğru cevap ve çözüm, soru cevaplanmadan tarayıcıya gitmez.
 if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
     $sinif = ogr_sinifi($ogr);

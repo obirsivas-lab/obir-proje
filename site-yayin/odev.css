@@ -300,3 +300,18 @@ svg.odh-g text{font:800 16px Nunito,sans-serif;fill:#1f1f24}
 .odg-ek{margin-top:12px;font-weight:800;color:#14724c;background:var(--yesil-soft);border-radius:14px;padding:10px 14px;font-size:14.5px}
 .odg-hatir{margin-top:12px;font-weight:700;color:#55555d;background:#f1eee6;border-radius:14px;padding:11px 14px;font-size:14px;line-height:1.5}
 .odg-hatir b{font-weight:900;color:var(--ink)}
+
+/* deneme sonuçlarına göre öneriler (Denemeler sekmesinin üstü) */
+#odOneri{margin:18px 0 6px}
+#odOneri[hidden],#panel.od-acik #odOneri{display:none}
+.odo{display:grid;gap:10px}
+.odo-bas{font-size:13px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;color:var(--soluk)}
+.odo-kart{display:flex;align-items:center;gap:14px;background:var(--kart);border:2px solid var(--sari);border-radius:var(--r);padding:14px 16px;box-shadow:0 14px 30px -24px rgba(0,0,0,.5)}
+.odo-kart.etut{border-color:var(--mavi)}
+.odo-yildiz{flex:none;width:46px;height:46px;border-radius:14px;background:var(--ink);display:grid;place-items:center;font-size:22px}
+.odo-ic{flex:1;min-width:0}
+.odo-ic small{display:block;font-size:12.5px;font-weight:800;color:var(--soluk)}
+.odo-ic h4{font-size:18px;font-weight:900;line-height:1.25;margin:1px 0 3px}
+.odo-ic p{font-size:14px;font-weight:600;color:#55555d;line-height:1.45}
+.odo-kart .od-btn{flex:none;align-self:center}
+@media(max-width:620px){.odo-kart{flex-wrap:wrap}.odo-kart .od-btn{width:100%}}

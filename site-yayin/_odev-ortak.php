@@ -238,6 +238,54 @@ function kitap_soru_tahmini($metin) {
     return $test * KITAP_TEST_SORU;
 }
 
+// ---- deneme analizi: eksik konular ----
+// Son 3 deneme (en yeni ağırlık 1, sonra 0.7, 0.5). Kazanım, deneme-eslesme.json ile havuz konusuna bağlanır; bağlanamayan kazanım kendi adıyla kalır.
+// Eksik: en az 2 soru ve ağırlıklı başarı %60 altı. Sıra: ağırlıklı kaybedilen soru (çok soru kaybettiren önce).
+const ANALIZ_DENEME = 3, ANALIZ_SINIR = 0.6;
+function deneme_ders_havuz($d) { return $d === 'T.C. İnkılap Tarihi' ? 'İnkılap Tarihi' : $d; }
+function deneme_analizi(array $ogr, array $sinavlar, array $eslesme, $hepsi = false) {      // $hepsi: eksik olmayanlar da (öğretmen: önlem sonrası karşılaştırma)
+    $l = array_values(array_filter($ogr['sonuclar'] ?? [], function ($r) use ($sinavlar) { return isset($sinavlar[$r['s'] ?? '']); }));
+    usort($l, function ($a, $b) use ($sinavlar) { return strcmp($sinavlar[$b['s']]['tarih'], $sinavlar[$a['s']]['tarih']); });
+    $agirlik = [1, .7, .5];
+    $T = [];
+    foreach (array_slice($l, 0, ANALIZ_DENEME) as $j => $r) {
+        $s = $sinavlar[$r['s']];
+        $dk = [];
+        foreach ($s['dersler'] ?? [] as $d) $dk[$d['k']] = $d['ad'];
+        $sn = (int)($s['sinifSeviye'] ?? 0);
+        foreach ($r['kz'] ?? [] as $z) {
+            [$i, $soru, $dg, $yn] = array_pad(array_map('intval', $z), 4, 0);
+            $kz = $s['kazanimlar'][$i] ?? null;
+            if (!$kz || $soru < 1 || $kz[1] === 'KAZANIM BELİRTİLMEMİŞ') continue;
+            $ders = $dk[$kz[0]] ?? $kz[0];
+            $konu = $eslesme[$sn . '|' . $ders][$kz[1]] ?? null;
+            $key = $ders . '|' . ($konu ?? '#' . $kz[1]);
+            if (!isset($T[$key])) $T[$key] = ['sinif' => $sn, 'ders' => $ders, 'konu' => $konu, 'kazanim' => $konu ? '' : $kz[1], 'ws' => 0, 'wd' => 0, 'soru' => 0, 'dogru' => 0, 'yanlis' => 0,
+                                              'son' => ['s' => $r['s'], 'ad' => $s['ad'], 'tarih' => $s['tarih'], 'soru' => 0, 'dogru' => 0]];
+            $a = &$T[$key];
+            $w = $agirlik[$j];
+            $a['ws'] += $w * $soru; $a['wd'] += $w * $dg; $a['soru'] += $soru; $a['dogru'] += $dg; $a['yanlis'] += $yn;
+            if ($a['son']['s'] === $r['s']) { $a['son']['soru'] += $soru; $a['son']['dogru'] += $dg; }
+            unset($a);
+        }
+    }
+    $c = [];
+    foreach ($T as $a) {
+        if (($a['soru'] < 2 && !$hepsi) || $a['ws'] <= 0) continue;
+        $b = $a['wd'] / $a['ws'];
+        if ($b >= ANALIZ_SINIR && !$hepsi) continue;
+        $a['eksik'] = $b < ANALIZ_SINIR && $a['soru'] >= 2;
+        $a['basari'] = (int)round($b * 100); $a['kayip'] = round($a['ws'] - $a['wd'], 2);
+        unset($a['ws'], $a['wd']);
+        $c[] = $a;
+    }
+    usort($c, function ($x, $y) { return $y['kayip'] <=> $x['kayip'] ?: $x['basari'] <=> $y['basari']; });
+    return $c;
+}
+// Öğretmenin aldığı önlemler: obir-odev/onlem.json {kart: {tur, tarih, saat, not, kim, z, ogrenciler[oid], grup, ders, konu, sinav}}
+// tur: etut | tekrar | havuz (öğrencilere bu konudan havuz çalışması önerilir) | kitap | veli
+const ONLEM_TUR = ['etut' => 'Etüt', 'tekrar' => 'Sınıfta tekrar', 'havuz' => 'Havuzdan çalışma önerildi', 'kitap' => 'Kitap ödevi', 'veli' => 'Veli görüşmesi'];
+
 // ---- soru havuzu (ortak) ----
 // havuz/<id>.json: sorular · havuz/<id>.onay.json: {soruNo: {d: onay|duzelt, not, kim, z, ozet}} ; soru değişirse eski onay düşer
 function havuz_idleri() {

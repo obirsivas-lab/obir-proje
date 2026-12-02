@@ -77,6 +77,7 @@
     if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevi']);
     if (ben.siniflar.length) s.push(['test', 'Online Test']);
     if (r.includes('yonetim')) s.push(['eksik', 'Eksik Ödevler']);
+    if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['analiz', 'Deneme Analizi']);
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
@@ -105,7 +106,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, analiz: analizCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -123,6 +124,7 @@
       const ek = ben.kisi.roller.includes('yonetim') ? await iste('eksik') : null;
       const ts = ben.siniflar.length ? (await iste('test_liste')).testler.filter(x => x.supheli && (x.benim || ben.kisi.roller.includes('yonetim'))) : [];
       const hv = ben.havuz ? (await iste('havuz_liste')).havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
+      const an = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('analiz').catch(() => null) : null;
       if (g !== gecerli) return;
       const bek = k.odevler.filter(o => o.kontrol <= k.bugun && o.isaretli < o.ogrenci && (o.benim || !ben.kisi.roller.includes('yonetim')));
       const eksik = dv ? dv.gunler.flatMap(x => x.siniflar.filter(s => !s.bitti).map(s => ({...s, t: x.t, gun: x.ad}))) : [];
@@ -130,6 +132,7 @@
       ic().innerHTML = `<h2 class="bas">Merhaba, ${esc(ben.kisi.ad.split(' ')[0])}</h2>
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
+        ${an && an.bekleyen ? `<div class="kart" style="border-color:#d2493c"><h4>Deneme analizi: ${an.bekleyen} konu önlem bekliyor</h4><p>${esc(an.kartlar.filter(k => !k.onlem && k.ogrenciler.length).slice(0, 3).map(k => `${k.grupAd} ${k.konu}`).join(' · '))}</p><div class="dugmeler"><button class="btn sari" data-git="analiz">Analize git</button></div></div>` : ''}
         ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
         ${ts.map(x => `<div class="kart" style="border-color:#d2493c"><h4>Cevap anahtarı şüpheli: ${esc(x.baslik)}</h4><p>${esc(x.grupAd)} · ${x.supheli} soru</p><div class="dugmeler"><button class="btn sari" data-rapor="${esc(x.id)}">İncele</button></div></div>`).join('')}
         ${bek.map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
@@ -148,6 +151,70 @@
     };
     ic().onclick = e => { const b = e.target.closest('[data-g]'); if (b) { secili = +b.dataset.g; ciz(); } };
     ciz();
+  }
+
+  // ---------------- deneme analizi ----------------
+  // Son denemelerde %60 altında kalan konular (ortak eksik ya da ciddi düşüş). Önlem alınca kart işaretlenir; sonraki denemede sonuç görünür.
+  const ONLEM_ACIKLAMA = {etut: 'Etüt tarihi ve saati seçilen öğrencilerin portalında görünür.', tekrar: 'Sınıfta tekrar tarihi öğrencilerin portalında görünür.',
+    havuz: 'Seçilen öğrencilerin portalında bu konu en üstte “Hocanız önerdi” olarak görünür ve soru havuzundan çalışırlar.', kitap: 'Kitap ödevini “Kitap Ödevi” sekmesinden ayrıca verin; burada önlem olarak işaretlenir.',
+    veli: 'Veliyle yapılan görüşme kayda geçer.'};
+  async function analizCiz(sadece = false) {
+    const g = bekle();
+    try {
+      const c = await iste('analiz');
+      if (g !== gecerli) return;
+      const yon = ben.kisi.roller.includes('yonetim');
+      const kart = k => `<div class="kart an"><div class="satir"><div><p>${esc(k.grupAd)} · ${esc(k.ders)} · ${esc(k.sinav)}</p><h4>${esc(k.konu)}</h4>
+          <p>${k.ogrenciler.length ? `${k.ogrenciler.length} öğrenci %60'ın altında${k.ort !== null ? ` · ortalama %${k.ort}` : ''}${!k.ortak ? ' · ciddi düşüş' : ''}` : 'Şu an %60 altında öğrenci yok'}</p></div>
+          <span class="rozet ${k.onlem ? 'iyi' : k.ogrenciler.length ? 'kotu' : ''}">${k.onlem ? esc(k.onlem.turAd) : k.ogrenciler.length ? 'Önlem bekliyor' : 'Takip'}</span></div>
+        ${k.ogrenciler.length ? `<div class="an-ogr">${k.ogrenciler.map(o => `<span class="${o.basari <= 25 ? 'cok' : ''}">${esc(o.ad)} <b>${o.dogru}/${o.soru}</b></span>`).join('')}</div>` : ''}
+        ${k.onlem ? `<p class="an-not"><b>${esc(k.onlem.turAd)}</b>${k.onlem.tarih ? ` · ${tarih(k.onlem.tarih)}` : ''}${k.onlem.saat ? ' ' + esc(k.onlem.saat.replace(':', '.')) : ''} · ${k.onlem.sayi} öğrenci · ${esc(k.onlem.kim)}${k.onlem.not ? ` · ${esc(k.onlem.not)}` : ''}</p>` : ''}
+        ${k.onceki ? `<p class="an-not sonuc">Önceki önlem (${esc(k.onceki.turAd)}${k.onceki.kim ? ', ' + esc(k.onceki.kim) : ''}): ${k.onceki.sonra !== null ? `<b>%${k.onceki.once} → %${k.onceki.sonra}</b>` : 'sonraki denemenin sonucu bekleniyor'}</p>` : ''}
+        ${k.ogrenciler.length || k.onlem ? `<div class="dugmeler"><button class="btn ${k.onlem ? 'sade' : 'sari'}" data-onlem="${esc(k.kart)}">${k.onlem ? 'Önlemi düzenle' : 'Önlem al'}</button>${k.onlem && (k.onlem.benim || yon) ? `<button class="btn sade" data-osil="${esc(k.onlem.anahtar)}">Önlemi kaldır</button>` : ''}</div>` : ''}</div>`;
+      const l = c.kartlar.filter(k => !sadece || (!k.onlem && k.ogrenciler.length));
+      ic().innerHTML = `<h2 class="bas">Deneme analizi</h2><p style="font-weight:700;color:#55555d;margin-bottom:12px">Son 3 denemede %60'ın altında kalan konular. Önlem aldığınızda kart işaretlenir; bir sonraki denemede aynı öğrencilerin sonucunu burada görürsünüz.</p>
+        <div class="secim" id="afl" style="margin-bottom:14px"><button type="button" data-f="0" aria-pressed="${!sadece}">Hepsi (${c.kartlar.length})</button><button type="button" data-f="1" aria-pressed="${sadece}">Önlem bekleyen (${c.bekleyen})</button></div>
+        ${l.map(kart).join('') || `<div class="bos">${sadece ? 'Önlem bekleyen konu yok.' : 'Deneme sonuçlarına göre şu an bildirim yok.'}</div>`}`;
+      ic().onclick = async e => {
+        const f = e.target.closest('[data-f]'), o = e.target.closest('[data-onlem]'), s = e.target.closest('[data-osil]');
+        if (f) analizCiz(f.dataset.f === '1');
+        else if (o) onlemFormu(c.kartlar.find(x => x.kart === o.dataset.onlem), c.turler, sadece);
+        else if (s && await sor('Önlem kaldırılsın mı?', 'Kart yeniden “Önlem bekliyor” olur.', 'Kaldır')) { try { await iste('onlem_sil', {anahtar: s.dataset.osil}); bildir('Kaldırıldı'); analizCiz(sadece); } catch (h) { bildir(h.message, true); } }
+      };
+    } catch (h) { hataCiz(g, h); }
+  }
+  function onlemFormu(k, turler, sadece) {
+    const yarin = (() => { const d = gn(ben.bugun); d.setDate(d.getDate() + 1); return iso(d); })();
+    const f = {tur: k.onlem ? k.onlem.tur : k.havuzlu ? 'havuz' : 'etut', sec: new Set(k.ogrenciler.map(o => o.oid))};
+    pencere.innerHTML = `<h2>Önlem al</h2><p>${esc(k.grupAd)} · ${esc(k.ders)} · ${esc(k.konu)}</p>
+      <div class="alan"><span class="et">Önlem</span><div class="secim" id="ot">${Object.entries(turler).filter(([t]) => t !== 'havuz' || k.havuzlu).map(([t, a]) => `<button type="button" data-t="${t}">${esc(a)}</button>`).join('')}</div><p id="oac" style="font-weight:700;color:#55555d;margin-top:6px;font-size:14px"></p></div>
+      <div class="alan" id="otz"><label for="otr">Tarih</label><input type="date" id="otr" value="${k.onlem && k.onlem.tarih ? k.onlem.tarih : yarin}"><label for="osa" id="osal">Saat</label><input type="time" id="osa" value="${k.onlem ? esc(k.onlem.saat) : ''}"></div>
+      ${k.ogrenciler.length ? `<div class="alan"><span class="et">Öğrenciler</span><div class="secim" id="oog">${k.ogrenciler.map(o => `<button type="button" data-o="${esc(o.oid)}">${esc(o.ad)}</button>`).join('')}</div></div>` : ''}
+      <div class="alan"><label for="ono">Not (isteğe bağlı)</label><input type="text" id="ono" maxlength="300" autocomplete="off" value="${k.onlem ? esc(k.onlem.not) : ''}"></div>
+      <p class="uyari" id="ou" role="alert"></p><div class="dugmeler"><button class="btn sari" id="okay">Kaydet</button><button class="btn sade" id="okap">Vazgeç</button></div>`;
+    const ciz = () => {
+      pencere.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === f.tur));
+      pencere.querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', f.sec.has(b.dataset.o)));
+      el('otz').hidden = !['etut', 'tekrar'].includes(f.tur);
+      el('osa').hidden = el('osal').hidden = f.tur !== 'etut';
+      el('oac').textContent = ONLEM_ACIKLAMA[f.tur] || '';
+    };
+    pencere.onclick = async e => {
+      const t = e.target.closest('[data-t]'), o = e.target.closest('[data-o]');
+      if (t) { f.tur = t.dataset.t; ciz(); }
+      if (o) { const v = o.dataset.o; if (f.sec.has(v)) f.sec.delete(v); else f.sec.add(v); ciz(); }
+      if (e.target.closest('#okap')) pencere.close();
+      if (e.target.closest('#okay')) {
+        if (k.ogrenciler.length && !f.sec.size) return el('ou').textContent = 'En az bir öğrenci seçin.';
+        if (['etut', 'tekrar'].includes(f.tur) && !el('otr').value) return el('ou').textContent = 'Tarihi seçin.';
+        el('okay').disabled = true;
+        try { await iste('onlem_yaz', {kart: k.kart, tur: f.tur, tarih: el('otr').value, saat: el('osa').value, not: el('ono').value.trim(), ogrenciler: [...f.sec]}); pencere.close(); bildir('Önlem kaydedildi'); analizCiz(sadece); }
+        catch (h) { el('ou').textContent = h.message; el('okay').disabled = false; }
+      }
+    };
+    pencere.addEventListener('close', () => { pencere.onclick = null; }, {once: true});
+    ciz();
+    pencere.showModal();
   }
 
   // ---------------- kitap ödevi ----------------

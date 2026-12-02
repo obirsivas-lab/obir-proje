@@ -385,6 +385,42 @@
       k.length ? `<ul class="od-devam">${k.slice(0, 60).map(([t, d]) => `<li><span>${tarih(t)}</span><span class="od-rozet ${DV[d][1]}">${DV[d][0]}</span></li>`).join('')}</ul>` : '<p>Kayıtlı devamsızlık yok.</p>'}</section>`;
   }
 
+  // ---- deneme sonuçlarına göre öneri (Denemeler sekmesinin üstünde) ----
+  // Sunucu son 3 denemeden eksik konuları çıkarır; havuzda çözülmemiş sorusu olanlar önerilir. Öğretmenin önerdiği konu
+  // her zaman gösterilir, ötekiler her girişte sırayla döner (en çok 2 kart). Yaklaşan etüt / sınıfta tekrar da burada görünür.
+  let oneri = null;
+  // özet kutularının (hero'ya binen) hemen altına; içerik öncesine konursa sayfanın -60px üst boşluğu kartları örter
+  (panel.querySelector('main.icerik .istat-grid') || panel.querySelector('main.icerik')).insertAdjacentHTML(panel.querySelector('main.icerik .istat-grid') ? 'afterend' : 'afterbegin', '<section id="odOneri" aria-label="Sana önerilenler" hidden></section>');
+  const onAlan = el('odOneri');
+  const ONERI_SOZ = ['Küçük bir tekrar büyük fark yaratır.', 'Bu konuyu birlikte güçlendirelim!', 'Birkaç soru, bir sonraki denemede fark olarak döner.',
+    'Eksikler, gelişme fırsatıdır.', 'Bugün çözdüğün, denemede işine yarayacak.', 'Bir set çöz, farkı gör!', 'Zayıf halka güçlenince zincir sağlamlaşır.'];
+  async function oneriGetir() {
+    const benim = nesil;
+    try { const c = await iste('oneri'); if (benim === nesil) { oneri = c; oneriCiz(); } } catch (_) {}
+  }
+  function oneriCiz() {
+    if (!oneri || !veri || !veri.yildiz) { onAlan.hidden = true; return; }
+    const hocaL = oneri.oneriler.filter(x => x.hoca), diger = oneri.oneriler.filter(x => !x.hoca);
+    if (oneri.sira === undefined) {                  // girişte bir kez: bu cihazda sıradaki konulara geç
+      try { const an = 'obir-oneri-' + veri.yildiz.kim; oneri.sira = +(localStorage.getItem(an) || 0); localStorage.setItem(an, oneri.sira + 1); } catch (_) { oneri.sira = 0; }
+    }
+    const sec = [...hocaL];
+    for (let i = 0; sec.length < 2 && i < diger.length; i++) sec.push(diger[(oneri.sira + i) % diger.length]);
+    oneri.gosterilen = sec.slice(0, 2);
+    const kart = (x, i) => `<article class="odo-kart"><div class="odo-yildiz" aria-hidden="true">${YZ() ? YZ().ikon(26) : '★'}</div><div class="odo-ic"><small>${x.hoca ? `${esc(x.hoca)} önerdi` : 'Sana özel öneri'} · ${esc(x.ders)}</small>
+      <h4>${esc(x.konu)}</h4><p>${esc(x.son.ad)} sonucunda bu konuda ${x.son.soru} sorudan ${x.son.dogru} doğru yaptın. ${esc(ONERI_SOZ[(oneri.sira + i) % ONERI_SOZ.length])}</p></div>
+      <button class="od-btn sari" type="button" data-oneri="${i}">${Math.min(10, x.yeni)} soru çöz</button></article>`;
+    const etut = oneri.etutler.map(x => `<article class="odo-kart etut"><div class="odo-yildiz" aria-hidden="true">📅</div><div class="odo-ic"><small>${x.tur === 'etut' ? 'Etüt' : 'Sınıfta tekrar'}${x.hoca ? ` · ${esc(x.hoca)}` : ''}</small>
+      <h4>${tarih(x.tarih)}${x.saat ? ' ' + esc(x.saat.replace(':', '.')) : ''}</h4><p>${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''}${x.not ? ` · ${esc(x.not)}` : ''}</p></div></article>`).join('');
+    onAlan.hidden = !(sec.length || oneri.etutler.length);
+    onAlan.innerHTML = `<div class="odo"><h4 class="odo-bas">Senin için seçtiklerimiz</h4>${etut}${oneri.gosterilen.map(kart).join('')}</div>`;
+  }
+  onAlan.addEventListener('click', e => {
+    const b = e.target.closest('[data-oneri]'); if (!b || !oneri) return;
+    const x = oneri.gosterilen[+b.dataset.oneri];
+    if (x) hvSetAc(x.havuz, x.konu, 'yeni', b);
+  });
+
   // ---- soru havuzu ----
   // Öğrenci yalnız kendi sınıfının, öğretmenin onayladığı sorularını görür. Her soru bir kez sayılır (ilk deneme);
   // doğru cevap ve çözüm cevaptan sonra sunucudan gelir. Yıldız: her 15 ilk denemede doğru = +1, günde en çok 4.
@@ -425,6 +461,7 @@
   async function hvSetAc(id, konu, mod, dugme) {
     dugme.disabled = true;
     try {
+      if (!hv) hv = await iste('havuz');               // öneri kartından açılınca havuz özeti henüz yok
       const c = await iste('havuz_set', {id, konu, mod});
       if (!c.sorular.length) { await sor('Soru kalmadı', mod === 'yanlis' ? 'Tekrar edilecek yanlışın yok.' : 'Bu bölümdeki soruların hepsini çözdün.', 'Tamam', 'Kapat'); return havuzCiz(true); }
       const d = hv.dersler.find(x => x.id === id);
@@ -478,7 +515,7 @@
     if (!hs) return;
     hs = null; hvAlan.classList.remove('acik'); hvAlan.innerHTML = ''; document.body.style.overflow = '';
     if (veri && acikSekme === 'havuz') havuzCiz(true);
-    if (veri) listeGetir(false);                       // çözülen sorular çalışma programından düşsün
+    if (veri) { listeGetir(false); oneriGetir(); }     // çözülen sorular programdan düşsün; gelişen konu önerilerden çıksın
   }
   hvAlan.addEventListener('click', async e => {
     if (!hs) return;
@@ -528,6 +565,7 @@
       veri = {program: [], dersler: [], devam: {}, ...c};
       el('odSekmeler').style.display = '';
       listeCiz();
+      if (uyar) oneriGetir();
       const benim = nesil;
       await yildizBildir();                            // yıldız ekranları önce, bekleyen ödev penceresi sonra
       if (benim !== nesil || !veri) return;
@@ -769,7 +807,7 @@
 
   // ---- giriş / çıkış ----
   function temizle() {
-    nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman); hvKapat(); hv = null;
+    nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman); hvKapat(); hv = null; oneri = null; onAlan.hidden = true; onAlan.innerHTML = '';
     if (pencere.open) pencere.close();
     ekraniKapat(); alan.innerHTML = ''; programKapat(); el('odSayiT').hidden = el('odSayiK').hidden = el('odSayiP').hidden = true;
     el('odSekmeler').style.display = 'none'; sekme('deneme');
