@@ -165,6 +165,14 @@
     if (b === 'deneme') window.dispatchEvent(new Event('resize'));
   }
   el('odSekmeler').addEventListener('click', e => { const b = e.target.closest('.od-sekme'); if (b) sekme(b.dataset.b); });
+  // logo: açık ekranı kapatıp portalın ana sayfasına (Denemeler, sayfa başı) döner
+  document.addEventListener('click', async e => {
+    const a = e.target.closest('.ana-logo'); if (!a || !(panel.contains(a) || a.closest('#odTest,#odProg,#odHv'))) return;
+    e.preventDefault();
+    if (t) { await testKapat(); if (t) return; }
+    hvKapat(); programKapat();
+    sekme('deneme');
+  });
 
   // ---- liste ----
   const bekleyenOnline = () => veri.online.filter(o => o.durum === 'bekliyor');
@@ -356,7 +364,7 @@
     const html = window.ObirProgram.sayfa(m, gl);
     prog = {id: p.id, p, url: [], nesil};
     prAlan.classList.add('acik'); document.body.style.overflow = 'hidden';
-    prAlan.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(p.baslik)}<small>${haftaYaz(p.hafta)} · ${p.bireysel ? 'Sana özel' : 'Sınıf programı'}</small></div><button class="odt-kapat" type="button" data-kapat>Kapat</button></div></div>
+    prAlan.innerHTML = `<div class="odt-ust"><div><a href="sonuc.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img src="assets/logo-obir.png" alt="Obir"></a><div class="ad">${esc(p.baslik)}<small>${haftaYaz(p.hafta)} · ${p.bireysel ? 'Sana özel' : 'Sınıf programı'}</small></div><button class="odt-kapat" type="button" data-kapat>Kapat</button></div></div>
       <div class="odp-ic"><div style="overflow-x:auto"><div class="ps-kap" style="min-width:640px">${html}</div></div><div class="od-dugmeler" style="justify-content:center"><button class="od-btn sari" type="button" data-yazdir>Yazdır / PDF olarak kaydet</button></div></div>`;
     prAlan.querySelector('[data-yazdir]').onclick = () => { if (!window.ObirProgram.yazdir([html], p.baslik)) sor('Pencere açılamadı', 'Tarayıcı açılır pencereyi engelledi. İzin verip tekrar deneyin.', 'Tamam', 'Kapat'); };
     goruldu(p.id);
@@ -368,7 +376,7 @@
     dugme.disabled = true;
     prog = {id, p, url: [], nesil};
     prAlan.classList.add('acik'); document.body.style.overflow = 'hidden';
-    prAlan.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(p.baslik)}<small>${haftaYaz(p.hafta)} · ${p.bireysel ? 'Sana özel' : 'Sınıf programı'}</small></div><button class="odt-kapat" type="button" data-kapat>Kapat</button></div></div><div class="odp-ic">${
+    prAlan.innerHTML = `<div class="odt-ust"><div><a href="sonuc.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img src="assets/logo-obir.png" alt="Obir"></a><div class="ad">${esc(p.baslik)}<small>${haftaYaz(p.hafta)} · ${p.bireysel ? 'Sana özel' : 'Sınıf programı'}</small></div><button class="odt-kapat" type="button" data-kapat>Kapat</button></div></div><div class="odp-ic">${
       p.sayfa.map((_, i) => `<figure id="odp${i}"><div class="od-bos">Yükleniyor…</div></figure>`).join('')}</div>`;
     const benim = prog;
     for (let i = 0; i < p.sayfa.length; i++) {
@@ -504,7 +512,7 @@
   function hvCiz() {
     const n = hs.sorular.length, bitti = hs.i >= n, s = hs.sorular[hs.i], r = s && hs.sonuc[s.no];
     const cozulen = Object.keys(hs.sonuc).length, dogru = Object.values(hs.sonuc).filter(x => x.dogruMu).length;
-    const ust = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(hs.ad)}<small>${esc(hs.konu || 'Karışık')}${hs.mod === 'yanlis' ? ' · Yanlışlarım' : ''} · ${bitti ? 'Bitti' : `${hs.i + 1}/${n}`}</small></div><button class="odt-kapat" type="button" data-hv="kapat">Kapat</button></div><div class="odt-cubuk"><i style="width:${cozulen / n * 100}%"></i></div></div>`;
+    const ust = `<div class="odt-ust"><div><a href="sonuc.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img src="assets/logo-obir.png" alt="Obir"></a><div class="ad">${esc(hs.ad)}<small>${esc(hs.konu || 'Karışık')}${hs.mod === 'yanlis' ? ' · Yanlışlarım' : ''} · ${bitti ? 'Bitti' : `${hs.i + 1}/${n}`}</small></div><button class="odt-kapat" type="button" data-hv="kapat">Kapat</button></div><div class="odt-cubuk"><i style="width:${cozulen / n * 100}%"></i></div></div>`;
     let govde, alt;
     if (bitti) {
       const y = n ? Math.round(dogru / n * 100) : 0;
@@ -768,7 +776,7 @@
       ? `<button class="od-btn sade" type="button" data-g="geri"${t.i < 0 ? ' disabled' : ''}>${t.i === 0 ? 'Özet' : 'Geri'}</button><span class="durum"></span><button class="od-btn" type="button" data-g="ileri"${son ? ' disabled' : ''}>${t.i < 0 ? 'Soruları incele' : 'İleri'}</button>`
       : `<button class="od-btn sade" type="button" data-g="geri"${t.i === 0 ? ' disabled' : ''}>Geri</button><span class="durum" id="odtDurum" role="status"></span>${
         son || harfSayisi() === n ? '<button class="od-btn sari" type="button" data-g="bitir">Testi bitir</button>' : ''}${son ? '' : '<button class="od-btn" type="button" data-g="ileri">İleri</button>'}`;
-    test.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(t.bilgi.baslik)}<small id="odtSay">${esc(t.bilgi.ders)} · ${t.sonuc ? 'Sonuç' : `${harfSayisi()}/${n} cevaplandı`}</small></div><button class="odt-kapat" type="button" data-g="kapat">${t.sonuc ? 'Kapat' : 'Kaydet ve çık'}</button></div><div class="odt-cubuk"><i style="width:${dolu / n * 100}%"></i></div></div>
+    test.innerHTML = `<div class="odt-ust"><div><a href="sonuc.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img src="assets/logo-obir.png" alt="Obir"></a><div class="ad">${esc(t.bilgi.baslik)}<small id="odtSay">${esc(t.bilgi.ders)} · ${t.sonuc ? 'Sonuç' : `${harfSayisi()}/${n} cevaplandı`}</small></div><button class="odt-kapat" type="button" data-g="kapat">${t.sonuc ? 'Kapat' : 'Kaydet ve çık'}</button></div><div class="odt-cubuk"><i style="width:${dolu / n * 100}%"></i></div></div>
       <div class="odt-ic"><div class="odt-nolar">${nolar()}</div>${t.i < 0 ? ozetGovde() : sayfaKutu() + soruGovde(t.i)}${t.bilgi.kaynak ? `<p class="odt-kaynak">Kaynak: ${esc(t.bilgi.kaynak)}</p>` : ''}</div><div class="odt-alt"><div>${alt}</div></div>`;
     if (yukari && (!t.bilgi.sayfa || soruBicim())) test.scrollTop = 0;
     if (yukari && t.bilgi.sayfa && t.i < 0) test.scrollTop = 0;

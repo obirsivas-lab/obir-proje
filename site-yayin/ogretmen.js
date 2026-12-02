@@ -43,7 +43,7 @@
   function girisCiz(kur = false) {
     gecerli++;
     const k = kur ? null : tanidik();
-    kok.innerHTML = `<div class="giris"><div><img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi"><h1>Öğretmen Girişi</h1><p class="alt">${kur ? 'İlk girişte size verilen davet kodu gerekir' : 'Yalnız kurum öğretmenleri içindir'}</p>
+    kok.innerHTML = `<div class="giris"><div><a href="index.html" class="logo-a" aria-label="Ana sayfaya dön"><img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi"></a><h1>Öğretmen Girişi</h1><p class="alt">${kur ? 'İlk girişte size verilen davet kodu gerekir' : 'Yalnız kurum öğretmenleri içindir'}</p>
       <form class="sifre-kutu" id="gf" novalidate>${k ? `${foto(k)}<h2>${esc(k.ad)}</h2><input type="text" name="username" autocomplete="username" value="${esc(k.ad)}" hidden>`
         : '<label for="ad" style="margin-top:0">Adınız</label><input id="ad" name="username" autocomplete="username" autocapitalize="words" spellcheck="false" maxlength="80">'}
       ${kur ? `<label for="kod">Davet kodu</label><input id="kod" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
@@ -82,9 +82,10 @@
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
-    kok.innerHTML = `<header class="ust"><div><img class="logo" src="assets/logo-obir.png" alt="Obir"><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
+    kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/logo-obir.png" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
       <nav class="sekmeler" aria-label="Bölümler"><div>${s.map(x => `<button class="sekme" data-s="${x[0]}">${x[1]}</button>`).join('')}</div></nav><main id="ic"></main>`;
     kok.querySelector('.sekmeler').onclick = e => { const b = e.target.closest('[data-s]'); if (b) ac(b.dataset.s); };
+    kok.querySelector('.ana-logo').onclick = e => { e.preventDefault(); ac('bugun'); window.scrollTo(0, 0); };
     el('cikis').onclick = async () => { try { await iste('cikis'); } catch (_) {} ben = null; girisCiz(); };
     ac('bugun');
   }

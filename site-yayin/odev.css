@@ -315,3 +315,7 @@ svg.odh-g text{font:800 16px Nunito,sans-serif;fill:#1f1f24}
 .odo-ic p{font-size:14px;font-weight:600;color:#55555d;line-height:1.45}
 .odo-kart .od-btn{flex:none;align-self:center}
 @media(max-width:620px){.odo-kart{flex-wrap:wrap}.odo-kart .od-btn{width:100%}}
+
+/* logo: ana sayfaya dönüş */
+.odt-ust .ana-logo{display:flex;flex:none}
+.odt-ust .ana-logo:focus-visible{outline:3px solid var(--sari);outline-offset:4px;border-radius:6px}
