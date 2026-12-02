@@ -332,9 +332,24 @@
   }
   let prog = null;
   const prAlan = el('odProg');
+  // Portalda hazırlanan program (PDF'i yok): program-sablon.js şablonu + yazdırma
+  function programSablonAc(p) {
+    if (!window.ObirProgram) return;
+    const gl = Array.from({length: 7}, (_, i) => { const d = gun(p.hafta); d.setDate(d.getDate() + i); return {t: iso(d), v: p.gunler[iso(d)] || {isler: []}}; });
+    const m = {baslik: p.sinifAd || '', hafta: `${p.haftaTop > 1 ? p.haftaNo + '. Hafta · ' : ''}${haftaYaz(p.hafta)}`, ad: (el('ogrAd') || {}).textContent || '',
+               sinif: (el('ogrSube') || {}).textContent || '', hoca: p.hoca ? `${p.hoca} · Rehber Öğretmen` : 'Rehber Öğretmen', not: p.not};
+    const html = window.ObirProgram.sayfa(m, gl);
+    prog = {id: p.id, p, url: [], nesil};
+    prAlan.classList.add('acik'); document.body.style.overflow = 'hidden';
+    prAlan.innerHTML = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(p.baslik)}<small>${haftaYaz(p.hafta)} · ${p.bireysel ? 'Sana özel' : 'Sınıf programı'}</small></div><button class="odt-kapat" type="button" data-kapat>Kapat</button></div></div>
+      <div class="odp-ic"><div style="overflow-x:auto"><div class="ps-kap" style="min-width:640px">${html}</div></div><div class="od-dugmeler" style="justify-content:center"><button class="od-btn sari" type="button" data-yazdir>Yazdır / PDF olarak kaydet</button></div></div>`;
+    prAlan.querySelector('[data-yazdir]').onclick = () => { if (!window.ObirProgram.yazdir([html], p.baslik)) sor('Pencere açılamadı', 'Tarayıcı açılır pencereyi engelledi. İzin verip tekrar deneyin.', 'Tamam', 'Kapat'); };
+    goruldu(p.id);
+  }
   async function programAc(id, dugme) {
     const p = veri.program.find(x => x.id === id);
     if (!p) return;
+    if (!p.sayfa.length) return programSablonAc(p);
     dugme.disabled = true;
     prog = {id, p, url: [], nesil};
     prAlan.classList.add('acik'); document.body.style.overflow = 'hidden';

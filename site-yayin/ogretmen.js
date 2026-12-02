@@ -78,6 +78,7 @@
     if (ben.siniflar.length) s.push(['test', 'Online Test']);
     if (r.includes('yonetim')) s.push(['eksik', 'Eksik Ödevler']);
     if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['analiz', 'Deneme Analizi']);
+    if (r.includes('rehberlik') || r.includes('yonetim')) s.push(['prg', 'Çalışma Programı']);
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
@@ -106,7 +107,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, analiz: analizCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -151,6 +152,238 @@
     };
     ic().onclick = e => { const b = e.target.closest('[data-g]'); if (b) { secili = +b.dataset.g; ciz(); } };
     ciz();
+  }
+
+  // ---------------- çalışma programı oluşturucu (rehberlik / yönetim) ----------------
+  // Oluşturucunun gün satırları: {tur: ders|paragraf|kitap|odev|yazili|not, ders, konu, soru, ne (yazılı: bugun|yarin)}; gün: {t, isler, soz, mola}.
+  // Kaydederken sunucu biçimine çevrilir (program-sablon.js ve öğrenci "Bugünün programı" bu biçimi okur).
+  const PB_DERS = ['Türkçe', 'Matematik', 'Fen Bilimleri', 'Sosyal Bilgiler', 'İngilizce', 'Din Kültürü', 'T.C. İnkılap Tarihi'];
+  const PB_TUR = {ders: 'Ders', paragraf: 'Paragraf', kitap: 'Kitap okuma', odev: 'Ödev / tekrar', yazili: 'Yazılı uyarısı', not: 'Serbest not'};
+  const PB_SOZ = ['Hedefin net, planın hazır. Şimdi sıra disiplinde.', 'Büyük başarılar, her gün tekrarlanan küçük işlerden doğar.', 'Zorlandığın konu, en çok gelişeceğin konudur.',
+    'Vazgeçmek kolaydır; devam etmek seni farklı kılar.', 'Düzenli çalışan, şansa değil emeğe güvenir.', 'Küçük adımlar bir araya gelince büyük başarı olur.', 'Haftayı tamamladın, kendinle gurur duy!'];
+  const PB_MOLA = ['Çalışma bitince sevdiğin bir atıştırmalıkla kendini ödüllendir.', 'Kısa bir yürüyüşle zihnini tazele.', 'Sevdiğin müziği dinleyip kendine zaman ayır.',
+    'Sevdiğin bir dizi ya da filmden bir bölüm izle.', 'Ailenle güzel bir akşam yemeğinin tadını çıkar.', 'Arkadaşlarınla ya da ailenle oyun oyna, bol bol gül!', 'Bugün güzelce dinlen; yeni hafta için enerji topla.'];
+  // Mine Hoca'nın Kasım 2026 programlarındaki günlük düzen (paragraf + sayısal + sözel)
+  const PB_SABLON = {4: [15, 15, 0], 5: [20, 25, 20], 6: [20, 30, 25], 7: [20, 35, 30], 8: [20, 40, 35], 3: [10, 10, 0]};
+  const kucukT = s => String(s || '').toLocaleLowerCase('tr');
+  const pbGunler = (bas, n) => Array.from({length: n}, (_, i) => { const d = gn(bas); d.setDate(d.getDate() + i); return iso(d); });
+  function pbSablonGun(t, sinif) {
+    const [p, s, z] = PB_SABLON[sinif] || PB_SABLON[7], i = no(gn(t)) - 1;
+    const isler = [{tur: 'odev', konu: 'Okul konularını tekrar et'}, {tur: 'paragraf', konu: '', soru: p}];
+    if (sinif <= 4) isler.push({tur: 'ders', ders: ['Matematik', 'Türkçe', 'Fen Bilimleri', 'Sosyal Bilgiler', 'İngilizce', 'Matematik', 'Türkçe'][i], konu: '', soru: s});
+    else { isler.push({tur: 'ders', ders: i % 2 ? 'Fen Bilimleri' : 'Matematik', konu: 'Konu tekrarı', soru: s});
+           isler.push({tur: 'ders', ders: (sinif === 8 ? ['Türkçe', 'T.C. İnkılap Tarihi', 'İngilizce', 'Din Kültürü'] : ['Türkçe', 'Sosyal Bilgiler', 'İngilizce', 'Din Kültürü'])[i % 4], konu: 'Konu tekrarı', soru: z}); }
+    isler.push({tur: 'kitap', konu: '30-45 dakika'});
+    return {t, isler, soz: PB_SOZ[i], mola: PB_MOLA[i]};
+  }
+  function pbSunucu(g) {                         // oluşturucu günü → sunucu günü
+    const v = {isler: [], yazili: [], yarin: [], kitap: '', cumle: g.soz || ''};
+    g.isler.forEach(x => {
+      if (x.tur === 'ders' && x.ders) v.isler.push({ders: x.ders, konu: x.konu || '', soru: +x.soru || 0});
+      else if (x.tur === 'paragraf') v.isler.push({ders: 'Paragraf', konu: x.konu || '', soru: +x.soru || 0});
+      else if (x.tur === 'odev') v.isler.push({ders: 'Ödevlerini yap', konu: x.konu || '', soru: 0});
+      else if (x.tur === 'kitap') v.kitap = x.konu || '30-45 dakika';
+      else if (x.tur === 'yazili' && x.ders) (x.ne === 'bugun' ? v.yazili : v.yarin).push(x.ders);
+      else if (x.tur === 'not' && x.konu) v.isler.push({ders: 'Not', konu: x.konu, soru: 0});
+    });
+    if (g.mola) v.isler.push({ders: 'Mola', konu: g.mola, soru: 0});
+    return v;
+  }
+  function pbOlusturucu(t, v) {                  // sunucu günü → oluşturucu günü
+    const g = {t, isler: [], soz: (v && v.cumle) || '', mola: ''};
+    ((v && v.isler) || []).forEach(x => {
+      const d = kucukT(x.ders);
+      if (d === 'mola') g.mola = x.konu;
+      else if (d.startsWith('paragraf')) g.isler.push({tur: 'paragraf', konu: x.konu, soru: x.soru});
+      else if (d.startsWith('ödevlerini') || d.startsWith('okul konular')) g.isler.push({tur: 'odev', konu: x.konu});
+      else if (d === 'not') g.isler.push({tur: 'not', konu: x.konu});
+      else g.isler.push({tur: 'ders', ders: PB_DERS.find(k => kucukT(k).startsWith(d.slice(0, 4))) || x.ders, konu: x.konu, soru: x.soru});
+    });
+    if (v && v.kitap) g.isler.push({tur: 'kitap', konu: v.kitap});
+    ((v && v.yazili) || []).forEach(d => g.isler.push({tur: 'yazili', ders: d, ne: 'bugun'}));
+    ((v && v.yarin) || []).forEach(d => g.isler.push({tur: 'yazili', ders: d, ne: 'yarin'}));
+    return g;
+  }
+  const pbOzet = g => window.ObirProgram ? window.ObirProgram.ozet(pbSunucu(g)) : {p: 0, s: 0, z: 0, t: 0};
+  const haftaAralik = (bas, son) => { const a = gn(bas), b = gn(son); return `${a.getDate()}${a.getMonth() === b.getMonth() ? '' : ' ' + AY[a.getMonth()]} – ${b.getDate()} ${AY[b.getMonth()]} ${b.getFullYear()}`; };
+
+  async function prgCiz() {
+    const g = bekle();
+    try {
+      const c = await iste('prg_liste');
+      if (g !== gecerli) return;
+      const yon = ben.kisi.roller.includes('yonetim');
+      const kart = p => `<div class="kart"><div class="satir"><div><p>${p.bireysel ? 'Kişiye özel' : 'Sınıf programı'}${p.kim ? ` · ${esc(p.kim)}` : ''} · ${p.portal ? 'Portalda hazırlandı' : 'PDF'}</p>
+          <h4>${esc(p.kime.join(', ') || '—')}</h4><p>${haftaAralik(p.hafta, iso((() => { const d = gn(p.hafta); d.setDate(d.getDate() + 6); return d; })()))} · ${esc(p.baslik)} · ${p.ogrenci} öğrenci</p></div>
+          <span class="rozet ${p.sonuc ? 'iyi' : p.hafta > c.bugun ? 'orta' : ''}">${p.sonuc ? 'Kontrol edildi' : p.hafta > c.bugun ? 'Başlamadı' : 'Yayında'}</span></div>
+          <div class="dugmeler">${p.gun ? `<button class="btn sari" data-pyaz="${esc(p.id)}">Yazdır</button><button class="btn sade" data-pkop="${esc(p.id)}">Kopyala</button>` : ''}${p.portal && !p.sonuc ? `<button class="btn sade" data-pduz="${esc(p.id)}">Düzenle</button>` : ''}${p.portal && !p.sonuc && (yon || p.kim === ben.kisi.ad) ? `<button class="btn sade" data-psil="${esc(p.id)}">Sil</button>` : ''}</div></div>`;
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Çalışma programları</h2><button class="btn sari" id="pyeni">Yeni program</button></div>
+        ${c.programlar.map(kart).join('') || '<div class="bos">Henüz program yok.</div>'}`;
+      ic().onclick = async e => {
+        const y = e.target.closest('[data-pyaz]'), k = e.target.closest('[data-pkop]'), d = e.target.closest('[data-pduz]'), s = e.target.closest('[data-psil]');
+        if (e.target.closest('#pyeni')) pbAc(c, null);
+        else if (y) pbYazdir([y.dataset.pyaz], y);
+        else if (k) pbAc(c, {kopya: k.dataset.pkop});
+        else if (d) pbAc(c, {duzenle: d.dataset.pduz});
+        else if (s && await sor('Program silinsin mi?', 'Öğrenciler bu haftanın programını artık görmez.', 'Sil')) { try { await iste('prg_sil', {id: s.dataset.psil}); bildir('Silindi'); prgCiz(); } catch (h) { bildir(h.message, true); } }
+      };
+    } catch (h) { hataCiz(g, h); }
+  }
+  // yazdırma: her öğrenci için hafta hafta sayfa, hepsi tek belgede (tarayıcının "PDF olarak kaydet"i tek PDF yapar)
+  async function pbYazdir(idler, dugme) {
+    if (!window.ObirProgram) return;
+    if (dugme) dugme.disabled = true;
+    const w = window.ObirProgram.pencereAc();
+    if (!w) { if (dugme) dugme.disabled = false; return bildir('Tarayıcı yazdırma penceresini engelledi; açılır pencereye izin verin.', true); }
+    try {
+      const l = [];
+      for (const id of idler) l.push(await iste('prg_yazdir', {id}));
+      const ogr = new Map();
+      l.forEach(c => c.ogrenciler.forEach(o => ogr.set(o.oid, o)));
+      const sayfalar = [];
+      [...ogr.values()].forEach(o => l.forEach(c => {
+        if (!c.ogrenciler.some(x => x.oid === o.oid)) return;
+        const p = c.program, gl = pbGunler(p.hafta, 7).map(t => ({t, v: c.gunler[t] || {isler: []}}));
+        sayfalar.push(window.ObirProgram.sayfa({baslik: p.sinifAd, hafta: `${p.haftaTop > 1 ? p.haftaNo + '. Hafta · ' : ''}${haftaAralik(gl[0].t, gl[6].t)}`, ad: o.ad, sinif: o.grupAd,
+          hoca: `${p.hoca || ben.kisi.ad} · Rehber Öğretmen`, not: p.not}, gl));
+      }));
+      if (!sayfalar.length) { w.close(); return bildir('Yazdırılacak öğrenci yok.', true); }
+      window.ObirProgram.yazdir(sayfalar, l[0].program.baslik, w);
+    } catch (h) { w.close(); bildir(h.message, true); }
+    finally { if (dugme) dugme.disabled = false; }
+  }
+  async function pbAc(c, ne) {
+    gecerli++;
+    const pzt = (() => { const d = gn(ben.bugun); d.setDate(d.getDate() + (8 - no(d)) % 7 || 7); return iso(d); })();
+    const B = {mod: 'sinif', grup: [], kisi: {}, sinif: '', liste: [], bas: pzt, hafta: 2, not: '', h: 0, gun: 0, haftalar: [], idler: [], oneri: [], kaynak: 'sablon'};
+    const sinifNo = () => { const gl = c.gruplar.filter(x => B.grup.includes(x.grup)); return gl.length ? Math.max(...gl.map(x => x.sinif)) : (c.gruplar.find(x => x.grup === B.sinif) || {}).sinif || 7; };
+    const doldur = kaynakGun => {                // haftaları baştan kur (şablon ya da kopya)
+      B.haftalar = Array.from({length: B.hafta}, (_, h) => pbGunler(iso((() => { const d = gn(B.bas); d.setDate(d.getDate() + 7 * h); return d; })()), 7)
+        .map(t => kaynakGun ? kaynakGun(t) : pbSablonGun(t, sinifNo())));
+    };
+    if (ne && (ne.kopya || ne.duzenle)) {
+      try {
+        const x = await iste('prg_ac', {id: ne.kopya || ne.duzenle}), p = x.program;
+        const kopyaGun = t => { const kaynakT = pbGunler(p.hafta, 7).find(s => no(gn(s)) === no(gn(t))); return {...pbOlusturucu(t, x.gunler[kaynakT]), t}; };
+        if (p.bireysel) { B.mod = 'kisi'; x.ogrenciler.forEach(o => { B.kisi[o.oid] = o.ad; }); } else B.grup = [...p.grup];
+        B.not = p.not;
+        if (ne.duzenle) { B.bas = p.hafta; B.hafta = 1; B.idler = [ne.duzenle]; doldur(t => pbOlusturucu(t, x.gunler[t])); }
+        else { doldur(kopyaGun); B.kaynak = 'kopya'; }
+      } catch (h) { return bildir(h.message, true); }
+    } else doldur();
+    const duzenleme = !!(ne && ne.duzenle);
+    ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">${duzenleme ? 'Programı düzenle' : 'Yeni çalışma programı'}</h2><div class="pb">
+      <div class="pb-sol"><div class="kart">
+        <span class="et">Kime</span><div class="secim" id="pbm"><button type="button" data-m="sinif">Sınıflara</button><button type="button" data-m="kisi">Öğrenciye özel</button></div>
+        <div id="pbk" style="margin-top:10px"></div>
+        <div class="pb-satir"><div><label for="pbb">İlk gün</label><input type="date" id="pbb" value="${B.bas}"${duzenleme ? ' disabled' : ''}></div>
+          <div${duzenleme ? ' hidden' : ''}><span class="et">Süre</span><div class="secim" id="pbh"><button type="button" data-h="1">1 hafta</button><button type="button" data-h="2">2 hafta</button></div></div>
+          <div${duzenleme ? ' hidden' : ''}><label for="pbs">Başlangıç</label><select id="pbs"><option value="sablon">Sınıf şablonu</option><option value="bos">Boş başla</option>${
+            c.programlar.filter(p => p.gun).slice(0, 12).map(p => `<option value="${esc(p.id)}">Kopyala: ${esc(p.kime.join(', '))} · ${esc(p.hafta.slice(8, 10) + '.' + p.hafta.slice(5, 7))}</option>`).join('')}</select></div></div>
+      </div>
+      <div class="pb-uyar" id="pbo" hidden></div>
+      <div class="kart"><div class="pb-hafta" id="pbhs"></div><div class="pb-gunler" id="pbg"></div><div id="pbi"></div>
+        <div class="pb-ekle" id="pbe">${Object.entries(PB_TUR).map(([k, v]) => `<button type="button" data-e="${k}">+ ${v}</button>`).join('')}</div>
+        <div class="pb-satir"><div style="flex:1"><label for="pbz">Günün sözü</label><input id="pbz" maxlength="200"></div><div style="flex:1"><label for="pbl">Mola önerisi</label><input id="pbl" maxlength="160"></div></div>
+        <div class="pb-top"><span id="pbta"></span><span><b id="pbt">0</b> soru · <span id="pbd"></span></span></div>
+        <div class="dugmeler"><button class="btn sade" id="pbu">Bu günü haftanın diğer günlerine uygula</button></div></div>
+      <div class="kart"><label for="pbn">Programın notu (isteğe bağlı)</label><input id="pbn" maxlength="300" placeholder="Örn. yazılı haftası için hafif tutuldu" value="${esc(B.not)}">
+        <p class="uyari" id="pbx" role="alert"></p><div class="dugmeler"><button class="btn sari" id="pbk2">${duzenleme ? 'Değişiklikleri kaydet' : 'Programı yayınla'}</button></div></div></div>
+      <div class="pb-sag"><h3 class="ara" style="margin-top:0">Yazdırma önizlemesi</h3><div class="ps-kap" id="pbon"></div></div></div>`;
+    const u = m => { el('pbx').textContent = m; };
+    const aktif = () => B.haftalar[B.h][B.gun];
+    const satir = (x, j) => `<div class="pb-is"><select data-a="tur" data-j="${j}" aria-label="Tür">${Object.entries(PB_TUR).map(([k, v]) => `<option value="${k}"${k === x.tur ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      ${x.tur === 'ders' || x.tur === 'yazili' ? `<select data-a="ders" data-j="${j}" aria-label="Ders">${PB_DERS.map(d => `<option${d === x.ders ? ' selected' : ''}>${d}</option>`).join('')}</select>` : '<span class="pb-bos">—</span>'}
+      ${x.tur === 'yazili' ? `<select data-a="ne" data-j="${j}" aria-label="Ne zaman"><option value="yarin"${x.ne !== 'bugun' ? ' selected' : ''}>Yarın yazılı</option><option value="bugun"${x.ne === 'bugun' ? ' selected' : ''}>Bugün yazılı</option></select>`
+        : `<input data-a="konu" data-j="${j}" value="${esc(x.konu || '')}" maxlength="160" placeholder="${{ders: 'Konu (örn. Konu tekrarı)', paragraf: 'Açıklama (isteğe bağlı)', kitap: 'Süre (örn. 30-45 dakika)', odev: 'Açıklama', not: 'Not'}[x.tur]}">`}
+      ${x.tur === 'ders' || x.tur === 'paragraf' ? `<input type="number" min="0" max="500" data-a="soru" data-j="${j}" value="${+x.soru || ''}" placeholder="Soru" aria-label="Soru sayısı">` : '<span></span>'}
+      <button type="button" class="pb-sil" data-sil="${j}" aria-label="Satırı sil">×</button></div>`;
+    const onizle = () => {
+      if (!window.ObirProgram) return;
+      const hs = B.haftalar[B.h], sn = sinifNo();
+      el('pbon').innerHTML = window.ObirProgram.sayfa({baslik: `${sn}. Sınıf`, hafta: `${B.hafta > 1 ? B.h + 1 + '. Hafta · ' : ''}${haftaAralik(hs[0].t, hs[6].t)}`, ad: 'Öğrenci Adı', sinif: B.mod === 'sinif' ? (c.gruplar.find(x => x.grup === B.grup[0]) || {}).ad || '' : '',
+        hoca: `${ben.kisi.ad} · Rehber Öğretmen`, not: el('pbn') ? el('pbn').value : ''}, hs.map(g => ({t: g.t, v: pbSunucu(g)})));
+    };
+    const topYaz = () => { const o = pbOzet(aktif()); el('pbt').textContent = o.t; el('pbd').textContent = `${o.p} paragraf + ${o.s} sayısal + ${o.z} sözel`; el('pbta').textContent = `${tarih(aktif().t)} toplam`; };
+    const kimeCiz = () => {
+      el('pbm').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === B.mod));
+      const sec = Object.keys(B.kisi).length;
+      el('pbk').innerHTML = B.mod === 'sinif' ? `<div class="secim" id="pbgr">${c.gruplar.map(s => `<button type="button" data-v="${esc(s.grup)}" aria-pressed="${B.grup.includes(s.grup)}">${esc(s.ad)} <small>(${s.sayi})</small></button>`).join('')}</div>`
+        : `<p style="font-weight:700;color:#55555d;font-size:14px;margin-bottom:6px">Sınıf seçip öğrencileri işaretleyin${sec ? ` · ${sec} öğrenci seçili` : ''}</p><div class="secim">${c.gruplar.map(s => `<button type="button" data-s="${esc(s.grup)}" aria-pressed="${B.sinif === s.grup}">${esc(s.ad)}</button>`).join('')}</div>
+           <div class="secim" style="margin-top:8px">${B.liste.map(x => `<button type="button" data-k="${esc(x.oid)}" aria-pressed="${!!B.kisi[x.oid]}">${esc(x.ad)}</button>`).join('')}</div>${sec ? `<p style="font-weight:700;color:#55555d;font-size:13.5px;margin-top:6px">Seçilenler: ${esc(Object.values(B.kisi).join(', '))}</p>` : ''}`;
+    };
+    const ciz = () => {
+      el('pbh').querySelectorAll('[data-h]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.h === B.hafta));
+      el('pbhs').innerHTML = B.hafta > 1 ? `<div class="secim">${B.haftalar.map((h, i) => `<button type="button" data-hf="${i}" aria-pressed="${i === B.h}">${i + 1}. hafta · ${haftaAralik(h[0].t, h[6].t)}</button>`).join('')}</div>` : '';
+      el('pbg').innerHTML = B.haftalar[B.h].map((g, i) => { const d = gn(g.t); return `<button type="button" data-g="${i}" aria-pressed="${i === B.gun}">${GUN[no(d)].slice(0, 3)}<small>${d.getDate()} ${AY[d.getMonth()].slice(0, 3)}</small></button>`; }).join('');
+      el('pbi').innerHTML = aktif().isler.map(satir).join('') || '<p class="pb-bos" style="padding:8px 0">Bu güne görev eklenmedi (dinlenme günü).</p>';
+      el('pbz').value = aktif().soz; el('pbl').value = aktif().mola;
+      topYaz(); onizle();
+    };
+    const oneriGetir = async () => {
+      const gl = B.mod === 'sinif' ? B.grup : [];
+      if (!gl.length) { el('pbo').hidden = true; return; }
+      try {
+        const a = await iste('analiz'), gor = new Set(), l = [];
+        a.kartlar.filter(k => gl.includes(k.grup) && k.ogrenciler.length).forEach(k => { const kk = k.ders + '|' + k.konu; if (!gor.has(kk) && l.length < 5) { gor.add(kk); l.push(k); } });
+        el('pbo').hidden = !l.length;
+        el('pbo').innerHTML = `<b>Deneme analizi: seçili sınıfların zayıf konuları</b><div class="secim">${l.map((k, i) => `<button type="button" data-on="${i}">+ ${esc(k.ders)} · ${esc(k.konu)} (${k.ogrenciler.length} öğrenci, %${k.ort})</button>`).join('')}</div><p>Dokununca seçili güne “konu tekrarı + 20 soru” olarak eklenir.</p>`;
+        B.oneri = l;
+      } catch (_) { el('pbo').hidden = true; }
+    };
+    kimeCiz(); ciz(); oneriGetir();
+    el('geri').onclick = prgCiz;
+    el('pbm').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { B.mod = b.dataset.m; kimeCiz(); oneriGetir(); onizle(); } };
+    el('pbk').onclick = async e => {
+      const v = e.target.closest('[data-v]'), s = e.target.closest('[data-s]'), k = e.target.closest('[data-k]');
+      if (v) { const x = v.dataset.v; B.grup = B.grup.includes(x) ? B.grup.filter(y => y !== x) : [...B.grup, x]; kimeCiz(); oneriGetir(); if (B.kaynak === 'sablon' && !duzenleme) { doldur(); } ciz(); }
+      if (k) { const x = B.liste.find(y => y.oid === k.dataset.k); if (B.kisi[x.oid]) delete B.kisi[x.oid]; else B.kisi[x.oid] = x.ad; kimeCiz(); }
+      if (s) { B.sinif = s.dataset.s; B.liste = []; kimeCiz(); try { const r = await iste('prg_ogrenci', {grup: B.sinif}); if (B.sinif === s.dataset.s) { B.liste = r.ogrenciler; kimeCiz(); if (B.kaynak === 'sablon' && !duzenleme) { doldur(); ciz(); } } } catch (h) { u(h.message); } }
+    };
+    el('pbb').onchange = () => { if (!el('pbb').value) return; const eski = B.haftalar; B.bas = el('pbb').value; const yeni = B.haftalar; doldur(t => { const k = eski.flat().find(g => no(gn(g.t)) === no(gn(t))); return k ? {...JSON.parse(JSON.stringify(k)), t} : pbSablonGun(t, sinifNo()); }); B.h = 0; ciz(); };
+    el('pbh').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; B.hafta = +b.dataset.h; const eski = B.haftalar; doldur(t => { const k = eski.flat().find(g => no(gn(g.t)) === no(gn(t))); return k ? {...JSON.parse(JSON.stringify(k)), t} : pbSablonGun(t, sinifNo()); }); B.h = Math.min(B.h, B.hafta - 1); ciz(); };
+    el('pbs').onchange = async () => {
+      const v = el('pbs').value;
+      if (v === 'sablon') { B.kaynak = 'sablon'; doldur(); }
+      else if (v === 'bos') { B.kaynak = 'bos'; doldur(t => ({t, isler: [], soz: '', mola: ''})); }
+      else { try { const x = await iste('prg_ac', {id: v}); B.kaynak = 'kopya'; doldur(t => { const kt = pbGunler(x.program.hafta, 7).find(s => no(gn(s)) === no(gn(t))); return {...pbOlusturucu(t, x.gunler[kt]), t}; }); } catch (h) { return u(h.message); } }
+      ciz();
+    };
+    el('pbhs').onclick = e => { const b = e.target.closest('[data-hf]'); if (b) { B.h = +b.dataset.hf; ciz(); } };
+    el('pbg').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { B.gun = +b.dataset.g; ciz(); } };
+    el('pbo').onclick = e => { const b = e.target.closest('[data-on]'); if (!b) return; const k = B.oneri[+b.dataset.on]; const l = aktif().isler, j = l.findIndex(x => x.tur === 'kitap');
+      l.splice(j < 0 ? l.length : j, 0, {tur: 'ders', ders: PB_DERS.find(d => kucukT(d).startsWith(kucukT(k.ders).slice(0, 4))) || k.ders, konu: k.konu, soru: 20}); ciz(); bildir(`${tarih(aktif().t)} gününe eklendi`); };
+    el('pbe').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; const t = b.dataset.e;
+      aktif().isler.push({tur: t, ders: t === 'ders' || t === 'yazili' ? 'Türkçe' : '', konu: {ders: 'Konu tekrarı', kitap: '30-45 dakika', odev: 'Okul konularını tekrar et'}[t] || '', soru: {ders: 25, paragraf: 20}[t] || '', ne: 'yarin'}); ciz(); };
+    el('pbi').onclick = e => { const b = e.target.closest('[data-sil]'); if (b) { aktif().isler.splice(+b.dataset.sil, 1); ciz(); } };
+    const alanYaz = e => { const t = e.target, j = t.dataset.j; if (j === undefined) return; const x = aktif().isler[+j]; x[t.dataset.a] = t.value;
+      if (t.dataset.a === 'tur') { if ((x.tur === 'ders' || x.tur === 'yazili') && !x.ders) x.ders = 'Türkçe'; return ciz(); }
+      if (t.dataset.a === 'ders' || t.dataset.a === 'ne') return ciz();
+      topYaz(); onizle(); };
+    el('pbi').onchange = alanYaz; el('pbi').oninput = e => { if (e.target.tagName === 'INPUT') alanYaz(e); };
+    el('pbz').oninput = () => { aktif().soz = el('pbz').value; onizle(); };
+    el('pbl').oninput = () => { aktif().mola = el('pbl').value; onizle(); };
+    el('pbn').oninput = onizle;
+    el('pbu').onclick = async () => { if (!await sor('Diğer günlere uygulansın mı?', `${tarih(aktif().t)} günündeki görevler bu haftanın diğer günlerine kopyalanır (söz ve mola korunur).`, 'Uygula')) return;
+      const k = JSON.stringify(aktif().isler); B.haftalar[B.h].forEach((g, i) => { if (i !== B.gun) g.isler = JSON.parse(k); }); ciz(); bildir('Uygulandı'); };
+    el('pbk2').onclick = async () => {
+      const kisiler = Object.keys(B.kisi);
+      if (B.mod === 'sinif' ? !B.grup.length : !kisiler.length) return u(B.mod === 'sinif' ? 'Sınıf seçin.' : 'Öğrenci seçin.');
+      const bosGun = B.haftalar.findIndex(h => !h.some(g => g.isler.length));
+      if (bosGun >= 0) return u(`${bosGun + 1}. haftada hiç görev yok.`);
+      u('');
+      const kime = B.mod === 'sinif' ? B.grup.map(x => (c.gruplar.find(y => y.grup === x) || {}).ad || x).join(', ') : Object.values(B.kisi).join(', ');
+      const n = B.mod === 'sinif' ? c.gruplar.filter(x => B.grup.includes(x.grup)).reduce((a, x) => a + x.sayi, 0) : kisiler.length;
+      if (!await sor(duzenleme ? 'Değişiklikler kaydedilsin mi?' : 'Program yayınlansın mı?', `${kime} · ${haftaAralik(B.haftalar[0][0].t, B.haftalar[B.hafta - 1][6].t)} · ${n} öğrenci. Öğrenciler portalda “Bugünün programı” olarak görür.`, duzenleme ? 'Kaydet' : 'Yayınla')) return;
+      el('pbk2').disabled = true;
+      try {
+        const r = await iste('prg_kaydet', {grup: B.mod === 'sinif' ? B.grup : [], oidler: B.mod === 'kisi' ? kisiler : [], sinifAd: `${sinifNo()}. Sınıf`, not: el('pbn').value.trim(),
+          haftalar: B.haftalar.map((h, i) => ({id: B.idler[i] || '', bas: h[0].t, gunler: Object.fromEntries(h.map(g => [g.t, pbSunucu(g)]))}))});
+        bildir(duzenleme ? 'Kaydedildi' : 'Program yayınlandı');
+        if (await sor('Yazdırmak ister misiniz?', `Her öğrenci için ${B.hafta > 1 ? 'iki' : 'bir'} sayfa, adıyla birlikte tek belgede hazırlanır.`, 'Yazdır')) pbYazdir(r.idler);
+        prgCiz();
+      } catch (h) { u(h.message); el('pbk2').disabled = false; }
+    };
   }
 
   // ---------------- deneme analizi ----------------

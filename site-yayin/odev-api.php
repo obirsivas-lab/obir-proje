@@ -247,9 +247,12 @@ if ($islem === 'liste') {
             $sonuc = json_oku($k . '/program/' . $id . '.json', []);
             $y = is_array($sonuc) ? ($sonuc[$oid] ?? null) : null;
             if ($y === null && !program_sahibi($o, $oid, $grup)) continue;
-            $gunler = hafta_sonu($o['hafta'] ?? '') >= $bugun ? json_oku($k . '/programgun/' . $id . '.json', []) : [];
+            $gunler = hafta_sonu($o['hafta'] ?? '') >= $bugun || empty($o['sayfa']) ? json_oku($k . '/programgun/' . $id . '.json', []) : [];
+            if (!isset($kadroAd)) { $kp = json_oku($k . '/personel.json', []); $kadroAd = array_map(function ($x) { return $x['ad'] ?? ''; }, is_array($kp) ? ($kp['kisiler'] ?? []) : []); }
             $program[] = $ortak + ['gunler' => is_array($gunler) ? (object)$gunler : (object)[], 'baslik' => $o['baslik'] ?? '', 'hafta' => $o['hafta'] ?? '', 'sayfa' => $o['sayfa'] ?? [],
-                                   'bireysel' => !empty($o['bireysel']), 'sonuc' => $y];
+                                   'bireysel' => !empty($o['bireysel']), 'sonuc' => $y,
+                                   // portalda hazırlanan programın şablonu için (PDF'i yok)
+                                   'hoca' => $kadroAd[$o['kim'] ?? ''] ?? '', 'sinifAd' => $o['sinifAd'] ?? '', 'haftaNo' => $o['haftaNo'] ?? 1, 'haftaTop' => $o['haftaTop'] ?? 1];
         }
     }
     // aynı haftada kişiye özel program varsa grup programının yerine geçer (kontrol yüzdesi grup listesinden gelmiş olabilir)

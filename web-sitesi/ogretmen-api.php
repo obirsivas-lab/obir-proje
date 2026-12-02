@@ -108,10 +108,134 @@ if ($islem === 'ben') {
            'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y, 'havuz' => count(havuz_gorunen($ben))]);
 }
 
+// ---------------- çalışma programı oluşturucu (rehberlik / yönetim) ----------------
+// Program, odev-yonetim program_yaz ile aynı biçimde kaydedilir (odevler.json tur=program + programgun/<id>.json); PDF sayfası yoktur (sayfa: []),
+// öğrenci "Programı görüntüle"de program-sablon.js şablonunu görür. Her hafta ayrı kayıt; kaynak=portal, kim=hazırlayan.
+function prg_gun_temizle($bas, $raw) {
+    $gunler = [];
+    foreach (is_array($raw) ? $raw : [] as $t => $gn) {
+        $t = (string)$t;
+        if (!tarih_mi($t) || $t < $bas || $t > hafta_sonu($bas) || !is_array($gn)) pdur('Gün program haftasının dışında: ' . metni($t, 12));
+        $is = [];
+        foreach (array_slice(is_array($gn['isler'] ?? null) ? array_values($gn['isler']) : [], 0, 20) as $x) {
+            if (!is_array($x) || metni($x['ders'] ?? '', 40) === '') continue;
+            $s = $x['soru'] ?? 0;
+            $s = is_numeric($s) ? (int)$s : 0;
+            if ($s < 0 || $s > 500) pdur('Soru sayısı hatalı: ' . $t);
+            $is[] = ['ders' => metni($x['ders'], 40), 'konu' => metni($x['konu'] ?? '', 160), 'soru' => $s, 'ek' => ''];
+        }
+        $adl = function ($l) { return array_slice(array_values(array_filter(array_map(function ($x) { return metni($x, 60); }, is_array($l) ? $l : []), 'strlen')), 0, 5); };
+        $gunler[$t] = ['isler' => $is, 'yazili' => $adl($gn['yazili'] ?? null), 'yarin' => $adl($gn['yarin'] ?? null), 'kitap' => metni($gn['kitap'] ?? '', 60), 'cumle' => metni($gn['cumle'] ?? '', 200)];
+    }
+    return $gunler;
+}
+if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_sil', 'prg_yazdir'], true)) {
+    if (!rol($ben, 'rehberlik') && !rol($ben, 'yonetim')) pdur('Bu bölüm rehberlik içindir.', 403);
+    $kd = odev_klasor();
+    $ogrler = portal_ogrenciler();
+    $gruplar = []; $ad = [];
+    foreach ($ogrler as $o) if (!empty($o['oid'])) { $ad[$o['oid']] = $o['ad']; if (!empty($o['grup'])) $gruplar[$o['grup']] = ($gruplar[$o['grup']] ?? 0) + 1; }
+    $adlar = array_map(function ($k) { return $k['ad']; }, kadro());
+
+    if ($islem === 'prg_liste') {
+        $l = [];
+        foreach (dosya_json('odevler.json')['odevler'] ?? [] as $id => $o) {
+            if (($o['tur'] ?? '') !== 'program') continue;
+            $sn = json_oku($kd . '/program/' . $id . '.json', []);
+            $l[] = ['id' => (string)$id, 'baslik' => $o['baslik'] ?? '', 'hafta' => $o['hafta'] ?? '', 'bireysel' => !empty($o['bireysel']),
+                    'kime' => !empty($o['bireysel']) ? array_values(array_filter(array_map(function ($x) use ($ad) { return $ad[$x] ?? ''; }, $o['uyeler'] ?? []))) : array_map('grup_adi', $o['grup'] ?? []),
+                    'grup' => $o['grup'] ?? [], 'ogrenci' => count($o['uyeler'] ?? []), 'portal' => ($o['kaynak'] ?? '') === 'portal', 'kim' => $adlar[$o['kim'] ?? ''] ?? '',
+                    'sonuc' => is_array($sn) && $sn, 'gun' => is_file($kd . '/programgun/' . $id . '.json')];
+        }
+        usort($l, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
+        $gl = [];
+        foreach ($gruplar as $gr => $n) $gl[] = ['grup' => (string)$gr, 'ad' => grup_adi($gr), 'sayi' => $n, 'sinif' => grup_sinifi($gr)];
+        usort($gl, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
+        cevap(['ok' => true, 'programlar' => array_slice($l, 0, 80), 'gruplar' => $gl, 'bugun' => date('Y-m-d')]);
+    }
+    if ($islem === 'prg_ogrenci') {
+        $gr = metni($g['grup'] ?? '', 60);
+        if (!isset($gruplar[$gr])) pdur('Sınıf bulunamadı.');
+        $l = []; foreach (grup_listesi($gr) as $oid => $a) $l[] = ['oid' => (string)$oid, 'ad' => $a];
+        cevap(['ok' => true, 'ogrenciler' => $l]);
+    }
+    $prgBul = function ($id) {
+        $o = preg_match('/^[a-z0-9-]{4,40}$/', (string)$id) ? (dosya_json('odevler.json')['odevler'][$id] ?? null) : null;
+        if (!$o || ($o['tur'] ?? '') !== 'program') pdur('Program bulunamadı.', 404);
+        return $o;
+    };
+    if ($islem === 'prg_ac' || $islem === 'prg_yazdir') {          // {id} : düzenleme / kopyalama / yazdırma için
+        $id = (string)($g['id'] ?? ''); $o = $prgBul($id);
+        $gn = json_oku($kd . '/programgun/' . $id . '.json', []);
+        $og = [];
+        foreach ($o['uyeler'] ?? [] as $oid) if (isset($ad[$oid])) {
+            $gr = ''; foreach ($ogrler as $x) if (($x['oid'] ?? '') === $oid) $gr = $x['grup'] ?? '';
+            $og[] = ['oid' => $oid, 'ad' => $ad[$oid], 'grupAd' => $gr ? grup_adi($gr) : ''];
+        }
+        usort($og, function ($a, $b) { return strcmp($a['grupAd'] . $a['ad'], $b['grupAd'] . $b['ad']); });
+        cevap(['ok' => true, 'id' => $id, 'program' => ['baslik' => $o['baslik'] ?? '', 'hafta' => $o['hafta'], 'grup' => $o['grup'] ?? [], 'bireysel' => !empty($o['bireysel']), 'not' => $o['not'] ?? '',
+               'sinifAd' => $o['sinifAd'] ?? '', 'haftaNo' => $o['haftaNo'] ?? 1, 'haftaTop' => $o['haftaTop'] ?? 1, 'portal' => ($o['kaynak'] ?? '') === 'portal', 'hoca' => $adlar[$o['kim'] ?? ''] ?? ''],
+               'gunler' => (object)(is_array($gn) ? $gn : []), 'ogrenciler' => $og]);
+    }
+    if ($islem === 'prg_kaydet') {
+        // {grup[] | oidler[], sinifAd, not, haftalar: [{id?, bas, gunler: {t: gün}}]} ; her hafta bir kayıt
+        $grup = array_values(array_unique(array_filter(is_array($g['grup'] ?? null) ? $g['grup'] : [], function ($x) use ($gruplar) { return is_string($x) && isset($gruplar[$x]); })));
+        $oidler = array_values(array_unique(array_filter(is_array($g['oidler'] ?? null) ? $g['oidler'] : [], function ($x) use ($ad) { return is_string($x) && isset($ad[$x]); })));
+        if ((bool)$grup === (bool)$oidler) pdur('Sınıf ya da öğrenci seçin.');
+        $hl = is_array($g['haftalar'] ?? null) ? array_values($g['haftalar']) : [];
+        if (!$hl || count($hl) > 2) pdur('Program 1 ya da 2 hafta olmalı.');
+        $kilit = kilitle();
+        if (!$kilit) pdur('Kaydedilemedi.', 503);
+        $depo = dosya_json('odevler.json');
+        $ids = [];
+        foreach ($hl as $n => $h) {
+            $bas = (string)($h['bas'] ?? '');
+            if (!tarih_mi($bas) || $bas < date('Y-m-d', strtotime('-7 days')) || $bas > date('Y-m-d', strtotime('+90 days'))) pdur('Başlangıç tarihini kontrol edin.');
+            $gunler = prg_gun_temizle($bas, $h['gunler'] ?? []);
+            if (!array_filter($gunler, function ($x) { return $x['isler'] || $x['kitap']; })) pdur(($n + 1) . '. haftada hiç görev yok.');
+            $id = (string)($h['id'] ?? '');
+            if ($id !== '') {                                          // düzenleme: yalnız portalda hazırlanmış ve sonucu girilmemiş program
+                $e = $depo['odevler'][$id] ?? null;
+                if (!$e || ($e['tur'] ?? '') !== 'program' || ($e['kaynak'] ?? '') !== 'portal') pdur('Bu program düzenlenemez.', 403);
+                $sn = json_oku($kd . '/program/' . $id . '.json', []);
+                if (is_array($sn) && $sn) pdur('Kontrol sonucu girilmiş program değiştirilemez.', 409);
+            } else $id = 'prg-' . str_replace('-', '', substr($bas, 2)) . '-' . bin2hex(random_bytes(3));
+            $uyeler = [];
+            foreach ($ogrler as $og) if (!empty($og['oid']) && ($oidler ? in_array($og['oid'], $oidler, true) : in_array($og['grup'] ?? '', $grup, true))) $uyeler[] = $og['oid'];
+            if (!$uyeler) pdur('Seçilen sınıfta öğrenci bulunamadı.');
+            $depo['odevler'][$id] = ['tur' => 'program', 'grup' => $grup, 'bireysel' => (bool)$oidler, 'ders' => 'Rehberlik',
+                                     'baslik' => metni($g['sinifAd'] ?? '', 40) . ' çalışma programı' . (count($hl) > 1 ? ' (' . ($n + 1) . '. hafta / ' . count($hl) . ')' : ''),
+                                     'not' => metni($g['not'] ?? '', 400), 'verildi' => min($bas, date('Y-m-d')), 'hafta' => $bas, 'sayfa' => [], 'uyeler' => $uyeler,
+                                     'kaynak' => 'portal', 'kim' => $ben['pid'], 'sinifAd' => metni($g['sinifAd'] ?? '', 40), 'haftaNo' => $n + 1, 'haftaTop' => count($hl), 'z' => date('c')];
+            if (!json_yaz($kd . '/programgun/' . $id . '.json', $gunler)) pdur('Kaydedilemedi.', 500);
+            $ids[] = $id;
+        }
+        dosya_yaz('odevler.json', $depo);
+        cevap(['ok' => true, 'idler' => $ids, 'ogrenci' => count($uyeler)]);
+    }
+    if ($islem === 'prg_sil') {
+        $id = (string)($g['id'] ?? ''); $o = $prgBul($id);
+        if (($o['kaynak'] ?? '') !== 'portal') pdur('PDF ile yüklenen program buradan silinemez; kuruma bildirin.', 403);
+        if ($o['kim'] !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Yalnız hazırlayan ya da yönetim silebilir.', 403);
+        $sn = json_oku($kd . '/program/' . $id . '.json', []);
+        if (is_array($sn) && $sn) pdur('Kontrol sonucu girilmiş program silinemez.', 409);
+        $kilit = kilitle();
+        if (!$kilit) pdur('Silinemedi.', 503);
+        $depo = dosya_json('odevler.json');
+        unset($depo['odevler'][$id]);
+        dosya_yaz('odevler.json', $depo);
+        @unlink($kd . '/programgun/' . $id . '.json');
+        cevap(['ok' => true]);
+    }
+}
+
 // ---------------- deneme analizi: eksik konu bildirimleri ve önlemler ----------------
 // Ders öğretmeni yalnız kendi sınıflarındaki kendi derslerini, rehberlik ve yönetim hepsini görür.
 // Kart: aynı konuda en az 3 öğrenci eksik ya da bir öğrencide ciddi düşüş (en az 3 soruda %25 ve altı). Önlem kartın son denemesine bağlanır;
 // sonraki denemede aynı öğrencilerin o konudaki sonucu "önce → sonra" olarak gösterilir.
+// Kurumda dersi ve öğretmeni olmayan dersler öğretmen bildirimine girmez (kullanıcı 2026-12-02: Din Kültürü verilmiyor;
+// havuza Din soruları eklenince öğrenci önerileri eşleştirme tablosu üzerinden kendiliğinden çalışır)
+const ANALIZ_DISI = ['Din Kültürü'];
 function ders_kok($d) {
     $d = strtr((string)preg_replace('/^T\.C\.\s*/u', '', (string)$d), ['İ' => 'i', 'I' => 'ı', 'Ç' => 'ç', 'Ğ' => 'ğ', 'Ö' => 'ö', 'Ş' => 'ş', 'Ü' => 'ü']);
     return strtolower(explode(' ', trim($d))[0]);
@@ -128,6 +252,7 @@ function analiz_kartlari($ben) {
         if ($gr === '' || empty($o['oid']) || empty($o['sonuclar']) || (!$tum && !isset($yg[$gr]))) continue;
         $izin = $tum ? null : array_map('ders_kok', $yg[$gr]);
         foreach (deneme_analizi($o, $sinavlar, $es, true) as $e) {
+            if (in_array($e['ders'], ANALIZ_DISI, true)) continue;
             if ($izin !== null && !in_array(ders_kok($e['ders']), $izin, true)) continue;
             $kk = $gr . '|' . $e['ders'] . '|' . ($e['konu'] ?? '#' . $e['kazanim']);
             if (!isset($K[$kk])) $K[$kk] = ['kart' => $kk, 'grup' => $gr, 'grupAd' => grup_adi($gr), 'ders' => $e['ders'], 'konu' => $e['konu'], 'kazanim' => $e['kazanim'], 'eksik' => [], 'son' => []];

@@ -190,3 +190,32 @@ dialog p{font-weight:700;color:#55555d;line-height:1.5}
 .an-not b{font-weight:900}
 #pencere .alan label{display:block;margin-top:8px}
 #pencere input[type=date],#pencere input[type=time],#pencere input[type=text]{width:100%}
+
+/* çalışma programı oluşturucu */
+.pb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:start}
+.pb-sag{position:sticky;top:12px}
+.pb .et{display:block;font-size:12.5px;font-weight:900;color:var(--soluk);margin-bottom:6px;text-transform:uppercase;letter-spacing:.4px}
+.pb label{display:block;font-weight:800;font-size:13px;color:var(--soluk);margin-bottom:4px}
+.pb input,.pb select{font-family:inherit;font-weight:700;font-size:15px;border:2px solid var(--cizgi);border-radius:11px;padding:8px 10px;background:#faf9f5;color:var(--metin);width:100%;min-width:0}
+.pb-satir{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px}
+.pb-satir>div{flex:1;min-width:150px}
+.pb-uyar{background:var(--kirmizi-soft);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.pb-uyar b{display:block;font-weight:900;color:#8f2a20;margin-bottom:6px}
+.pb-uyar p{font-weight:700;color:#8f2a20;font-size:13px;margin-top:6px}
+.pb-uyar .secim button{background:#fff;border:1px solid #f0c7c1}
+.pb-hafta{margin-bottom:10px}
+.pb-gunler{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:12px}
+.pb-gunler button{background:#f1eee6;border-radius:12px;padding:7px 0;font-weight:900;font-size:13px;text-align:center}
+.pb-gunler button small{display:block;font-weight:700;color:var(--soluk);font-size:11.5px}
+.pb-gunler button[aria-pressed="true"]{background:var(--sari)}
+.pb-is{display:grid;grid-template-columns:118px 140px 1fr 72px 26px;gap:6px;align-items:center;background:#faf9f5;border:1px solid var(--cizgi);border-radius:13px;padding:7px 8px;margin-bottom:6px}
+.pb-is input,.pb-is select{padding:6px 7px;font-size:14px}
+.pb-bos{color:#a9a59a;font-weight:800;font-size:13px;text-align:center}
+.pb-sil{color:var(--kirmizi);font-weight:900;font-size:20px;line-height:1}
+.pb-ekle{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pb-ekle button{border:2px dashed #cfcabd;border-radius:12px;padding:7px 11px;font-weight:800;font-size:13.5px;color:#55555d}
+.pb-ekle button:hover{border-color:var(--ink);color:var(--ink)}
+.pb-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--ink);color:#fff;border-radius:14px;padding:10px 14px;font-weight:800;margin-top:12px}
+.pb-top b{font-size:22px;color:var(--sari)}
+@media(max-width:1000px){.pb{grid-template-columns:1fr}.pb-sag{position:static}}
+@media(max-width:620px){.pb-is{grid-template-columns:1fr 1fr 26px}.pb-is>input[data-a=konu],.pb-is>select[data-a=ne]{grid-column:1/-1}.pb-is>span:empty{display:none}}
