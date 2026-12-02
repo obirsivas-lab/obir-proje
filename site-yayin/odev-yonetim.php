@@ -174,9 +174,9 @@ switch ($g['islem'] ?? '') {
         foreach (['jpg', 'png', 'pdf'] as $x) if ($x !== $tp) @unlink($k . '/program/' . $id . '-' . $n . '.' . $x);
         cevap(['ok' => true, 'tip' => $tp]);
 
-    case 'program_yaz':                    // {id, program: {baslik, hafta (Cumartesi), verildi, grup[] | oidler[], sayfa: [tip], not}}
+    case 'program_yaz':                    // {id, program: {baslik, hafta (ilk gün; 7 gün sürer), verildi, grup[] | oidler[], sayfa: [tip], not}}
         $id = kimlik($g); $o = $g['program'] ?? null;
-        if (!is_array($o) || !tarih_mi($o['hafta'] ?? null) || date('N', strtotime($o['hafta'])) !== '6' || !tarih_mi($o['verildi'] ?? null)) hatali('Program bilgisi eksik ya da hatalı.');
+        if (!is_array($o) || !tarih_mi($o['hafta'] ?? null) || !tarih_mi($o['verildi'] ?? null)) hatali('Program bilgisi eksik ya da hatalı.');
         if (isset($depo['odevler'][$id]) && $depo['odevler'][$id]['tur'] !== 'program') hatali('Bu kimlikte başka türde bir ödev var.');
         $grupl = array_values(array_filter(array_map(function ($x) { return yazi($x, 60); }, is_array($o['grup'] ?? null) ? $o['grup'] : []), 'strlen'));
         $kisiler = is_array($o['oidler'] ?? null) ? array_values($o['oidler']) : [];
