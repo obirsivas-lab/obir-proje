@@ -226,6 +226,44 @@ function yildiz_havuz(array $dogrular) {
     return $l;
 }
 
+// ---- soru havuzu (ortak) ----
+// havuz/<id>.json: sorular · havuz/<id>.onay.json: {soruNo: {d: onay|duzelt, not, kim, z, ozet}} ; soru değişirse eski onay düşer
+function havuz_idleri() {
+    $l = [];
+    foreach (glob(odev_klasor() . '/havuz/*.json') ?: [] as $y) if (preg_match('/^([a-z0-9-]{4,40})\.json$/', basename($y), $m)) $l[] = $m[1];
+    return $l;
+}
+function havuz_ozet($s) { return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
+// grubun sınıf seviyesi: 3. ve 4. sınıf kulüplerinin kodu 5_ ile başlar (5_3_MAT, 5_4A_MAT, 5_4B_MAT)
+function grup_sinifi($g) { return (int)(preg_match('/^5_([34])/', $g, $m) ? $m[1] : $g); }
+// 3-4. sınıfta "Okuduğunu Anlama ve Mantık" dersi Türkçe havuzuna girer
+function havuz_dersi($d, $sinif) { return $sinif <= 4 && $d === 'Okuduğunu Anlama ve Mantık' ? 'Türkçe' : $d; }
+// Öğrenciye açık sorular: yalnız dersin öğretmeninin onayladığı ve onaydan sonra değişmemiş olanlar. [no => soru + konu]
+function havuz_onayli($id) {
+    $h = json_oku(odev_klasor() . '/havuz/' . $id . '.json', null);
+    $on = json_oku(odev_klasor() . '/havuz/' . $id . '.onay.json', []);
+    if (!is_array($h) || !isset($h['konular']) || !is_array($on)) return [null, []];
+    $l = [];
+    foreach ($h['konular'] as $k) foreach ($k['sorular'] as $s) {
+        $o = $on[$s['no']] ?? null;
+        if ($o && ($o['d'] ?? '') === 'onay' && ($o['ozet'] ?? '') === havuz_ozet($s)) $l[$s['no']] = $s + ['konu' => $k['ad']];
+    }
+    return [$h, $l];
+}
+// öğrencinin havuz cevapları: obir-odev/havuz-yanit/<oid>.json  {"<havuz>:<no>": {c, d (1 doğru / 0 yanlış), z}} — yalnız ilk deneme
+function havuz_yanit_yolu($oid) { return odev_klasor() . '/havuz-yanit/' . $oid . '.json'; }
+function havuz_yildizlari(array $yanit) {
+    $g = [];
+    foreach ($yanit as $r) if (!empty($r['d'])) $g[] = substr((string)$r['z'], 0, 10);
+    return yildiz_havuz($g);
+}
+function havuz_sayac(array $yanit) {
+    $n = 0; foreach ($yanit as $r) if (!empty($r['d'])) $n++;
+    $bugun = date('Y-m-d');
+    $b = count(array_filter(havuz_yildizlari($yanit), function ($k) use ($bugun) { return $k['t'] === $bugun; }));
+    return ['dogru' => $n, 'esik' => HAVUZ_ESIK, 'kalan' => HAVUZ_ESIK - $n % HAVUZ_ESIK, 'bugun' => $b, 'gunluk' => HAVUZ_GUNLUK];
+}
+
 // ödev haftası: son günün bulunduğu Pazartesi–Pazar
 function pazartesi($t) { $z = strtotime(substr((string)$t, 0, 10) . ' 12:00'); return date('Y-m-d', strtotime('-' . ((int)date('N', $z) - 1) . ' days', $z)); }
 function hafta_yaz($pzt) {

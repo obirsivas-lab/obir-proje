@@ -121,7 +121,7 @@
     yumusak: () => [392, 493.88, 587.33].forEach((f, i) => nota(f, i * .14, .45, {ses: .07})),
     seviye: () => { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => nota(f, i * .09, .35, {tip: 'triangle', ses: .09})); [1046.5, 1318.5, 1568].forEach(f => nota(f, .5, .9, {ses: .04})); },
   };
-  const titret = ms => { try { if (sesAcik() && navigator.vibrate) navigator.vibrate(ms); } catch (_) {} };
+  const titret = ms => { try { if (sesAcik() && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (_) {} };
 
   // ---- ekran sırası ----
   let sira = Promise.resolve();

@@ -125,6 +125,7 @@
       <button class="od-sekme aktif" type="button" data-b="deneme">Denemeler</button>
       <button class="od-sekme" type="button" data-b="ders" id="odSekmeDers" hidden>Dersler</button>
       <button class="od-sekme" type="button" data-b="test">Testler <b id="odSayiT" hidden></b></button>
+      <button class="od-sekme" type="button" data-b="havuz" id="odSekmeHavuz" hidden><span>Soru<span class="od-genis"> Havuzu</span></span></button>
       <button class="od-sekme" type="button" data-b="kitap"><span>Kitap<span class="od-genis"> Ödevleri</span></span> <b id="odSayiK" hidden></b></button>
       <button class="od-sekme" type="button" data-b="program">Rehberlik <b id="odSayiP" hidden></b></button>
     </div></nav>
@@ -132,6 +133,7 @@
   document.body.insertAdjacentHTML('beforeend', `
     <section id="odTest" aria-label="Online test"></section>
     <section id="odProg" aria-label="Çalışma programı"></section>
+    <section id="odHv" aria-label="Soru havuzu"></section>
     <dialog class="od-pencere" id="odPencere"></dialog>`);
   const alan = el('odAlan'), test = el('odTest'), pencere = el('odPencere');
 
@@ -313,8 +315,126 @@
       k.length ? `<ul class="od-devam">${k.slice(0, 60).map(([t, d]) => `<li><span>${tarih(t)}</span><span class="od-rozet ${DV[d][1]}">${DV[d][0]}</span></li>`).join('')}</ul>` : '<p>Kayıtlı devamsızlık yok.</p>'}</section>`;
   }
 
+  // ---- soru havuzu ----
+  // Öğrenci yalnız kendi sınıfının, öğretmenin onayladığı sorularını görür. Her soru bir kez sayılır (ilk deneme);
+  // doğru cevap ve çözüm cevaptan sonra sunucudan gelir. Yıldız: her 15 ilk denemede doğru = +1, günde en çok 4.
+  let hv = null, hs = null;
+  const hvAlan = el('odHv');
+  function hvGrafik(gr) {
+    const renk = ['#1e2b4a', '#e0b400', '#3f9c78', '#b5533c'], E = gr.etiket, S = gr.seri, en = Math.max(...S.flatMap(s => s.v)), ad = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find(x => en / x <= 5) || en / 5, ust = Math.ceil(en / ad) * ad;
+    const y = d => 190 - d / ust * 172, gen = 470 / E.length, bw = Math.min(38, gen * .78 / S.length); let t = '';
+    for (let d = 0; d <= ust; d += ad) t += `<line x1="40" x2="512" y1="${y(d)}" y2="${y(d)}" stroke="#e2ded2"/><text x="34" y="${y(d) + 5}" text-anchor="end">${d}</text>`;
+    E.forEach((e, i) => { const m = 40 + gen * (i + .5), x0 = m - bw * S.length / 2; S.forEach((s, j) => t += `<rect x="${x0 + j * bw + 2}" y="${y(s.v[i])}" width="${bw - 4}" height="${190 - y(s.v[i])}" rx="3" fill="${renk[j]}"/><text x="${x0 + (j + .5) * bw}" y="${y(s.v[i]) - 4}" text-anchor="middle">${s.v[i]}</text>`); t += `<text x="${m}" y="211" text-anchor="middle">${esc(e)}</text>`; });
+    S.forEach((s, j) => t += `<rect x="${90 + j * 110}" y="226" width="14" height="14" rx="3" fill="${renk[j]}"/><text x="${110 + j * 110}" y="239">${esc(s.ad)}</text>`);
+    return `<svg class="odh-g" viewBox="0 0 520 248" role="img" aria-label="${esc(E.map((e, i) => e + ': ' + S.map(s => s.ad + ' ' + s.v[i]).join(', ')).join('; '))}">${t}</svg>`;
+  }
+  function hvSayac(s) {
+    const dolu = s.esik - s.kalan, tamam = s.bugun >= s.gunluk;
+    return `<section class="odh-sayac"><div><small>Havuz yıldızı</small><b>${tamam ? 'Bugünkü havuz yıldızların tamam!' : `Sıradaki yıldıza ${s.kalan} doğru`}</b>
+      <div class="odh-cubuk"><i style="width:${dolu / s.esik * 100}%"></i></div><small>${dolu}/${s.esik} doğru · Bugün ${s.bugun}/${s.gunluk} yıldız · Toplam ${s.dogru} soruyu ilk denemede doğru çözdün</small></div>
+      <p>Her soru bir kez sayılır: ilk denemede doğru yaptığın her ${s.esik} soru 1 yıldız. Yanlışlarını tekrar çözebilirsin ama tekrar sayılmaz.</p></section>`;
+  }
+  function hvDers(d) {
+    const bitti = d.cozulen >= d.toplam;
+    return `<section class="od-hafta"><div class="od-bas"><h4>${esc(d.ad)}</h4><span class="od-rozet ${bitti ? 'iyi' : ''}">${d.cozulen}/${d.toplam} soru çözüldü</span></div>
+      <div class="odh-dugmeler">${bitti ? '<span class="odh-bitti">Hepsini çözdün! Öğretmenin yeni soru onayladıkça burada görünecek.</span>' : `<button class="od-btn sari" type="button" data-hvset="${esc(d.id)}" data-konu="">Karışık 10 soru</button>`}${
+        d.yanlis ? `<button class="od-btn sade" type="button" data-hvset="${esc(d.id)}" data-konu="" data-mod="yanlis">Yanlışlarım (${d.yanlis})</button>` : ''}</div>
+      <div class="odh-konular">${d.konular.map(k => `<button class="odh-konu" type="button" data-hvset="${esc(d.id)}" data-konu="${esc(k.ad)}"${k.cozulen >= k.toplam ? ' disabled' : ''}><span><b>${esc(k.ad)}</b><small>${k.cozulen >= k.toplam ? 'Hepsi çözüldü' : `${k.toplam - k.cozulen} yeni soru`} · ${k.dogru} doğru${k.yanlis ? ` · ${k.yanlis} yanlış` : ''}</small></span><i><em style="width:${k.cozulen / k.toplam * 100}%"></em></i></button>`).join('')}</div></section>`;
+  }
+  async function havuzCiz(yeniden) {
+    if (!hv || yeniden) {
+      if (!hv) alan.innerHTML = '<div class="od-bos">Yükleniyor…</div>';
+      try { hv = await iste('havuz'); }
+      catch (h) { if (h.message && acikSekme === 'havuz') alan.innerHTML = `<div class="od-bos">${esc(h.message)}<br><br><button class="od-btn sade" type="button" data-hvyenile>Tekrar dene</button></div>`; return; }
+      if (acikSekme !== 'havuz' || !veri) return;
+    }
+    if (yVar() && hv.dersler.length) YZ().havuzuAc();
+    alan.innerHTML = yildizKart() + hvSayac(hv.sayac) + (hv.dersler.length ? hv.dersler.map(hvDers).join('')
+      : '<div class="od-bos">Soru havuzu hazırlanıyor. Öğretmenlerimiz soruları onayladıkça burada birikecek.</div>');
+  }
+  async function hvSetAc(id, konu, mod, dugme) {
+    dugme.disabled = true;
+    try {
+      const c = await iste('havuz_set', {id, konu, mod});
+      if (!c.sorular.length) { await sor('Soru kalmadı', mod === 'yanlis' ? 'Tekrar edilecek yanlışın yok.' : 'Bu bölümdeki soruların hepsini çözdün.', 'Tamam', 'Kapat'); return havuzCiz(true); }
+      const d = hv.dersler.find(x => x.id === id);
+      hs = {id, ad: d ? d.ad : 'Soru havuzu', konu, mod, sorular: c.sorular, i: 0, sec: null, sonuc: {}, sayac: hv.sayac};
+      hvAlan.classList.add('acik'); document.body.style.overflow = 'hidden';
+      hvCiz();
+    } catch (h) { if (h.message) await sor('Açılamadı', h.message, 'Tamam', 'Kapat'); }
+    finally { dugme.disabled = false; }
+  }
+  function hvCiz() {
+    const n = hs.sorular.length, bitti = hs.i >= n, s = hs.sorular[hs.i], r = s && hs.sonuc[s.no];
+    const cozulen = Object.keys(hs.sonuc).length, dogru = Object.values(hs.sonuc).filter(x => x.dogruMu).length;
+    const ust = `<div class="odt-ust"><div><img src="assets/logo-obir.png" alt="Obir"><div class="ad">${esc(hs.ad)}<small>${esc(hs.konu || 'Karışık')}${hs.mod === 'yanlis' ? ' · Yanlışlarım' : ''} · ${bitti ? 'Bitti' : `${hs.i + 1}/${n}`}</small></div><button class="odt-kapat" type="button" data-hv="kapat">Kapat</button></div><div class="odt-cubuk"><i style="width:${cozulen / n * 100}%"></i></div></div>`;
+    let govde, alt;
+    if (bitti) {
+      const y = n ? Math.round(dogru / n * 100) : 0;
+      govde = `<div class="odt-karne"><div class="odt-halka" style="--y:${y}"><span>${dogru}/${n}</span></div><div><h3>${dogru === n ? 'Hepsi doğru, harika!' : y >= 70 ? 'Çok iyi gidiyorsun' : y >= 50 ? 'İyi iş' : 'Tekrar seni güçlendirir'}</h3><p>${n} sorudan ${dogru} doğru.${hs.mod === 'yanlis' ? ' Tekrar çözümleri sayaca girmez.' : ''}</p></div></div>${hvSayac(hs.sayac)}`;
+      alt = `<button class="od-btn sade" type="button" data-hv="kapat">Kapat</button><span class="durum"></span><button class="od-btn sari" type="button" data-hv="yeniset">${hs.mod === 'yanlis' ? 'Yanlışlara devam' : 'Yeni 10 soru'}</button>`;
+    } else {
+      const secler = s.sec.map((x, j) => {
+        const h = HARF[j]; let c = '', em = '';
+        if (r) { if (r.dogru === h) { c = ' dogru'; em = r.c === h ? 'Doğru' : 'Doğru cevap'; } else if (r.c === h) { c = ' yanlis'; em = 'Senin cevabın'; } }
+        else if (hs.sec === h) c = ' secili';
+        return `<button class="od-sec${c}" type="button" data-hh="${h}"${r ? ' disabled' : ` aria-pressed="${hs.sec === h}"`}><i>${h}</i><span>${x}</span>${em ? `<em>${em}</em>` : ''}</button>`;
+      }).join('');
+      const geri = r ? (r.dogruMu
+        ? `<div class="od-kutu yesil"><b>Doğru!</b>${r.sayildi ? `Yıldız sayacına eklendi. Sıradaki yıldıza ${r.sayac.kalan} doğru.` : 'Bu soruyu daha önce çözdüğün için sayaca eklenmedi.'}</div>`
+        : `<div class="od-kutu"><b>Doğru cevap ${r.dogru}</b>${r.ilk ? 'Bu soru “Yanlışlarım” bölümüne eklendi; sonra tekrar çözebilirsin.' : 'Çözümü inceleyip bir sonrakine geç.'}</div>`)
+        + `<div class="od-kutu yesil"><b>Çözüm</b>${r.cozum}</div>` : '';
+      govde = `<div class="odt-soru"><div class="kafa"><b>${hs.i + 1}</b><span>${s.tur === 'baglam' ? 'Bağlam temelli' : 'Kazanım'} · ${esc(s.konu)}</span></div><div class="odt-govde">
+        ${s.metin || s.gorsel || s.grafik ? `<div class="odh-m">${s.metin}${s.gorsel ? `<img class="odh-g" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.gorsel).replace(/'/g, '%27')}" alt="${esc(s.galt || '')}">` : ''}${s.grafik ? hvGrafik(s.grafik) : ''}</div>` : ''}
+        <div class="odt-kok odh-kok">${s.kok}</div><div class="od-secler odh-secler">${secler}</div>${geri}</div></div>`;
+      alt = r ? `<span class="durum">${dogru}/${cozulen} doğru</span><button class="od-btn sari" type="button" data-hv="ileri">${hs.i === n - 1 ? 'Sonucu gör' : 'Sonraki soru'}</button>`
+        : `<span class="durum" id="odhDurum" role="status">${dogru}/${cozulen} doğru</span><button class="od-btn" type="button" data-hv="kontrol"${hs.sec ? '' : ' disabled'}>Kontrol et</button>`;
+    }
+    hvAlan.innerHTML = ust + `<div class="odt-ic">${govde}</div><div class="odt-alt"><div>${alt}</div></div>`;
+  }
+  function hvYildiz(kalemler, sayac, onceki) {
+    if (!yVar()) return;
+    const eski = {}; yodev('havuz').forEach(k => eski[k.k] = k.y);
+    const once = ydonem();
+    veri.yildiz.kalemler = ykal().filter(k => !k.k.startsWith('havuz:')).concat(kalemler);
+    const yeni = kalemler.filter(k => !eski[k.k]);
+    if (yeni.length) {
+      const v = yOku(); if (v) { yeni.forEach(k => v.g[k.k] = k.y); yYaz(v); }
+      const sonra = ydonem();
+      YZ().bildir({kalemler: yeni, once, sonra, baslik: 'Havuz yıldızı!'}).then(() => ySeviye(v, sonra));
+    } else if (onceki && onceki.kalan === 1 && sayac.kalan === sayac.esik && sayac.bugun >= sayac.gunluk) YZ().pop('Bugünkü havuz yıldızların tamam. Yarın yeniden!');
+  }
+  function hvKapat() {
+    if (!hs) return;
+    hs = null; hvAlan.classList.remove('acik'); hvAlan.innerHTML = ''; document.body.style.overflow = '';
+    if (veri && acikSekme === 'havuz') havuzCiz(true);
+  }
+  hvAlan.addEventListener('click', async e => {
+    if (!hs) return;
+    const b = e.target.closest('[data-hh],[data-hv]'); if (!b || b.disabled) return;
+    if (b.dataset.hh) { hs.sec = hs.sec === b.dataset.hh ? null : b.dataset.hh; const y = hvAlan.scrollTop; hvCiz(); hvAlan.scrollTop = y; return; }
+    const g = b.dataset.hv;
+    if (g === 'kapat') return hvKapat();
+    if (g === 'ileri') { hs.i++; hs.sec = null; hvCiz(); hvAlan.scrollTop = 0; return; }
+    if (g === 'yeniset') { const {id, konu, mod} = hs; hvKapat(); return hvSetAc(id, konu, mod, b); }
+    if (g === 'kontrol' && hs.sec) {
+      const benim = hs, s = hs.sorular[hs.i]; b.disabled = true;
+      try {
+        const c = await iste('havuz_cevap', {id: s.id, no: s.no, c: hs.sec});
+        if (hs !== benim) return;
+        const onceki = hs.sayac;
+        hs.sonuc[s.no] = {...c, c: hs.sec}; hs.sayac = c.sayac;
+        if (hv) hv.sayac = c.sayac;
+        const y = hvAlan.scrollTop; hvCiz(); hvAlan.scrollTop = y;
+        hvYildiz(c.yildiz, c.sayac, onceki);
+      } catch (h) { if (h.message && hs === benim) { const d = el('odhDurum'); if (d) { d.textContent = h.message; d.classList.add('hata'); } b.disabled = false; } }
+    }
+  });
+
   function listeCiz() {
     el('odSekmeDers').hidden = !(veri.dersler.length || Object.keys(veri.devam).length);
+    el('odSekmeHavuz').hidden = !veri.havuzSinif;
+    if (acikSekme === 'havuz') { havuzCiz(); return; }
     [['odSayiP', yeniProgram().length], ['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
     if (acikSekme === 'ders') { alan.innerHTML = dersCiz(); return; }
     if (acikSekme === 'program') { alan.innerHTML = programCiz(); return; }
@@ -324,7 +444,11 @@
   }
   alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); const pb = e.target.closest('[data-prog]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-dgun]')) { dersGun = +e.target.closest('[data-dgun]').dataset.dgun; listeCiz(); alan.querySelector(`[data-dgun="${dersGun}"]`).focus({preventScroll: true}); } else if (e.target.closest('[data-gun]')) { const x = e.target.closest('[data-gun]').dataset.gun; seciliGun = x; listeCiz(); alan.querySelector(`[data-gun="${x}"]`).focus({preventScroll: true}); } else if (pb) programAc(pb.dataset.prog, pb); else if (e.target.closest('[data-rnd]')) el('rndAc').click(); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
 
-  alan.addEventListener('click', e => { if (e.target.closest('[data-yildiz-kural]') && yVar()) YZ().kurallar(ydonem()); });
+  alan.addEventListener('click', e => {
+    if (e.target.closest('[data-yildiz-kural]') && yVar()) YZ().kurallar(ydonem());
+    const h = e.target.closest('[data-hvset]'); if (h && !h.disabled) hvSetAc(h.dataset.hvset, h.dataset.konu || '', h.dataset.mod || 'yeni', h);
+    if (e.target.closest('[data-hvyenile]')) havuzCiz(true);
+  });
 
   async function listeGetir(uyar) {
     try {
@@ -572,7 +696,7 @@
 
   // ---- giriş / çıkış ----
   function temizle() {
-    nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman);
+    nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman); hvKapat(); hv = null;
     if (pencere.open) pencere.close();
     ekraniKapat(); alan.innerHTML = ''; programKapat(); el('odSayiT').hidden = el('odSayiK').hidden = el('odSayiP').hidden = true;
     el('odSekmeler').style.display = 'none'; sekme('deneme');

@@ -84,17 +84,7 @@ function odev_yetkisi($k, $o) {
 }
 
 // ---------------- soru havuzu ----------------
-// havuz/<id>.json: sorular · havuz/<id>.onay.json: {soruNo: {d: onay|duzelt, not, kim, z, ozet}} ; soru değişirse eski onay düşer
-function havuz_idleri() {
-    $l = [];
-    foreach (glob(odev_klasor() . '/havuz/*.json') ?: [] as $y) if (preg_match('/^([a-z0-9-]{4,40})\.json$/', basename($y), $m)) $l[] = $m[1];
-    return $l;
-}
-function havuz_ozet($s) { return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
-// grubun sınıf seviyesi: 3. ve 4. sınıf kulüplerinin kodu 5_ ile başlar (5_3_MAT, 5_4A_MAT, 5_4B_MAT)
-function grup_sinifi($g) { return (int)(preg_match('/^5_([34])/', $g, $m) ? $m[1] : $g); }
-// 3-4. sınıfta "Okuduğunu Anlama ve Mantık" dersi Türkçe havuzuna girer
-function havuz_dersi($d, $sinif) { return $sinif <= 4 && $d === 'Okuduğunu Anlama ve Mantık' ? 'Türkçe' : $d; }
+// havuz_idleri, havuz_ozet, grup_sinifi, havuz_dersi: _odev-ortak.php (öğrenci tarafı da kullanır)
 // dersin o sınıf seviyesindeki öğretmeni onaylar (birden çok öğretmen giriyorsa hepsi); yönetim yalnız görür
 function havuz_yetki($k, $h) {
     $n = (int)$h['sinif']; $d = havuz_dersi($h['ders'], $n);

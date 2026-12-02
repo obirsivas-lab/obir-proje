@@ -68,7 +68,90 @@ function ders_ve_devam($oid, $grup) {
     return ['dersler' => $l, 'devam' => (object)(is_array($v) ? $v : [])];
 }
 
+// öğrencinin sınıf seviyesi (havuz için): grubundan, grubu yoksa kayıttaki sınıftan. 3-8 dışında 0.
+function ogr_sinifi($ogr) {
+    $n = ($ogr['grup'] ?? '') !== '' ? grup_sinifi($ogr['grup']) : (int)($ogr['sube'] ?? 0);
+    return $n >= 3 && $n <= 8 ? $n : 0;
+}
+
 $islem = (string)($_POST['islem'] ?? 'liste');
+
+// ---- soru havuzu (öğrenci) ----  Doğru cevap ve çözüm, soru cevaplanmadan tarayıcıya gitmez.
+if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
+    $sinif = ogr_sinifi($ogr);
+    $hyol = havuz_yanit_yolu($oid);
+    $hy = json_oku($hyol, []);
+    if (!is_array($hy)) ret('Kayıtların şu an okunamıyor. Lütfen biraz sonra tekrar deneyin.', 503);
+    $benim = function ($id) use ($sinif) {          // bu öğrencinin sınıfındaki havuz mu
+        if (!$sinif || !preg_match('/^[a-z0-9-]{4,40}$/', (string)$id) || !in_array($id, havuz_idleri(), true)) return [null, []];
+        [$h, $l] = havuz_onayli($id);
+        return $h && (int)$h['sinif'] === $sinif ? [$h, $l] : [null, []];
+    };
+    $ogrenci_soru = function ($id, $s) {
+        $v = ['id' => $id, 'no' => $s['no'], 'tur' => $s['tur'], 'konu' => $s['konu'], 'kazanim' => $s['kazanim'] ?? '', 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'], 'sec' => $s['sec']];
+        foreach (['gorsel', 'galt', 'grafik'] as $x) if (isset($s[$x])) $v[$x] = $s[$x];
+        return $v;
+    };
+
+    if ($islem === 'havuz') {
+        $l = [];
+        foreach (havuz_idleri() as $id) {
+            [$h, $sl] = $benim($id);
+            if (!$h || !$sl) continue;
+            $kon = [];
+            foreach ($sl as $no => $s) {
+                $r = $hy[$id . ':' . $no] ?? null;
+                $k = &$kon[$s['konu']];
+                $k = ($k ?? ['ad' => $s['konu'], 'toplam' => 0, 'cozulen' => 0, 'dogru' => 0, 'yanlis' => 0]);
+                $k['toplam']++;
+                if ($r) { $k['cozulen']++; $k[empty($r['d']) ? 'yanlis' : 'dogru']++; }
+                unset($k);
+            }
+            $kon = array_values($kon);
+            $top = function ($a) use ($kon) { return array_sum(array_column($kon, $a)); };
+            $l[] = ['id' => $id, 'ad' => $h['ad'], 'ders' => $h['ders'], 'konular' => $kon, 'toplam' => $top('toplam'), 'cozulen' => $top('cozulen'), 'dogru' => $top('dogru'), 'yanlis' => $top('yanlis')];
+        }
+        usort($l, function ($a, $b) { return strcmp($a['ders'], $b['ders']); });
+        tamam(['sinif' => $sinif, 'dersler' => $l, 'sayac' => havuz_sayac($hy)]);
+    }
+
+    $id = (string)($_POST['id'] ?? '');
+    [$h, $sl] = $benim($id);
+    if (!$h) ret('Bu soru havuzu bulunamadı.', 404);
+
+    if ($islem === 'havuz_set') {          // mod: yeni (hiç çözülmemiş) | yanlis (ilk denemede yanlış yapılan; tekrar sayılmaz)
+        $konu = (string)($_POST['konu'] ?? '');
+        $mod = ($_POST['mod'] ?? '') === 'yanlis' ? 'yanlis' : 'yeni';
+        $aday = [];
+        foreach ($sl as $no => $s) {
+            if ($konu !== '' && $s['konu'] !== $konu) continue;
+            $r = $hy[$id . ':' . $no] ?? null;
+            if ($mod === 'yeni' ? $r === null : ($r !== null && empty($r['d']))) $aday[] = $s;
+        }
+        shuffle($aday);
+        tamam(['mod' => $mod, 'sorular' => array_map(function ($s) use ($id, $ogrenci_soru) { return $ogrenci_soru($id, $s); }, array_slice($aday, 0, 10))]);
+    }
+
+    // havuz_cevap
+    $no = (string)($_POST['no'] ?? '');
+    $s = $sl[$no] ?? null;
+    if (!$s) ret('Bu soru artık havuzda değil.', 404);
+    $c = (string)($_POST['c'] ?? '');
+    if (strlen($c) !== 1 || strpos(substr('ABCDE', 0, count($s['sec'])), $c) === false) ret('Geçersiz cevap.');
+    $d = $c === $s['dogru'];
+    $anahtar = $id . ':' . $no;
+    $ilk = !isset($hy[$anahtar]);
+    if ($ilk) {
+        $kilit = kilitle();
+        if (!$kilit) ret('Şu an kaydedilemiyor. Lütfen tekrar deneyin.', 503);
+        $hy = json_oku($hyol, []);
+        if (!is_array($hy)) ret('Kaydedilemedi.', 500);
+        $ilk = !isset($hy[$anahtar]);          // aynı anda iki cihazdan cevap: ilki geçerli
+        if ($ilk) { $hy[$anahtar] = ['c' => $c, 'd' => $d ? 1 : 0, 'z' => date('c')]; if (!json_yaz($hyol, $hy)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500); }
+        kilit_ac($kilit);
+    }
+    tamam(['dogruMu' => $d, 'dogru' => $s['dogru'], 'cozum' => $s['cozum'], 'ilk' => $ilk, 'sayildi' => $ilk && $d, 'sayac' => havuz_sayac($hy), 'yildiz' => havuz_yildizlari($hy)]);
+}
 
 if ($islem === 'liste') {
     $bugun = date('Y-m-d');
@@ -121,9 +204,11 @@ if ($islem === 'liste') {
     usort($kitap, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
     foreach ($program as $x) $yildiz = array_merge($yildiz, yildiz_program($x['id'], $x['hafta'], $x['baslik'], $x['sonuc']));
+    $hy = json_oku(havuz_yanit_yolu($oid), []);
+    $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
     $yildiz = array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
-    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program,
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr),
            'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
 }
 

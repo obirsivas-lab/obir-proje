@@ -860,7 +860,7 @@
     const ciz = () => {
       const l = c.sorular.filter(s => s.konu === sec.konu && s.tur === sec.tur), b = l.filter(bekler);
       ic().innerHTML = `<h2 class="bas">Soru Havuzu · ${esc(c.ad)}</h2><p style="font-weight:800;margin:-6px 0 4px">${say(s => s.d === 'onay')} havuzda · ${say(bekler)} bekliyor${say(s => s.d === 'duzelt') ? ` · ${say(s => s.d === 'duzelt')} düzeltilecek` : ''}</p>
-        <p style="font-weight:700;color:#55555d;margin-bottom:14px">${onayci ? 'Uygun soruyu havuza ekleyin. ' : 'Soruları dersin öğretmeni onaylar. '}Öğrenciler havuzu şu an görmüyor.</p>
+        <p style="font-weight:700;color:#55555d;margin-bottom:14px">${onayci ? 'Uygun soruyu havuza ekleyin. ' : 'Soruları dersin öğretmeni onaylar. '}Havuza eklenen sorular aynı sınıftaki öğrencilerin portalında hemen görünür.</p>
         <div class="secim" style="margin-bottom:8px">${konular.map((k, i) => `<button data-kn="${i}" aria-pressed="${k === sec.konu}">${esc(k)}</button>`).join('')}</div><div class="secim" style="margin-bottom:16px">${[['kazanim', 'Kazanım'], ['baglam', 'Bağlam temelli']].map(t => `<button data-tr="${t[0]}" aria-pressed="${t[0] === sec.tur}">${t[1]}</button>`).join('')}</div>
         ${l.map(kart).join('') || '<div class="bos">Bu bölümde soru yok.</div>'}${onayci && b.length > 1 ? `<button class="btn sari tam" id="hvtum">Bekleyen ${b.length} sorunun hepsini havuza ekle</button>` : ''}`;
     };
