@@ -230,6 +230,43 @@
   let seciliGun = null;
   const DERS_RENK = [['türkçe', '#e58f8f'], ['matematik', '#6ea3e8'], ['paragraf', '#a98ae0'], ['fen', '#4fc0b0'], ['sosyal', '#86c67c'], ['inkılap', '#86c67c'], ['ingilizce', '#9a86e6'], ['din', '#f0a765']];
   const dersRenk = d => (DERS_RENK.find(x => d.toLocaleLowerCase('tr').startsWith(x[0])) || [, '#c9c5b8'])[1];
+  // ---- çalışma programından düşme ----
+  // O gün portalda çözülen sorular (online test + soru havuzu) programdaki ilgili satırdan düşülür.
+  // Paragraf soruları önce "Paragraf" satırına, sığmayan kısmı dersin satırına gider. Fiziken çözülenleri rehber öğretmeni kontrol eder.
+  const kucuk = s => String(s || '').toLocaleLowerCase('tr');
+  const DERS_KOK = [['paragraf', 'paragraf'], ['matematik', 'matematik'], ['türkçe', 'türkçe'], ['fen', 'fen'], ['sosyal', 'sosyal'], ['t.c.', 'inkılap'], ['inkılap', 'inkılap'], ['ingilizce', 'ingilizce'], ['din', 'din']];
+  const dersKok = d => (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
+  const paragrafMi = (d, k) => /paragraf|okuduğunu anlama|okuma/.test(kucuk(d + ' ' + k));
+  function dusum(v, t) {
+    const sat = ((v && v.isler) || []).map((x, i) => ({i, ad: x.ders, kok: dersKok(x.ders), hedef: x.soru || 0, test: 0, havuz: 0})).filter(x => x.hedef && x.kok);
+    let artan = 0;
+    (veri.calisma || []).filter(c => c.t === t).forEach(c => {
+      let n = c.n;
+      for (const k of [paragrafMi(c.ders, c.konu) ? 'paragraf' : '', dersKok(c.ders)].filter(Boolean)) {
+        for (const s of sat.filter(s => s.kok === k)) { const al = Math.min(s.hedef - s.test - s.havuz, n); if (al > 0) { s[c.kaynak] += al; n -= al; } }
+        if (!n) break;
+      }
+      artan += n;
+    });
+    sat.forEach(s => { s.cozulen = s.test + s.havuz; });
+    return {sat, artan, toplam: sat.reduce((a, s) => a + s.cozulen, 0)};
+  }
+  const kaynakYaz = s => [s.test ? `testte ${s.test}` : '', s.havuz ? `havuzda ${s.havuz}` : ''].filter(Boolean).join(' · ');
+  // bugünkü düşüşler bu cihazda gösterildi mi; yeni düşüş varsa animasyonla bildirilir
+  async function programDusBildir() {
+    if (!veri || !YZ() || !YZ().programDus || !veri.yildiz) return;
+    const p = gunlukProgram(), t = veri.bugun;
+    if (!p || !p.gunler[t]) return;
+    const d = dusum(p.gunler[t], t), an = 'obir-dus-' + veri.yildiz.kim;
+    let gor = {}; try { gor = JSON.parse(localStorage.getItem(an) || '{}'); } catch (_) { return; }
+    const once = gor.t === t ? gor.s || {} : {};
+    const yeni = d.sat.filter(s => s.cozulen > (once[s.i] || 0));
+    if (!yeni.length) return;
+    try { localStorage.setItem(an, JSON.stringify({t, s: Object.fromEntries(d.sat.map(s => [s.i, s.cozulen]))})); } catch (_) { return; }
+    const hedef = d.sat.reduce((a, s) => a + s.hedef, 0), onceT = d.sat.reduce((a, s) => a + (once[s.i] || 0), 0);
+    await YZ().programDus({satirlar: yeni.map(s => ({ad: s.ad, hedef: s.hedef, once: once[s.i] || 0, sonra: s.cozulen, alt: kaynakYaz(s)})),
+      kalanOnce: hedef - onceT, kalanSonra: hedef - d.toplam, cozulen: d.toplam - onceT});
+  }
   function gunlukProgram() {       // bugünü kapsayan program, yoksa sıradaki
     const l = veri.program.filter(p => Object.keys(p.gunler || {}).length && haftaSon(p.hafta) >= veri.bugun).sort((a, b) => a.hafta < b.hafta ? -1 : 1);
     return l[0] || null;
@@ -239,17 +276,24 @@
     if (!p) return '';
     const gl = Array.from({length: 7}, (_, i) => { const d = gun(p.hafta); d.setDate(d.getDate() + i); return iso(d); });
     const b = veri.bugun, g = gl.includes(seciliGun) ? seciliGun : gl.includes(b) ? b : gl[0], v = p.gunler[g] || {isler: [], yazili: [], yarin: []};
-    const soru = v.isler.reduce((a, x) => a + x.soru, 0);
+    const soru = v.isler.reduce((a, x) => a + (x.soru || 0), 0), dz = g <= b ? dusum(v, g) : {sat: [], artan: 0, toplam: 0}, dzi = {};
+    dz.sat.forEach(s => { dzi[s.i] = s; });
     const yarinMi = (() => { const d = gun(b); d.setDate(d.getDate() + 1); return iso(d) === g; })();
     const bas = g === b ? 'Bugünün programı' : yarinMi ? 'Yarının programı' : `${GUN[gun(g).getDay()]} programı`;
     const dugme = gl.map(x => { const d = gun(x), y = p.gunler[x] && p.gunler[x].yazili.length;
       return `<button class="odg-gun${x === g ? ' secili' : ''}${x === b ? ' bugun' : ''}" type="button" data-gun="${x}" aria-pressed="${x === g}" aria-label="${tarih(x)}${x === b ? ', bugün' : ''}${y ? ', yazılı var' : ''}"><small>${['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'][d.getDay()]}</small><b>${d.getDate()}</b>${y ? '<i></i>' : ''}</button>`; }).join('');
     const uyari = [...v.yazili.map(x => `<div class="odg-yazili bugun"><b>${g === b ? 'Bugün' : GUN[gun(g).getDay()]}: ${esc(x)} yazılısı</b><span>Başarılar!</span></div>`),
                    ...v.yarin.map(x => `<div class="odg-yazili"><b>${g === b ? 'Yarın' : 'Ertesi gün'}: ${esc(x)} yazılısı</b><span>Son tekrarını yap</span></div>`)].join('');
-    const is = v.isler.map(x => `<li style="--r:${dersRenk(x.ders)}"><div><b>${esc(x.ders)}</b>${x.konu ? `<span>${esc(x.konu)}</span>` : ''}${x.ek ? `<em>${esc(x.ek)}</em>` : ''}</div>${x.soru ? `<strong>${x.soru}<small>soru</small></strong>` : ''}</li>`).join('')
+    const is = v.isler.map((x, i) => { const s = dzi[i], tm = s && s.cozulen >= s.hedef;
+      return `<li class="${tm ? 'tamam' : ''}" style="--r:${dersRenk(x.ders)}"><div><b>${esc(x.ders)}</b>${x.konu ? `<span>${esc(x.konu)}</span>` : ''}${x.ek ? `<em>${esc(x.ek)}</em>` : ''}${
+        s && s.cozulen ? `<i class="odg-bar"><u style="width:${s.cozulen / s.hedef * 100}%"></u></i><em class="odg-dus">${tm ? 'Portalda tamamladın' : `Portalda ${s.cozulen} soru çözdün`} (${kaynakYaz(s)})</em>` : ''}</div>${
+        x.soru ? (tm ? '<strong class="odg-ok" aria-label="Tamam">✓</strong>' : `<strong>${s && s.cozulen ? x.soru - s.cozulen : x.soru}<small>${s && s.cozulen ? 'kaldı' : 'soru'}</small></strong>`) : ''}</li>`; }).join('')
       + (v.kitap ? `<li style="--r:#8d8a80"><div><b>Kitap okuma</b></div><strong class="yazi">${esc(v.kitap)}</strong></li>` : '');
-    return `<section class="odg"><div class="odg-ust"><div><h4>${bas}</h4><p>${tarih(g)}</p></div>${soru ? `<div class="odg-top"><b>${soru}</b><small>soru</small></div>` : ''}</div>
-      <div class="odg-gunler">${dugme}</div><div class="odg-ic">${uyari}${is ? `<ul>${is}</ul>` : '<p class="odg-yok">Bu gün için program yazılmamış.</p>'}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
+    const kalan = soru - dz.toplam;
+    return `<section class="odg"><div class="odg-ust"><div><h4>${bas}</h4><p>${tarih(g)}${dz.toplam ? ` · portalda ${dz.toplam} soru çözüldü` : ''}</p></div>${soru ? `<div class="odg-top"><b>${dz.toplam ? kalan : soru}</b><small>${dz.toplam ? (kalan ? 'soru kaldı' : 'hepsi tamam') : 'soru'}</small></div>` : ''}</div>
+      <div class="odg-gunler">${dugme}</div><div class="odg-ic">${uyari}${is ? `<ul>${is}</ul>` : '<p class="odg-yok">Bu gün için program yazılmamış.</p>'}${
+        dz.artan ? `<p class="odg-ek">Programın dışında ${dz.artan} soru daha çözdün. Harika!</p>` : ''}${
+        soru ? `<p class="odg-hatir"><b>Unutma:</b> Online test ve soru havuzunda çözdüğün sorular programından kendiliğinden düşer. Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma.</p>` : ''}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
       <button class="od-btn sade" type="button" data-prog="${esc(p.id)}">Programın tamamını gör</button></div></section>`;
   }
   function programCiz() {
@@ -408,6 +452,7 @@
     if (!hs) return;
     hs = null; hvAlan.classList.remove('acik'); hvAlan.innerHTML = ''; document.body.style.overflow = '';
     if (veri && acikSekme === 'havuz') havuzCiz(true);
+    if (veri) listeGetir(false);                       // çözülen sorular çalışma programından düşsün
   }
   hvAlan.addEventListener('click', async e => {
     if (!hs) return;
@@ -459,6 +504,8 @@
       listeCiz();
       const benim = nesil;
       await yildizBildir();                            // yıldız ekranları önce, bekleyen ödev penceresi sonra
+      if (benim !== nesil || !veri) return;
+      await programDusBildir();                        // portalda çözülen sorular programdan düştüyse
       if (benim !== nesil || !veri) return;
       if (uyar && (bekleyenOnline().length || bekleyenKitap().length || yeniProgram().length)) uyariAc();
     } catch (h) {

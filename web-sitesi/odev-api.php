@@ -147,7 +147,7 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
         $hy = json_oku($hyol, []);
         if (!is_array($hy)) ret('Kaydedilemedi.', 500);
         $ilk = !isset($hy[$anahtar]);          // aynı anda iki cihazdan cevap: ilki geçerli
-        if ($ilk) { $hy[$anahtar] = ['c' => $c, 'd' => $d ? 1 : 0, 'z' => date('c')]; if (!json_yaz($hyol, $hy)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500); }
+        if ($ilk) { $hy[$anahtar] = ['c' => $c, 'd' => $d ? 1 : 0, 'z' => date('c'), 'dr' => $h['ders'], 'kn' => $s['konu']]; /* ders/konu: çalışma programından düşmek için */ if (!json_yaz($hyol, $hy)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500); }
         kilit_ac($kilit);
     }
     tamam(['dogruMu' => $d, 'dogru' => $s['dogru'], 'cozum' => $s['cozum'], 'ilk' => $ilk, 'sayildi' => $ilk && $d, 'sayac' => havuz_sayac($hy), 'yildiz' => havuz_yildizlari($hy)]);
@@ -156,6 +156,7 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
 if ($islem === 'liste') {
     $bugun = date('Y-m-d');
     $kitap = []; $online = []; $program = []; $yildiz = []; $haftaDurum = [];
+    $calisma = []; $calismaBas = date('Y-m-d', strtotime('-21 days'));    // son 3 haftada çözülen sorular (gün, ders, konu, sayı)
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
         if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || ($o['verildi'] ?? '') > $bugun) continue;   // ileri tarihli ödev günü gelince görünür
@@ -177,6 +178,10 @@ if ($islem === 'liste') {
             elseif (bitti_mi($o)) $r += ['durum' => 'suresi'];
             else $r += ['durum' => 'bekliyor', 'isaretli' => count($y['taslak'] ?? [])];
             $online[] = $r;
+            if (!empty($y['gonderildi']) && substr($y['gonderildi'], 0, 10) >= $calismaBas) {     // çalışma programından düşülür: cevaplanan (boş olmayan) sorular
+                $n = (int)$y['dogru'] + (int)$y['yarim'] + (int)$y['yanlis'] + (int)$y['bekliyor'];
+                if ($n) $calisma[] = ['t' => substr($y['gonderildi'], 0, 10), 'ders' => $r['ders'], 'konu' => $r['baslik'], 'n' => $n, 'kaynak' => 'test'];
+            }
             if (!empty($y['gonderildi'])) {
                 // eski kayıtta düzeltme hatası sayısı yoksa test bir kez okunur
                 $tst = !isset($y['duzHata']) && (int)($y['duzeltilen'] ?? 0) > 0 ? json_oku($k . '/test/' . $id . '.json', null) : null;
@@ -206,9 +211,23 @@ if ($islem === 'liste') {
     foreach ($program as $x) $yildiz = array_merge($yildiz, yildiz_program($x['id'], $x['hafta'], $x['baslik'], $x['sonuc']));
     $hy = json_oku(havuz_yanit_yolu($oid), []);
     $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
+    // soru havuzunda cevaplanan sorular gün + ders + konu olarak (eski kayıtta ders/konu yoksa havuzdan bir kez okunur)
+    $hk = []; $hvBilgi = [];
+    foreach (is_array($hy) ? $hy : [] as $a => $r) {
+        $t = substr((string)($r['z'] ?? ''), 0, 10);
+        if ($t < $calismaBas) continue;
+        [$hid, $no] = array_pad(explode(':', (string)$a, 2), 2, '');
+        if (!isset($r['dr'])) {
+            if (!isset($hvBilgi[$hid])) { $hh = json_oku($k . '/havuz/' . $hid . '.json', null); $m = []; if (is_array($hh)) foreach ($hh['konular'] ?? [] as $kn) foreach ($kn['sorular'] as $s) $m[$s['no']] = $kn['ad']; $hvBilgi[$hid] = ['ders' => $hh['ders'] ?? '', 'konu' => $m]; }
+            $r['dr'] = $hvBilgi[$hid]['ders']; $r['kn'] = $hvBilgi[$hid]['konu'][$no] ?? '';
+        }
+        $kk = $t . '|' . $r['dr'] . '|' . $r['kn'];
+        $hk[$kk] = ($hk[$kk] ?? 0) + 1;
+    }
+    foreach ($hk as $kk => $n) { [$t, $dr, $kn] = explode('|', $kk, 3); $calisma[] = ['t' => $t, 'ders' => $dr, 'konu' => $kn, 'n' => $n, 'kaynak' => 'havuz']; }
     $yildiz = array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
-    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr),
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
            'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
 }
 

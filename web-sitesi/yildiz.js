@@ -75,6 +75,9 @@
     <rect x="173" y="64" width="15" height="39" rx="4" fill="#1D1D20"/><rect x="188" y="70" width="11" height="27" rx="3" fill="#3a3a41"/></g>
     <g class="oy-ter" fill="#7fc4ff"><path class="t1" d="M60 70q-4 7 0 9q4-2 0-9z"/><path class="t2" d="M142 66q-4 7 0 9q4-2 0-9z"/><path class="t3" d="M150 96q-4 7 0 9q4-2 0-9z"/></g>`;
   const KAYKAY = `<g class="oy-kaykay"><path d="M40 174h120q6 0 9-6" stroke="#3d6fd6" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="64" cy="187" r="7.5" fill="#1D1D20"/><circle cx="136" cy="187" r="7.5" fill="#1D1D20"/><circle cx="64" cy="187" r="2.6" fill="#c9c5b8"/><circle cx="136" cy="187" r="2.6" fill="#c9c5b8"/></g>`;
+  const PANO = `<g class="oy-pano"><rect x="130" y="90" width="54" height="68" rx="7" fill="#fff" stroke="#1D1D20" stroke-width="3"/><rect x="145" y="84" width="24" height="11" rx="3" fill="#8d8a80" stroke="#1D1D20" stroke-width="2.4"/>
+    <g fill="none" stroke="#c9c5b8" stroke-width="3" stroke-linecap="round"><path d="M154 107h22M154 123h22M154 139h18"/></g><g fill="none" stroke="#1D1D20" stroke-width="2.2"><rect x="137" y="101" width="11" height="11" rx="2"/><rect x="137" y="117" width="11" height="11" rx="2"/><rect x="137" y="133" width="11" height="11" rx="2"/></g>
+    <g fill="none" stroke="#1f9d6a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path class="c c1" d="M138 106l4 4 8-9"/><path class="c c2" d="M138 122l4 4 8-9"/><path class="c c3" d="M138 138l4 4 8-9"/></g></g>`;
   const ZARF = `<g class="oy-zarf"><rect x="148" y="66" width="44" height="30" rx="4" fill="#fff" stroke="#1D1D20" stroke-width="3"/><path d="M149 68l21 16 21-16" stroke="#1D1D20" stroke-width="3" fill="none" stroke-linejoin="round"/><circle cx="182" cy="90" r="4" fill="#d2493c"/></g>`;
 
   // seviye rozetleri
@@ -250,18 +253,28 @@
   }
   const SAHNE = {
     kusursuz: {ek: GOZLUK, sure: 2500, vurgu: '#F6D70C', isik: true, konfeti: true,
-      sozler: ['Kusursuz! Bu testte hata arayan eli boş döner.', 'Sıfır hata! Sorular sana teslim oldu.', 'Tam isabet! Yıldızlar sıraya girdi.', 'Hepsi doğru! Güneş gözlüğünü hak ettin.']},
+      sozler: ['Kusursuz! Bu testte hata arayan eli boş döner.', 'Sıfır hata! Sorular sana teslim oldu.', 'Tam isabet! Yıldızlar sıraya girdi.', 'Hepsi doğru! Güneş gözlüğünü hak ettin.',
+        'Kusursuz! Emeğin karşılığını tam aldın.', 'Hepsi doğru! Bu konu artık senin.', 'Mükemmel! Çalışmanın parladığı an bu.', 'Sıfır hata! Kendinle gurur duy.']},
     bir: {ek: '', sure: 2700, vurgu: '#6ea3e8',
-      sozler: ['Bir kıl payı kusursuz!', 'Tek yanlış mı? O da seni yoklamak içindi.', 'Neredeyse kusursuz! Kaçan tek soruyu yakalamaya ne dersin?']},
+      sozler: ['Bir kıl payı kusursuz!', 'Tek yanlış mı? O da seni yoklamak içindi.', 'Neredeyse kusursuz! Kaçan tek soruyu yakalamaya ne dersin?',
+        'Çok yaklaştın! Tek bir adım kaldı.', 'Harika iş! Bir sorucuk seni bekliyor.', 'Mükemmele bir nefes kaldı!']},
     az: {ek: KAYKAY, sure: 2500, vurgu: '#4fc0b0',
-      sozler: ['Çok iyi! Birkaç soru kaçtı, yakalamak senin elinde.', 'Sağlam iş! Kaçakları düzeltme hakkınla yakala.', 'Harika gidiyorsun; birkaç soru sadece nazlandı.']},
+      sozler: ['Çok iyi! Birkaç soru kaçtı, yakalamak senin elinde.', 'Sağlam iş! Kaçakları düzeltme hakkınla yakala.', 'Harika gidiyorsun; birkaç soru sadece nazlandı.',
+        'Güzel bir sonuç! Hatalar sana yol gösteriyor.', 'İyi tempo! Biraz tekrar, tam isabet getirir.', 'Yolun büyük kısmı tamam, devam!']},
     cok: {ek: DAMBIL, sure: 2700, vurgu: '#f0a765',
-      sozler: ['İyi gidiyorsun! Antrenman devam.', 'Isınma turu tamam; düzeltmelerle güçlen!', 'Yarıdan fazlası cepte! Kalanlar için tekrar zamanı.']},
+      sozler: ['İyi gidiyorsun! Antrenman devam.', 'Isınma turu tamam; düzeltmelerle güçlen!', 'Yarıdan fazlası cepte! Kalanlar için tekrar zamanı.',
+        'Her hata bir ders; sen öğreniyorsun!', 'Kaslar ısındı, şimdi tekrar zamanı.', 'Pes etmeyenler kazanır; sen de devam ediyorsun!']},
     tekrar: {ek: KITAP, sure: 2700, vurgu: '#a98ae0',
-      sozler: ['Her usta bir zamanlar çıraktı.', 'Bu test zorladı ama sen pes etmedin, teslim ettin!', 'Fikirler ısınıyor! Biraz tekrarla çok daha iyi olacak.']},
+      sozler: ['Her usta bir zamanlar çıraktı.', 'Bu test zorladı ama sen pes etmedin, teslim ettin!', 'Fikirler ısınıyor! Biraz tekrarla çok daha iyi olacak.',
+        'Zor sorular seni güçlendirir; çözümleri incele.', 'Bugün öğrendiğin, yarın kolaylaşacak.', 'Denemek cesarettir; sen bunu yaptın!']},
     bekliyor: {ek: ZARF, sure: 2300, vurgu: '#6ea3e8',
-      sozler: ['Cevapların yola çıktı!', 'Yazılı cevapların inceleniyor; yıldızlar sırada.']},
+      sozler: ['Cevapların yola çıktı!', 'Yazılı cevapların inceleniyor; yıldızlar sırada.', 'Teslim edildi! Emeğin değerlendiriliyor.', 'Harika, cevapların bize ulaştı!']},
   };
+  const BILDIR_SOZ = ['Yeni yıldızların var!', 'Yıldız yağmuru başladı!', 'Emeğin parlıyor!', 'Yıldız kutun doluyor!', 'Bak, kimler yıldız kazanmış!'];
+  const PROGRAM_SOZ = ['Programından düştü, yükün hafifledi!', 'Portalda çözdüğün sorular sayıldı!', 'Bir adım daha! Programın küçülüyor.', 'Çalışkanlığın listene işlendi.',
+    'Harika! Kalan iş giderek azalıyor.', 'Bugünün hedefine bir adım daha yaklaştın.', 'Soru çözdükçe program kısalıyor!', 'Düzenli çalışan kazanır; sen de kazanıyorsun!',
+    'Her soru seni hedefe taşıyor.', 'Liste kısalıyor, sen büyüyorsun!'];
+  const TAMAM_SOZ = ['Bugünün soruları tamam!', 'Hedef tamam! Bugün harika çalıştın.', 'Bugünkü programın soruları bitti, tebrikler!', 'Görev tamamlandı! Kendine güzel bir mola ver.'];
   function sahneSesi(tur, k) {
     if (k.atlandi) return;
     const z = (ms, f) => { const t = setTimeout(() => { if (!k.atlandi) f(); }, ms); k.zamanlar.add(t); };
@@ -315,7 +328,7 @@
     return sirala(async () => {
       const top = o.kalemler.reduce((a, x) => a + x.y, 0);
       const k = kabuk('bildir', sahneHtml('merhaba', ''),
-        `<p class="oy-etiket">+${top} yıldız</p><h2 id="oyBaslik">${esc(o.baslik || (top === 1 ? 'Yeni bir yıldızın var!' : 'Yeni yıldızların var!'))}</h2>
+        `<p class="oy-etiket">+${top} yıldız</p><h2 id="oyBaslik">${esc(o.baslik || (top === 1 ? 'Yeni bir yıldızın var!' : rastgele(BILDIR_SOZ)))}</h2>
          <ul class="oy-kalem">${kalemLi(o.kalemler, true)}</ul>${ilerlemeHtml(o.once, 'Bu dönem')}
          <button class="oy-btn" type="button" data-oy="kapat" disabled>Harika!</button>`, {vurgu: '#F6D70C'});
       const bitis = k.kapat();
@@ -324,6 +337,42 @@
       k.d.classList.add('panel-acik');
       await k.bekle(240);
       await kalemleriOyna(k, o.once);
+      hazir(k);
+      await bitis;
+    });
+  }
+
+  /* Çalışma programından düşen sorular.
+     o: {satirlar: [{ad, hedef, once, sonra, alt}], kalanOnce, kalanSonra, cozulen} */
+  function programDus(o) {
+    return sirala(async () => {
+      const tamam = o.kalanSonra <= 0;
+      const k = kabuk('dus', `<div class="oy-m-kutu s-liste">${maskot(PANO)}</div>${tamam ? konfeti() : ''}`,
+        `<p class="oy-etiket">Programından ${o.cozulen} soru düştü</p><h2 id="oyBaslik">${esc(rastgele(tamam ? TAMAM_SOZ : PROGRAM_SOZ))}</h2>
+         <ul class="oy-dus">${o.satirlar.map(s => `<li data-s="${s.sonra}" data-h="${s.hedef}"><div><b>${esc(s.ad)}</b>${s.alt ? `<small>${esc(s.alt)}</small>` : ''}</div>
+           <span class="oy-dus-say"><em>${s.once}</em>/${s.hedef}</span><i><u style="width:${s.once / s.hedef * 100}%"></u></i></li>`).join('')}</ul>
+         <div class="oy-kalan"><small>Bugün kalan</small><b><span class="oy-sayi">${o.kalanOnce}</span> soru</b></div>
+         <p class="oy-ipucu">Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma!</p>
+         <button class="oy-btn" type="button" data-oy="kapat" disabled>${tamam ? 'Süper!' : 'Devam'}</button>`, {vurgu: tamam ? '#F6D70C' : '#4fc0b0', isik: tamam});
+      const bitis = k.kapat();
+      if (!k.atlandi) { const z = setTimeout(() => { if (!k.atlandi) SES.pling(); }, 800); k.zamanlar.add(z); }
+      await k.bekle(1700);
+      k.d.classList.add('panel-acik');
+      await k.bekle(320);
+      let i = 0;
+      for (const li of k.d.querySelectorAll('.oy-dus li')) {
+        await k.bekle(i ? 360 : 80);
+        li.classList.add('gel');
+        li.querySelector('u').style.width = Math.min(100, +li.dataset.s / +li.dataset.h * 100) + '%';
+        say(k, li.querySelector('em'), +li.querySelector('em').textContent, +li.dataset.s, 500);
+        if (!k.atlandi) { SES.ding(i); titret(10); }
+        i++;
+      }
+      k.d.querySelectorAll('.oy-dus li').forEach(li => { li.classList.add('gel'); if (k.atlandi) { li.querySelector('u').style.width = Math.min(100, +li.dataset.s / +li.dataset.h * 100) + '%'; li.querySelector('em').textContent = li.dataset.s; } });
+      await k.bekle(200);
+      say(k, k.d.querySelector('.oy-sayi'), o.kalanOnce, Math.max(0, o.kalanSonra), 700);
+      if (tamam && !k.atlandi) { const z = setTimeout(() => { if (!k.atlandi) SES.fanfar(); }, 500); k.zamanlar.add(z); }
+      await k.bekle(500);
       hazir(k);
       await bitis;
     });
@@ -410,7 +459,7 @@
     setTimeout(() => p.remove(), 3100);
   }
 
-  window.ObirYildiz = {SEVIYE, seviye, rozet, kategori, kutla, bildir, seviyeAtla, tanit, kurallar, pop,
+  window.ObirYildiz = {SEVIYE, seviye, rozet, kategori, kutla, bildir, seviyeAtla, tanit, kurallar, pop, programDus,
     havuzuAc: () => { havuzAcik = true; },   // soru havuzu ekranı yüklenince çağrılır
     bitince: () => sira,        // açık ve sıradaki bütün yıldız ekranları kapanınca çözülür
     ikon: (boy = 18) => (sprite(), `<svg class="oy-ikon" viewBox="0 0 24 24" width="${boy}" height="${boy}" aria-hidden="true"><use href="#oyY" width="24" height="24"/></svg>`)};
