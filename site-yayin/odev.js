@@ -847,6 +847,7 @@
   function temizle() {
     nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman); hvKapat(); hv = null; oneri = null; onAlan.hidden = true; onAlan.innerHTML = '';
     if (pencere.open) pencere.close();
+    if (YZ() && YZ().temizle) YZ().temizle();        // önceki öğrencinin yıldız ekranları kalmasın
     ekraniKapat(); alan.innerHTML = ''; programKapat(); el('odSayiT').hidden = el('odSayiK').hidden = el('odSayiP').hidden = true;
     el('odSekmeler').style.display = 'none'; sekme('deneme');
   }

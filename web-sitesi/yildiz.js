@@ -128,7 +128,20 @@
 
   // ---- ekran sırası ----
   let sira = Promise.resolve();
-  const sirala = f => (sira = sira.then(f, f));
+  let kusak = 0;                                   // çıkışta artar: önceki öğrencinin sıradaki ekranları açılmaz
+  const sirala = f => { const g = kusak, calis = () => g === kusak ? f() : undefined; return (sira = sira.then(calis, calis)); };
+  // sayfa kaydırma kilidi: açık ekran sayısına göre (art arda açılan ekranlar kilidi kalıcı bırakmasın)
+  const acik = new Set();
+  let kilit = 0;
+  const kilitle = () => { if (kilit++ === 0) document.documentElement.style.overflow = 'hidden'; };
+  const coz = () => { kilit = Math.max(0, kilit - 1); if (!kilit) document.documentElement.style.overflow = ''; };
+  // çıkış / yeni giriş: açık bütün yıldız ekranlarını kapatır, sıradakileri iptal eder
+  function temizle() {
+    kusak++;
+    [...acik].forEach(k => { k.son(); k.d.remove(); });
+    document.querySelectorAll('.oy, .oy-pop').forEach(x => x.remove());
+    kilit = 0; document.documentElement.style.overflow = '';
+  }
 
   // ortak kabuk: sahne + panel. atla(): beklemeleri kısaltır, sahneyi son hâline getirir
   function kabuk(tur, sahneHtml, panelHtml, {vurgu = '#F6D70C', isik = false} = {}) {
@@ -142,9 +155,10 @@
       <div class="oy-sahne">${sahneHtml}</div>
       <div class="oy-panel"><div class="oy-kart">${panelHtml}</div></div>`;
     document.body.appendChild(d);
-    const eskiOdak = document.activeElement, eskiTasma = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
+    const eskiOdak = document.activeElement;
+    kilitle();
     const k = {d, atlandi: azHareket(), bitti: null, zamanlar: new Set()};
+    acik.add(k);
     if (k.atlandi) d.classList.add('atla');
     k.bekle = ms => k.atlandi ? Promise.resolve() : new Promise(r => { const z = setTimeout(() => { k.zamanlar.delete(z); r(); }, ms); k.zamanlar.add(z); k.zamanlar.add({r}); });
     k.atla = () => {
@@ -155,10 +169,12 @@
       k.bitti = coz;
     });
     k.son = () => {
+      if (k.kapandi) return; k.kapandi = true;     // iki kez kapanırsa kilit sayacı bozulmasın
       k.atla();
       d.classList.add('cikis');
       document.removeEventListener('keydown', tus, true);
-      setTimeout(() => { d.remove(); document.documentElement.style.overflow = eskiTasma; if (eskiOdak && eskiOdak.focus && document.contains(eskiOdak)) eskiOdak.focus({preventScroll: true}); }, k.atlandi && azHareket() ? 0 : 220);
+      acik.delete(k); coz();
+      setTimeout(() => { d.remove(); if (!acik.size && eskiOdak && eskiOdak.focus && document.contains(eskiOdak)) eskiOdak.focus({preventScroll: true}); }, k.atlandi && azHareket() ? 0 : 220);
       if (k.bitti) k.bitti();
     };
     const tus = e => {
@@ -462,5 +478,6 @@
   window.ObirYildiz = {SEVIYE, seviye, rozet, kategori, kutla, bildir, seviyeAtla, tanit, kurallar, pop, programDus,
     havuzuAc: () => { havuzAcik = true; },   // soru havuzu ekranı yüklenince çağrılır
     bitince: () => sira,        // açık ve sıradaki bütün yıldız ekranları kapanınca çözülür
+    temizle,                    // çıkışta / başka öğrenci girerken
     ikon: (boy = 18) => (sprite(), `<svg class="oy-ikon" viewBox="0 0 24 24" width="${boy}" height="${boy}" aria-hidden="true"><use href="#oyY" width="24" height="24"/></svg>`)};
 })();
