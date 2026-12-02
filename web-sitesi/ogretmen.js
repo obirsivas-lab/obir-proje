@@ -283,7 +283,7 @@
             c.programlar.filter(p => p.gun).slice(0, 12).map(p => `<option value="${esc(p.id)}">Kopyala: ${esc(p.kime.join(', '))} · ${esc(p.hafta.slice(8, 10) + '.' + p.hafta.slice(5, 7))}</option>`).join('')}</select></div></div>
       </div>
       <div class="pb-uyar" id="pbo" hidden></div>
-      <div class="kart"><div class="pb-hafta" id="pbhs"></div><div class="pb-gunler" id="pbg"></div><div id="pbi"></div>
+      <div class="kart"><div class="pb-hafta" id="pbhs"></div><div class="pb-gunler" id="pbg"></div><div id="pbi"></div><div id="pbdl" hidden></div>
         <div class="pb-ekle" id="pbe">${Object.entries(PB_TUR).map(([k, v]) => `<button type="button" data-e="${k}">+ ${v}</button>`).join('')}</div>
         <div class="pb-satir"><div style="flex:1"><label for="pbz">Günün sözü</label><input id="pbz" maxlength="200"></div><div style="flex:1"><label for="pbl">Mola önerisi</label><input id="pbl" maxlength="160"></div></div>
         <div class="pb-top"><span id="pbta"></span><span><b id="pbt">0</b> soru · <span id="pbd"></span></span></div>
@@ -296,9 +296,15 @@
     const satir = (x, j) => `<div class="pb-is"><select data-a="tur" data-j="${j}" aria-label="Tür">${Object.entries(PB_TUR).map(([k, v]) => `<option value="${k}"${k === x.tur ? ' selected' : ''}>${v}</option>`).join('')}</select>
       ${x.tur === 'ders' || x.tur === 'yazili' ? `<select data-a="ders" data-j="${j}" aria-label="Ders">${PB_DERS.map(d => `<option${d === x.ders ? ' selected' : ''}>${d}</option>`).join('')}</select>` : '<span class="pb-bos">—</span>'}
       ${x.tur === 'yazili' ? `<select data-a="ne" data-j="${j}" aria-label="Ne zaman"><option value="yarin"${x.ne !== 'bugun' ? ' selected' : ''}>Yarın yazılı</option><option value="bugun"${x.ne === 'bugun' ? ' selected' : ''}>Bugün yazılı</option></select>`
-        : `<input data-a="konu" data-j="${j}" value="${esc(x.konu || '')}" maxlength="160" placeholder="${{ders: 'Konu (örn. Konu tekrarı)', paragraf: 'Açıklama (isteğe bağlı)', kitap: 'Süre (örn. 30-45 dakika)', odev: 'Açıklama', not: 'Not'}[x.tur]}">`}
+        : `<input data-a="konu" data-j="${j}"${x.tur === 'ders' ? ` list="pbkl${PB_DERS.indexOf(x.ders)}" aria-label="Konu"` : ''} value="${esc(x.konu || '')}" maxlength="160" placeholder="${{ders: 'Konu (örn. Konu tekrarı)', paragraf: 'Açıklama (isteğe bağlı)', kitap: 'Süre (örn. 30-45 dakika)', odev: 'Açıklama', not: 'Not'}[x.tur]}">`}
       ${x.tur === 'ders' || x.tur === 'paragraf' ? `<input type="number" min="0" max="500" data-a="soru" data-j="${j}" value="${+x.soru || ''}" placeholder="Soru" aria-label="Soru sayısı">` : '<span></span>'}
       <button type="button" class="pb-sil" data-sil="${j}" aria-label="Satırı sil">×</button></div>`;
+    const konuListe = () => PB_DERS.map((d, i) => {        // ders satırında konu kutusuna öneriler: hazır ifadeler + deneme analizi + programda kullanılanlar
+      const k = kucukT(d).slice(0, 4), l = new Set(['Konu tekrarı', 'Yeni konu çalışması', 'Eksik konu tekrarı', 'Deneme çözümü']);
+      (B.oneri || []).forEach(o => { if (kucukT(o.ders).startsWith(k) && o.konu) l.add(o.konu); });
+      B.haftalar.flat().forEach(g => g.isler.forEach(x => { if (x.tur === 'ders' && x.ders === d && x.konu) l.add(x.konu); }));
+      return `<datalist id="pbkl${i}">${[...l].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+    }).join('');
     const onizle = () => {
       if (!window.ObirProgram) return;
       const hs = B.haftalar[B.h], sn = sinifNo();
@@ -317,7 +323,7 @@
       el('pbh').querySelectorAll('[data-h]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.h === B.hafta));
       el('pbhs').innerHTML = B.hafta > 1 ? `<div class="secim">${B.haftalar.map((h, i) => `<button type="button" data-hf="${i}" aria-pressed="${i === B.h}">${i + 1}. hafta · ${haftaAralik(h[0].t, h[6].t)}</button>`).join('')}</div>` : '';
       el('pbg').innerHTML = B.haftalar[B.h].map((g, i) => { const d = gn(g.t); return `<button type="button" data-g="${i}" aria-pressed="${i === B.gun}">${GUN[no(d)].slice(0, 3)}<small>${d.getDate()} ${AY[d.getMonth()].slice(0, 3)}</small></button>`; }).join('');
-      el('pbi').innerHTML = aktif().isler.map(satir).join('') || '<p class="pb-bos" style="padding:8px 0">Bu güne görev eklenmedi (dinlenme günü).</p>';
+      el('pbi').innerHTML = (aktif().isler.map(satir).join('') || '<p class="pb-bos" style="padding:8px 0">Bu güne görev eklenmedi (dinlenme günü).</p>'); el('pbdl').innerHTML = konuListe();
       el('pbz').value = aktif().soz; el('pbl').value = aktif().mola;
       topYaz(); onizle();
     };
@@ -329,7 +335,7 @@
         a.kartlar.filter(k => gl.includes(k.grup) && k.ogrenciler.length).forEach(k => { const kk = k.ders + '|' + k.konu; if (!gor.has(kk) && l.length < 5) { gor.add(kk); l.push(k); } });
         el('pbo').hidden = !l.length;
         el('pbo').innerHTML = `<b>Deneme analizi: seçili sınıfların zayıf konuları</b><div class="secim">${l.map((k, i) => `<button type="button" data-on="${i}">+ ${esc(k.ders)} · ${esc(k.konu)} (${k.ogrenciler.length} öğrenci, %${k.ort})</button>`).join('')}</div><p>Dokununca seçili güne “konu tekrarı + 20 soru” olarak eklenir.</p>`;
-        B.oneri = l;
+        B.oneri = l; el('pbdl').innerHTML = konuListe();
       } catch (_) { el('pbo').hidden = true; }
     };
     kimeCiz(); ciz(); oneriGetir();
