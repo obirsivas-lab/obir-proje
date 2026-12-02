@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deneme Sonuçları – Obir Kurs Merkezi</title>
+<title>Öğrenci Portalı – Obir Kurs Merkezi</title>
 <link rel="icon" href="assets/logo-obir.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -228,12 +228,12 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 .kz-sayi{font-size:13px;font-weight:900;text-align:right}
 @media (max-width:560px){.kz-satir{grid-template-columns:1fr 54px 34px;gap:8px}.tum-kz{padding:2px 14px}}
 </style>
-<link rel="stylesheet" href="yildiz.css?v=2">
 <link rel="stylesheet" href="program-sablon.css?v=1">
+<link rel="stylesheet" href="yildiz.css?v=2">
 <link rel="stylesheet" href="odev.css?v=8">
 </head>
 <body>
-<div class="taslak-bant" id="ornekBant" style="display:none">ÖRNEK EKRAN · Veriler örnektir · Obir velileri çocuklarının tüm deneme sonuçlarını burada görür · <a href="index.html#iletisim" style="text-decoration:underline;font-weight:900">Bilgi alın</a></div>
+<div class="taslak-bant" id="ornekBant" style="display:none">ÖRNEK EKRAN · Veriler örnektir · Obir velileri ve öğrencileri deneme sonuçlarını, ödevleri ve çalışma programını burada görür · <a href="index.html#iletisim" style="text-decoration:underline;font-weight:900">Bilgi alın</a></div>
 
 <!-- ============ GİRİŞ ============ -->
 <section id="giris">
@@ -241,8 +241,8 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
   <div class="giris-kart">
     <img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi">
     <form class="giris-kutu" id="girisForm" novalidate>
-      <h1>Deneme Sonuçları</h1>
-      <p class="alt">Deneme sonuçlarını, ödevleri ve gelişimi görmek için öğrencinin bilgilerini girin.</p>
+      <h1>Öğrenci Portalı</h1>
+      <p class="alt">Veli ve öğrenci girişi. Deneme sonuçları, ödevler, çalışma programı ve soru havuzu için öğrencinin bilgilerini girin.</p>
       <div class="alan" id="alanTc">
         <label for="tc">Öğrencinin T.C. Kimlik Numarası</label>
         <input id="tc" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="11 haneli numara">
@@ -792,8 +792,8 @@ function pdfIndir(e){ e.preventDefault(); alert('Örnek ekran: gerçek portalda 
 // ?ornek ile gelindiyse (reklam / ana sayfa bağlantısı) örnek ekranı doğrudan aç
 if(new URLSearchParams(location.search).has('ornek')) $('ornekGiris').click();
 </script>
-<script defer src="yildiz.js?v=4"></script>
 <script defer src="program-sablon.js?v=1"></script>
+<script defer src="yildiz.js?v=4"></script>
 <script defer src="odev.js?v=12"></script>
 <script defer src="sayac.js?v=1"></script>
 </body>
