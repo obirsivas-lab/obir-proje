@@ -27,7 +27,7 @@ function sorumlu($o, $oid, $grup, $gecti) {
 }
 
 // Öğrenciye gösterilecek sonuç. Doğru cevap: yalnız süre dolunca, soru doğruysa ya da öğrenci düzelttiyse.
-function sonuc_gorunumu($o, $test, $y) {
+function sonuc_gorunumu($id, $o, $test, $y) {
     $acik = bitti_mi($o);
     $satir = [];
     foreach ($test['sorular'] as $i => $s) {
@@ -45,6 +45,8 @@ function sonuc_gorunumu($o, $test, $y) {
     }
     $v = ['cevaplarAcik' => $acik, 'bitis' => $o['bitis'], 'satir' => $satir];
     foreach (['dogru', 'yarim', 'yanlis', 'bos', 'bekliyor', 'yuzde', 'ilkYuzde', 'duzeltilen', 'gonderildi'] as $x) $v[$x] = $y[$x] ?? null;
+    $v['duzHata'] = $y['duzHata'] ?? degerlendir($test, $y)['duzHata'];
+    $v['yildiz'] = yildiz_test($id, $o['bitis'] ?? '', $o['baslik'] ?? '', $y, $test);
     return $v;
 }
 function soru_gorunumu($test) {
@@ -70,7 +72,7 @@ $islem = (string)($_POST['islem'] ?? 'liste');
 
 if ($islem === 'liste') {
     $bugun = date('Y-m-d');
-    $kitap = []; $online = []; $program = [];
+    $kitap = []; $online = []; $program = []; $yildiz = []; $haftaDurum = [];
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
         if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || ($o['verildi'] ?? '') > $bugun) continue;   // ileri tarihli ödev günü gelince görünür
@@ -80,6 +82,8 @@ if ($islem === 'liste') {
             $durum = is_array($kontrol) ? ($kontrol[$oid] ?? null) : null;
             if ($durum === null && !sorumlu($o, $oid, $grup, ($o['kontrol'] ?? '') < $bugun)) continue;
             $kitap[] = $ortak + ['kitap' => $o['kitap'] ?? '', 'bolum' => $o['bolum'] ?? '', 'kontrol' => $o['kontrol'] ?? '', 'durum' => $durum];
+            $yildiz = array_merge($yildiz, yildiz_kitap($id, $o['kontrol'] ?? '', $o['kitap'] ?? '', $durum));
+            if ($durum !== 'gelmedi' && tarih_mi($o['kontrol'] ?? '')) $haftaDurum[pazartesi($o['kontrol'])][] = $durum === null ? null : ($durum === 'yapti' ? 1 : 0);
         } elseif (($o['tur'] ?? '') === 'online') {
             $y = json_oku(yanit_yolu($id, $oid), []);
             if (!is_array($y)) $y = [];
@@ -90,6 +94,12 @@ if ($islem === 'liste') {
             elseif (bitti_mi($o)) $r += ['durum' => 'suresi'];
             else $r += ['durum' => 'bekliyor', 'isaretli' => count($y['taslak'] ?? [])];
             $online[] = $r;
+            if (!empty($y['gonderildi'])) {
+                // eski kayıtta düzeltme hatası sayısı yoksa test bir kez okunur
+                $tst = !isset($y['duzHata']) && (int)($y['duzeltilen'] ?? 0) > 0 ? json_oku($k . '/test/' . $id . '.json', null) : null;
+                $yildiz = array_merge($yildiz, yildiz_test($id, $r['bitis'], $r['baslik'], $y, $tst));
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}/', $r['bitis'])) $haftaDurum[pazartesi($r['bitis'])][] = ['yapildi' => 1, 'suresi' => 0, 'bekliyor' => null][$r['durum']];
         } elseif (($o['tur'] ?? '') === 'program') {
             $sonuc = json_oku($k . '/program/' . $id . '.json', []);
             $y = is_array($sonuc) ? ($sonuc[$oid] ?? null) : null;
@@ -110,7 +120,11 @@ if ($islem === 'liste') {
     usort($program, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
     usort($kitap, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
-    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program] + ders_ve_devam($oid, $grup));
+    foreach ($program as $x) $yildiz = array_merge($yildiz, yildiz_program($x['id'], $x['hafta'], $x['baslik'], $x['sonuc']));
+    $yildiz = array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
+    // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program,
+           'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
 }
 
 // ---- bundan sonrası tek bir online testle ilgili ----
@@ -151,7 +165,7 @@ if (!$yapildi && !sorumlu($o, $oid, $grup, bitti_mi($o))) ret('Ödev bulunamadı
 $bilgi = ['id' => $id, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'kaynak' => $test['kaynak'] ?? '', 'bitis' => $o['bitis'], 'sayfa' => in_array($test['bicim'] ?? '', ['sayfa', 'soru'], true) ? (int)$test['sayfa'] : 0, 'bicim' => $test['bicim'] ?? ''];
 
 if ($islem === 'ac') {
-    if ($yapildi) tamam(['test' => $bilgi, 'sorular' => soru_gorunumu($test), 'sonuc' => sonuc_gorunumu($o, $test, $y)]);
+    if ($yapildi) tamam(['test' => $bilgi, 'sorular' => soru_gorunumu($test), 'sonuc' => sonuc_gorunumu($id, $o, $test, $y)]);
     if (bitti_mi($o)) ret('Bu testin süresi doldu.', 403);
     if (empty($y['basladi'])) { $y['basladi'] = date('c'); $y['taslak'] = []; if (!json_yaz($yol, $y)) ret('Şu an kaydedilemiyor. Lütfen biraz sonra tekrar deneyin.', 500); }
     tamam(['test' => $bilgi, 'sorular' => soru_gorunumu($test), 'taslak' => (object)($y['taslak'] ?? [])]);
@@ -165,13 +179,13 @@ if ($islem === 'taslak') {
     tamam(['kayitli' => count($y['taslak'])]);
 }
 if ($islem === 'bitir') {
-    if ($yapildi) tamam(['sonuc' => sonuc_gorunumu($o, $test, $y)]);   // çift dokunma: ilk gönderim geçerli
+    if ($yapildi) tamam(['sonuc' => sonuc_gorunumu($id, $o, $test, $y)]);   // çift dokunma: ilk gönderim geçerli
     if (bitti_mi($o)) ret('Bu testin süresi doldu.', 403);
     $c = cevaplari_al($test);
     if (!$c) ret('En az bir soruyu cevaplayın.');
     $y = degerlendir($test, ['basladi' => $y['basladi'] ?? date('c'), 'gonderildi' => date('c'), 'cevap' => $c, 'duzeltme' => [], 'puan' => []]);
     if (!json_yaz($yol, $y)) ret('Gönderilemedi. Lütfen tekrar deneyin.', 500);
-    tamam(['sonuc' => sonuc_gorunumu($o, $test, $y)]);
+    tamam(['sonuc' => sonuc_gorunumu($id, $o, $test, $y)]);
 }
 if ($islem === 'duzelt') {                 // yanlış ya da boş soruya bir düzeltme hakkı (düzeltilen soru yarım puan getirir)
     if (!$yapildi) ret('Önce testi bitirin.', 409);
@@ -190,6 +204,6 @@ if ($islem === 'duzelt') {                 // yanlış ya da boş soruya bir dü
     $y['duzeltme'][$s] = $h;
     $y = degerlendir($test, $y);
     if (!json_yaz($yol, $y)) ret('Kaydedilemedi.', 500);
-    tamam(['sonuc' => sonuc_gorunumu($o, $test, $y)]);
+    tamam(['sonuc' => sonuc_gorunumu($id, $o, $test, $y)]);
 }
 ret('Geçersiz istek.');

@@ -21,6 +21,80 @@
 
   let oturum = '', nesil = 0, veri = null, t = null, zaman = null, sonKayit = Promise.resolve();
 
+  // ---- Obir Yıldız (kurallar sunucuda; çizim ve kutlama yildiz.js'te) ----
+  // Kalem: {k, y, ad, t (ödevin son günü), ref}. Dönem ve hafta toplamı t'ye göre. Bu cihazda kutlananlar localStorage'da (öğrenci başına).
+  const YZ = () => window.ObirYildiz || null;
+  const yVar = () => !!(YZ() && veri && veri.yildiz && veri.yildiz.kim);
+  const ykal = () => (veri && veri.yildiz && veri.yildiz.kalemler) || [];
+  const ytop = l => l.reduce((a, k) => a + k.y, 0);
+  const ybuDonem = l => l.filter(k => donem(k.t) === donem(veri.bugun));
+  const ydonem = () => ytop(ybuDonem(ykal()));
+  const yodev = id => ykal().filter(k => k.k.startsWith(id + ':'));
+  const yAnahtar = () => 'obir-yildiz-' + veri.yildiz.kim;
+  // null: hiç kayıt yok (ilk tanışma) · undefined: tarayıcı kayıt tutmuyor (bildirim gösterilmez)
+  function yOku() { try { const v = JSON.parse(localStorage.getItem(yAnahtar()) || 'null'); return v && v.g ? v : null; } catch (_) { return undefined; } }
+  function yYaz(v) { try { localStorage.setItem(yAnahtar(), JSON.stringify(v)); return true; } catch (_) { return false; } }
+  const yCip = id => { const n = ytop(yodev(id)); return yVar() && n ? `<span class="oy-cip" title="Bu ödevden kazandığın yıldız">${YZ().ikon(15)}${n}</span>` : ''; };
+  function yildizKart() {
+    if (!yVar()) return '';
+    const Y = YZ(), n = ydonem(), s = Y.seviye(n), bh = hafta(veri.bugun), tum = ytop(ykal());
+    const hf = ytop(ykal().filter(k => hafta(k.t) === bh));
+    return `<section class="oyp" aria-label="Obir Yıldız"><div class="oyp-rozet">${Y.rozet(s.i, 64)}</div><div class="oyp-orta"><small>Obir Yıldız · ${donem(veri.bugun).slice(-1)}. dönem</small>
+      <div class="oyp-sayi">${Y.ikon(28)}${n}<span>${esc(s.ad)}</span></div><div class="oyp-cubuk" role="progressbar" aria-label="Sonraki seviye" aria-valuenow="${Math.round(s.oran * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${s.oran * 100}%"></i></div>
+      <small>${s.sonraki ? `${esc(s.sonraki.ad)} seviyesine ${s.kalan} yıldız kaldı` : 'En üst seviyedesin!'}${tum > n ? ` · Toplam ${tum}` : ''}</small></div>
+      <div class="oyp-yan"><div class="oyp-hafta"><b>+${hf}</b><small>bu hafta</small></div><button class="oyp-btn" type="button" data-yildiz-kural>Nasıl kazanırım?</button></div></section>`;
+  }
+  function yildizOzet(s) {
+    if (!yVar() || !s.yildiz) return '';
+    const kalan = (s.duzHata || 0) - (s.duzeltilen || 0);
+    const ip = [s.bekliyor ? 'Yazılı cevapların değerlendirilince başarı yıldızın eklenir.' : '',
+                kalan > 0 && !s.cevaplarAcik ? `${kalan} hatanı daha düzeltirsen +1 yıldız kazanırsın.` : ''].filter(Boolean);
+    return `<section class="oy-test"><div class="oy-test-ust"><h4>${YZ().ikon(22)} Bu testten ${ytop(s.yildiz)} yıldız</h4><button type="button" data-g="kutlama">Kutlamayı izle</button></div>
+      <ul>${s.yildiz.map(k => `<li><span>${esc(k.ad)}</span><b>+${k.y}</b></li>`).join('')}</ul>${ip.map(x => `<p>${x}</p>`).join('')}</section>`;
+  }
+  // seviye atlandıysa kutla (yalnız aynı dönem içinde)
+  async function ySeviye(v, n) {
+    if (!v || v.d !== donem(veri.bugun)) return;
+    const sev = YZ().seviye(n).i;
+    if (sev > v.s) { v.s = sev; yYaz(v); await YZ().seviyeAtla(sev); }
+  }
+  // bir testin yıldızlarını yenisiyle değiştirir; artışları döndürür
+  function yTestGuncelle(id, yeniler) {
+    const e = {}; yodev(id).forEach(k => e[k.k] = k.y);
+    veri.yildiz.kalemler = ykal().filter(k => !k.k.startsWith(id + ':')).concat(yeniler);
+    const v = yOku();
+    if (v) { yeniler.forEach(k => v.g[k.k] = Math.max(v.g[k.k] || 0, k.y)); yYaz(v); }   // burada kutlanan, girişte ayrıca bildirilmesin
+    return {v, artis: yeniler.filter(k => (e[k.k] || 0) < k.y).map(k => ({...k, y: k.y - (e[k.k] || 0)}))};
+  }
+  async function yildizKutla(id, s, tekrar) {
+    if (!yVar() || !s || !s.yildiz) return;
+    if (tekrar) { const n = ydonem(); await YZ().kutla({sonuc: s, kalemler: s.yildiz, once: n - ytop(ybuDonem(s.yildiz)), sonra: n, tekrar: true}); return; }
+    const once = ydonem(), {v} = yTestGuncelle(id, s.yildiz), sonra = ydonem();
+    await YZ().kutla({sonuc: s, kalemler: s.yildiz, once, sonra});
+    await ySeviye(v, sonra);
+  }
+  async function yildizDuzelt(id, eski, s) {
+    if (!yVar() || !s.yildiz) return;
+    const once = ydonem(), {v, artis} = yTestGuncelle(id, s.yildiz), sonra = ydonem();
+    const kalan = (s.duzHata || 0) - (s.duzeltilen || 0);
+    if (artis.length) { await YZ().bildir({kalemler: artis, once, sonra, baslik: 'Hepsini düzelttin!'}); await ySeviye(v, sonra); }
+    else if ((s.duzeltilen || 0) > (eski.duzeltilen || 0) && kalan > 0 && !s.cevaplarAcik) YZ().pop(`Düzelttin! ${kalan} hata daha düzelirse +1 yıldız`);
+  }
+  // girişte: ilk tanışma, başka yoldan gelen yeni yıldızlar (kitap kontrolü, tam hafta, değerlendirilen yazılı) ve seviye
+  async function yildizBildir() {
+    if (!yVar()) return;
+    const v = yOku(); if (v === undefined) return;
+    const l = ykal(), d = donem(veri.bugun), n = ydonem(), sev = YZ().seviye(n).i, g = {};
+    l.forEach(k => g[k.k] = k.y);
+    if (!v) { if (yYaz({g, d, s: sev})) { await YZ().tanit({toplam: n}); await YZ().bitince(); } return; }
+    const yeni = l.filter(k => (v.g[k.k] || 0) < k.y).map(k => ({...k, y: k.y - (v.g[k.k] || 0)}));
+    const v2 = {g: {...v.g, ...g}, d, s: v.d === d ? v.s : sev};
+    yYaz(v2);
+    if (yeni.length) await YZ().bildir({kalemler: yeni, once: n - ytop(ybuDonem(yeni)), sonra: n});
+    await ySeviye(v2, n);
+    await YZ().bitince();
+  }
+
   async function iste(islem, ek = {}) {
     const v = new FormData();
     v.append('oturum', oturum); v.append('islem', islem);
@@ -115,12 +189,12 @@
       : o.durum === 'suresi' ? `Süresi ${bitisYaz(o.bitis)} itibarıyla doldu` : `${o.soru} soru · Son gün ${bitisYaz(o.bitis)}`;
     const d = o.durum === 'suresi' ? '' : `<button class="od-btn ${o.durum === 'bekliyor' ? 'sari' : 'sade'}" type="button" data-ac="${esc(o.id)}">${
       o.durum === 'yapildi' ? 'Sonucu incele' : o.isaretli ? `Devam et (${o.isaretli}/${o.soru})` : 'Teste başla'}</button>`;
-    return `<article class="od-kart ${o.durum}"><div class="od-ust"><div><div class="od-ders">${esc(o.ders)}</div><h5>${esc(o.baslik)}</h5></div>${r}</div><p>${alt}</p>${o.not ? `<p>${esc(o.not)}</p>` : ''}${d}</article>`;
+    return `<article class="od-kart ${o.durum}"><div class="od-ust"><div><div class="od-ders">${esc(o.ders)}</div><h5>${esc(o.baslik)}</h5>${o.durum === 'yapildi' ? yCip(o.id) : ''}</div>${r}</div><p>${alt}</p>${o.not ? `<p>${esc(o.not)}</p>` : ''}${d}</article>`;
   }
   function kitapKart(o) {
     const bekler = !o.durum && o.kontrol >= veri.bugun;
     const r = o.durum ? ROZET[o.durum] : bekler ? ['Bekliyor', 'orta'] : ['Kontrol sonucu bekleniyor', ''];
-    return `<article class="od-kart ${bekler ? 'bekliyor' : o.durum === 'yapmadi' ? 'suresi' : ''}"><div class="od-ust"><div><div class="od-ders">${esc(o.ders)}</div><h5>${esc(o.kitap)}</h5></div><span class="od-rozet ${r[1]}">${r[0]}</span></div>
+    return `<article class="od-kart ${bekler ? 'bekliyor' : o.durum === 'yapmadi' ? 'suresi' : ''}"><div class="od-ust"><div><div class="od-ders">${esc(o.ders)}</div><h5>${esc(o.kitap)}</h5>${o.durum === 'yapti' ? yCip(o.id) : ''}</div><span class="od-rozet ${r[1]}">${r[0]}</span></div>
       <p><b>${esc(o.bolum)}</b></p>${o.not ? `<p>${esc(o.not)}</p>` : ''}<p>Verildi: ${tarih(o.verildi)} · Kontrol: ${tarih(o.kontrol)}</p></article>`;
   }
   function haftalar(liste, kart, bitti, bos) {
@@ -244,11 +318,13 @@
     [['odSayiP', yeniProgram().length], ['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
     if (acikSekme === 'ders') { alan.innerHTML = dersCiz(); return; }
     if (acikSekme === 'program') { alan.innerHTML = programCiz(); return; }
-    alan.innerHTML = ozet() + (acikSekme === 'kitap'
+    alan.innerHTML = yildizKart() + ozet() + (acikSekme === 'kitap'
       ? haftalar(veri.kitap, kitapKart, kitaplar(), 'Henüz kitap ödevi verilmedi.')
       : haftalar(veri.online, testKart, testler(), 'Henüz test verilmedi.'));
   }
   alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); const pb = e.target.closest('[data-prog]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-dgun]')) { dersGun = +e.target.closest('[data-dgun]').dataset.dgun; listeCiz(); alan.querySelector(`[data-dgun="${dersGun}"]`).focus({preventScroll: true}); } else if (e.target.closest('[data-gun]')) { const x = e.target.closest('[data-gun]').dataset.gun; seciliGun = x; listeCiz(); alan.querySelector(`[data-gun="${x}"]`).focus({preventScroll: true}); } else if (pb) programAc(pb.dataset.prog, pb); else if (e.target.closest('[data-rnd]')) el('rndAc').click(); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
+
+  alan.addEventListener('click', e => { if (e.target.closest('[data-yildiz-kural]') && yVar()) YZ().kurallar(ydonem()); });
 
   async function listeGetir(uyar) {
     try {
@@ -257,6 +333,9 @@
       veri = {program: [], dersler: [], devam: {}, ...c};
       el('odSekmeler').style.display = '';
       listeCiz();
+      const benim = nesil;
+      await yildizBildir();                            // yıldız ekranları önce, bekleyen ödev penceresi sonra
+      if (benim !== nesil || !veri) return;
       if (uyar && (bekleyenOnline().length || bekleyenKitap().length || yeniProgram().length)) uyariAc();
     } catch (h) {
       if (!h.message) return;
@@ -412,7 +491,7 @@
     const ks = Object.keys(tekrar);
     const bas = s.yuzde === null ? 'Cevapların bize ulaştı' : s.yuzde === 100 ? 'Hepsi doğru, harika!' : s.yuzde >= 70 ? 'Çok iyi iş çıkardın' : s.yuzde >= 50 ? 'İyi gidiyorsun' : 'Tekrarla daha iyi olacak';
     return `<div class="odt-karne"><div class="odt-halka" style="--y:${s.yuzde || 0}"><span>${s.yuzde === null ? '–' : '%' + s.yuzde}</span></div><div><h3>${bas}</h3><p>${s.dogru} doğru · ${s.yarim ? s.yarim + ' yarım · ' : ''}${s.yanlis} yanlış · ${s.bos} boş</p>${s.duzeltilen ? `<p>${s.duzeltilen} soru düzelttin: %${s.ilkYuzde} → %${s.yuzde}</p>` : ''}${s.bekliyor ? `<p>${s.bekliyor} yazılı cevabın değerlendiriliyor; başarı yüzden sonra güncellenir.</p>` : ''}</div></div>
-      ${ks.length ? `<div class="odt-tekrar"><h4>Tekrar etmen gereken kazanımlar</h4><ul>${ks.map(k => `<li>${esc(k)}<small>${tekrar[k].join(', ')}. soru</small></li>`).join('')}</ul></div>
+      ${yildizOzet(s)}${ks.length ? `<div class="odt-tekrar"><h4>Tekrar etmen gereken kazanımlar</h4><ul>${ks.map(k => `<li>${esc(k)}<small>${tekrar[k].join(', ')}. soru</small></li>`).join('')}</ul></div>
       <p class="od-kutu">${s.cevaplarAcik ? 'Soru numaralarına dokunarak doğru cevapları ve çözümleri görebilirsin.' : `Kırmızı ve gri numaralara dokun: her yanlış ya da boş soru için bir düzeltme hakkın var (açık uçlu sorular hariç). Düzelttiğin her soru yarım puan kazandırır. Doğru cevapların tamamı ${bitisYaz(s.bitis)} itibarıyla açılacak.`}</p>` : ''}`;
   }
   function testCiz(yukari = true) {
@@ -452,7 +531,7 @@
     }
     if (e.target.closest('#odtDuzelt') && t.duzelt) {
       const b = e.target.closest('#odtDuzelt'); b.disabled = true;
-      try { const c = await iste('duzelt', {id: t.id, soru: t.i + 1, cevap: t.duzelt}); t.sonuc = c.sonuc; t.duzelt = null; testCiz(false); }
+      try { const c = await iste('duzelt', {id: t.id, soru: t.i + 1, cevap: t.duzelt}); const eski = t.sonuc; t.sonuc = c.sonuc; t.duzelt = null; testCiz(false); yildizDuzelt(t.id, eski, c.sonuc); }
       catch (h) { if (h.message && t) { await sor('Gönderilemedi', h.message, 'Tamam', 'Kapat'); b.disabled = false; } }
       return;
     }
@@ -461,6 +540,7 @@
     else if (g.dataset.g === 'ileri') git(t.i + 1);
     else if (g.dataset.g === 'kapat') testKapat();
     else if (g.dataset.g === 'bitir') bitir(g);
+    else if (g.dataset.g === 'kutlama') yildizKutla(t.id, t.sonuc, true);
   });
   // yazarken ekran yeniden çizilmez (imleç kaybolmasın)
   test.addEventListener('input', e => {
@@ -483,6 +563,7 @@
     try {
       const c = await iste('bitir', {id: t.id, cevaplar: JSON.stringify(t.cevap)});
       t.sonuc = c.sonuc; t.degisti = false; t.i = -1; testCiz();
+      yildizKutla(t.id, t.sonuc);
     } catch (h) { if (h.message && t) { durumYaz(h.message, true); b.disabled = false; } }
   }
   pencere.addEventListener('cancel', () => {});

@@ -160,16 +160,87 @@ function soru_durumu($s, $y, $n) {
 // Sayıları ve başarı yüzdesini hesaplar. Henüz değerlendirilmemiş cevaplar yüzdeye girmez.
 function degerlendir($test, array $y) {
     $say = ['dogru' => 0, 'yarim' => 0, 'yanlis' => 0, 'bos' => 0, 'bekliyor' => 0];
-    $dz = 0;
+    $dz = 0; $duzHata = 0;
     foreach ($test['sorular'] as $i => $s) {
         $n = (string)($i + 1);
         $d = soru_durumu($s, $y, $n);
         $say[$d]++;
+        if (($d === 'yanlis' || $d === 'bos') && tip($s) !== 'acik') $duzHata++;      // düzeltme hakkı olan hatalar
         if (($d === 'yanlis' || $d === 'bos') && isset($y['duzeltme'][$n]) && dogru_mu($s, $y['duzeltme'][$n])) $dz++;
     }
     $payda = count($test['sorular']) - $say['bekliyor'];
     // düzeltilen soru yarım puan getirir; ilk seferde doğru yapmak hep daha değerlidir
     $ham = $say['dogru'] + $say['yarim'] / 2;
     $oran = function ($x) use ($payda) { return $payda ? (int)round($x * 100 / $payda) : null; };
-    return array_merge($y, $say, ['duzeltilen' => $dz, 'ilkYuzde' => $oran($ham), 'yuzde' => $oran($ham + $dz / 2)]);
+    return array_merge($y, $say, ['duzeltilen' => $dz, 'duzHata' => $duzHata, 'ilkYuzde' => $oran($ham), 'yuzde' => $oran($ham + $dz / 2)]);
+}
+
+// ---- Obir Yıldız ----  Yıldızlar saklanmaz; her seferinde kayıtlı sonuçlardan hesaplanır (kurallar değişirse geçmiş de tutarlı olur).
+// Kalem: k (benzersiz anahtar), y (yıldız), ad, t (ödevin son günü: hafta ve dönem buna göre), ref (ödevin adı)
+// Online test: teslim +1 · ilk denemede %70+ +1, %85+ +2, hatasız +3 (yazılı cevaplar değerlendirilince) · hataların hepsi düzeltildi +1
+function yildiz_test($id, $tarih, $ref, array $y, $test = null) {
+    if (empty($y['gonderildi'])) return [];
+    $tarih = substr((string)$tarih, 0, 10);
+    $kalem = function ($ek, $n, $ad) use ($id, $tarih, $ref) { return ['k' => $id . ':' . $ek, 'y' => $n, 'ad' => $ad, 't' => $tarih, 'ref' => (string)$ref]; };
+    $l = [$kalem('teslim', 1, 'Testi teslim ettin')];
+    $hata = (int)($y['yanlis'] ?? 0) + (int)($y['bos'] ?? 0) + (int)($y['yarim'] ?? 0);
+    if ((int)($y['bekliyor'] ?? 0) === 0 && isset($y['ilkYuzde'])) {
+        $p = (int)$y['ilkYuzde'];
+        $b = $hata === 0 ? [3, 'Kusursuz: hepsi doğru'] : ($p >= 85 ? [2, 'İlk denemede %85 ve üstü'] : ($p >= 70 ? [1, 'İlk denemede %70 ve üstü'] : null));
+        if ($b) $l[] = $kalem('basari', $b[0], $b[1]);
+    }
+    $dz = (int)($y['duzeltilen'] ?? 0);
+    if ($dz > 0) {
+        $h = $y['duzHata'] ?? (is_array($test) ? degerlendir($test, $y)['duzHata'] : null);   // eski kayıtlarda alan yok
+        if ($h !== null && $dz >= (int)$h) $l[] = $kalem('duzelt', 1, 'Hatalarının hepsini düzelttin');
+    }
+    return $l;
+}
+function yildiz_kitap($id, $tarih, $ref, $durum) {
+    return $durum === 'yapti' ? [['k' => $id . ':kitap', 'y' => 1, 'ad' => 'Kitap ödevini yaptın', 't' => substr((string)$tarih, 0, 10), 'ref' => (string)$ref]] : [];
+}
+// Rehberlik programı: kontrol yüzdesine göre (%50+ +1, %75+ +2, %90+ +3). 8. sınıflarda kontrol haftalık, diğerlerinde 2 haftada bir;
+// yıldız her kontrol edilen program için bir kez verilir. Derse gelinmeyen ya da henüz kontrol edilmeyen program yıldız getirmez.
+function yildiz_program($id, $hafta, $ref, $sonuc) {
+    if (!is_int($sonuc) && !is_float($sonuc)) return [];
+    $p = (int)$sonuc;
+    $n = $p >= 90 ? 3 : ($p >= 75 ? 2 : ($p >= 50 ? 1 : 0));
+    return $n ? [['k' => $id . ':program', 'y' => $n, 'ad' => 'Çalışma programının %' . $p . ' kadarını yaptın', 't' => hafta_sonu($hafta) ?: substr((string)$hafta, 0, 10), 'ref' => (string)$ref]] : [];
+}
+
+// Soru havuzu (öğrenci ekranı açılınca bağlanacak): ödevden daha zor kazanılır.
+// Yalnız İLK kez DOĞRU çözülen sorular sayılır (aynı soruyu tekrar çözmek, yanlış ya da boş sayılmaz).
+// Her 15 doğru = +1 yıldız; günde en çok 4 havuz yıldızı. Kısa testler tek başına yıldız getirmez, sayaç dönem boyunca birikir.
+// $dogrular: ilk kez doğru çözülen her soru için çözüldüğü gün ('Y-m-d'), herhangi bir sırada.
+const HAVUZ_ESIK = 15, HAVUZ_GUNLUK = 4;
+function yildiz_havuz(array $dogrular) {
+    sort($dogrular);
+    $l = []; $say = 0; $gunde = [];
+    foreach ($dogrular as $g) {
+        if (++$say < HAVUZ_ESIK) continue;
+        $say = 0;
+        if (($gunde[$g] ?? 0) >= HAVUZ_GUNLUK) continue;      // o günün sınırı dolduysa bu 20 soru yıldızsız geçer
+        $gunde[$g] = ($gunde[$g] ?? 0) + 1;
+        $l[] = ['k' => 'havuz:' . (count($l) + 1), 'y' => 1, 'ad' => HAVUZ_ESIK . ' soruyu doğru çözdün', 't' => $g, 'ref' => 'Soru havuzu'];
+    }
+    return $l;
+}
+
+// ödev haftası: son günün bulunduğu Pazartesi–Pazar
+function pazartesi($t) { $z = strtotime(substr((string)$t, 0, 10) . ' 12:00'); return date('Y-m-d', strtotime('-' . ((int)date('N', $z) - 1) . ' days', $z)); }
+function hafta_yaz($pzt) {
+    $AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    $a = strtotime($pzt . ' 12:00'); $b = strtotime('+6 days', $a);
+    return date('j', $a) . (date('n', $a) === date('n', $b) ? '' : ' ' . $AY[date('n', $a) - 1]) . ' – ' . date('j', $b) . ' ' . $AY[date('n', $b) - 1];
+}
+// Tam hafta: biten bir ödev haftasındaki bütün testler ve kitap ödevleri tam yapıldıysa +2.
+// $durumlar: [pazartesi => [1 yapıldı | 0 yapılmadı | null sonuç bekleniyor, ...]] (derse gelinmeyen kitap ödevi hiç eklenmez)
+function yildiz_hafta(array $durumlar, $bugun) {
+    $l = [];
+    foreach ($durumlar as $h => $d) {
+        $pazar = date('Y-m-d', strtotime($h . ' +6 days'));
+        if (!$d || $pazar >= $bugun || in_array(0, $d, true) || in_array(null, $d, true)) continue;
+        $l[] = ['k' => 'hafta:' . $h, 'y' => 2, 'ad' => 'Tam hafta: bütün ödevler yapıldı', 't' => $pazar, 'ref' => hafta_yaz($h) . ' ödev haftası'];
+    }
+    return $l;
 }
