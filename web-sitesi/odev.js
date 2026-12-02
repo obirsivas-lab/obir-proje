@@ -95,7 +95,22 @@
     await YZ().bitince();
   }
 
+  // "Örnek öğrenciyle dene": istekler ağa gitmez, odev-ornek.js'teki örnek veriden cevaplanır (dosya yalnız bu modda yüklenir)
+  let ornekYukle = null;
+  async function ornekIste(islem, ek) {
+    if (!window.ObirOrnek) {
+      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=1'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
+      await ornekYukle;
+    }
+    const benim = nesil;
+    await new Promise(r => setTimeout(r, 120));        // gerçek istek gibi kısa bekleme
+    if (benim !== nesil) throw new Error('');
+    const c = JSON.parse(JSON.stringify(window.ObirOrnek(islem, ek)));
+    if (!c.ok) throw new Error(c.mesaj || 'Bir sorun oluştu.');
+    return c;
+  }
   async function iste(islem, ek = {}) {
+    if (oturum === 'ornek') return ornekIste(islem, ek);
     const v = new FormData();
     v.append('oturum', oturum); v.append('islem', islem);
     for (const k in ek) v.append(k, ek[k]);
@@ -829,4 +844,6 @@
   }
   window.addEventListener('obir-giris', e => { temizle(); oturum = e.detail || ''; if (oturum) listeGetir(true); });
   window.addEventListener('obir-cikis', temizle);
+  // sonuc.html?ornek=1: örnek giriş bu dosya yüklenmeden (defer) yapılmış olabilir; olay kaçtıysa burada başlat
+  try { if (typeof ornekMod !== 'undefined' && ornekMod && panel.classList.contains('acik') && !oturum) { oturum = 'ornek'; listeGetir(true); } } catch (_) {}
 })();
