@@ -80,6 +80,7 @@
     if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['analiz', 'Deneme Analizi']);
     if (r.includes('rehberlik') || r.includes('yonetim')) s.push(['prg', 'Çalışma Programı']);
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
+    if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
     kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/logo-obir.png" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
@@ -108,7 +109,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -1128,6 +1129,27 @@
       ic().innerHTML = `<h2 class="bas">Eksik ödevler</h2><p style="font-weight:800;margin:-6px 0 12px">${esc(c.haftaAd)} · ${c.gecti ? 'Pazartesi 12.00 geçti' : 'Son yükleme Pazartesi 12.00'}</p>${ek.length ? '' : '<div class="bos">Tüm ödevler yüklenmiş.</div>'}
         ${c.ogretmenler.map(o => `<details class="kart"${o.eksik ? ' open' : ''}><summary class="eks">${foto(o, 'kucuk')}<b>${esc(o.ad)}</b><span class="rozet ${o.eksik ? 'kotu' : 'iyi'}">${o.eksik ? `${o.eksik} eksik` : 'Tamam'}</span></summary>${o.satir.map(s => `<div class="eks-s"><div><b>${esc(s.sinif)}</b><small>${esc(s.ders)}</small></div><div>Kitap ${im(s.kitap)}</div><div>Test ${im(s.test)}</div></div>`).join('')}</details>`).join('')}
         <p style="font-weight:700;font-size:13.5px;color:#55555d">Kontrolü ya da son günü bu haftaya denk gelen ödevler sayılır. Pazartesi 12.00'den sonra yüklenenler "Geç" görünür. Mantık ve Okuduğunu Anlama dersleri kapsam dışı.</p>`;
+      ic().onclick = null;
+    } catch (h) { hataCiz(g, h); }
+  }
+
+  // ---------------- soru havuzu hareketleri ----------------
+  async function hvhCiz() {
+    const g = bekle();
+    try {
+      const c = await iste('havuz_hareket');
+      if (g !== gecerli) return;
+      const yuzde = (d, n) => n ? Math.round(d * 100 / n) : 0;
+      const ton = (d, n) => !n ? '' : yuzde(d, n) >= 70 ? 'iyi' : yuzde(d, n) >= 50 ? 'orta' : 'kotu';
+      const gun = t => { if (!t) return 'hiç çözmedi'; const f = Math.round((new Date(c.bugun) - new Date(t)) / 864e5); return f <= 0 ? 'bugün' : f === 1 ? 'dün' : f < 7 ? f + ' gün önce' : tr(t); };
+      const tr = t => { const [y, a, d] = t.split('-'); return `${+d}.${a}.${y}`; };
+      const ogr = o => `<details class="hvh-o"><summary><span class="hvh-ad"><b>${esc(o.ad)}</b><small>Son: ${gun(o.son)}${o.yildiz ? ` · ${o.yildiz} havuz yıldızı` : ''}</small></span>
+          <span class="hvh-n"><b>${o.hafta}</b><small>7 gün</small></span><span class="hvh-n"><b>${o.cozulen}</b><small>toplam</small></span>
+          <span class="rozet ${o.cozulen ? ton(o.dogru, o.cozulen) : 'kotu'}">${o.cozulen ? '%' + yuzde(o.dogru, o.cozulen) : 'Yok'}</span></summary>
+        ${o.dersler.length ? o.dersler.map(d => `<div class="hvh-d"><b>${esc(d.ders)}</b><span>${d.cozulen} soru · ${d.dogru} doğru</span></div>${d.konular.map(k => `<div class="hvh-k"><span>${esc(k.konu)}</span><span>${k.cozulen} soru · %${yuzde(k.dogru, k.cozulen)} · ${gun(k.son)}</span></div>`).join('')}`).join('') : '<p class="hvh-bos">Bu öğrenci havuzdan henüz soru çözmedi.</p>'}</details>`;
+      ic().innerHTML = `<h2 class="bas">Soru havuzu hareketleri</h2>
+        <p style="font-weight:700;color:#55555d;margin:-6px 0 14px">Öğrencilerin havuzdan çözdüğü sorular. Her soru yalnız ilk çözümüyle sayılır; başarı yüzdesi ilk denemeye göredir. Öğrenciye dokunup ders ve konu dağılımını görün.</p>
+        ${c.siniflar.map(s => `<details class="kart hvh-s"${s.hafta ? ' open' : ''}><summary class="eks"><b>${esc(s.ad)}</b><span class="hvh-ozet">${s.havuzSoru} soru havuzda · son 7 günde ${s.hafta} çözüm${s.hic ? ` · ${s.hic} öğrenci hiç girmedi` : ''}</span></summary>${s.ogrenciler.map(ogr).join('')}</details>`).join('') || '<div class="bos">Soru havuzu açık sınıf yok.</div>'}`;
       ic().onclick = null;
     } catch (h) { hataCiz(g, h); }
   }

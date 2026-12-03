@@ -686,6 +686,65 @@ if ($islem === 'eksik') {
     cevap(['ok' => true] + eksik_odevler());
 }
 
+// ---------------- soru havuzu hareketleri (yönetim, rehberlik) ----------------
+// Öğrencinin havuz cevapları (yalnız ilk deneme) havuz-yanit/<oid>.json'dan okunur; yalnız havuzu açık sınıflar listelenir.
+if ($islem === 'havuz_hareket') {
+    if (!rol($ben, 'yonetim') && !rol($ben, 'rehberlik')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    $bugun = date('Y-m-d'); $h7 = date('Y-m-d', strtotime('-6 days'));
+    $acik = [];                                    // sınıf => havuzdaki onaylı soru sayısı
+    foreach (havuz_idleri() as $id) { [$h, $l] = havuz_onayli($id); if ($h && $l) $acik[(int)$h['sinif']] = ($acik[(int)$h['sinif']] ?? 0) + count($l); }
+    $HK = [];                                      // eski kayıtlarda ders/konu yok: havuz dosyasından bulunur
+    $hk = function ($anahtar) use (&$HK) {
+        [$id, $no] = array_pad(explode(':', $anahtar, 2), 2, '');
+        if (!isset($HK[$id])) {
+            $h = json_oku(odev_klasor() . '/havuz/' . basename($id) . '.json', []); $HK[$id] = ['ders' => $h['ders'] ?? '?', 'k' => []];
+            foreach ($h['konular'] ?? [] as $k) foreach ($k['sorular'] ?? [] as $q) $HK[$id]['k'][(string)$q['no']] = $k['ad'];
+        }
+        return [$HK[$id]['ders'], $HK[$id]['k'][$no] ?? '?'];
+    };
+    $G = [];
+    foreach (portal_ogrenciler() as $o) {
+        $gr = (string)($o['grup'] ?? '');
+        if ($gr === '' || empty($o['oid'])) continue;
+        $sn = grup_sinifi($gr);
+        if (!isset($acik[$sn])) continue;
+        $hy = json_oku(havuz_yanit_yolu($o['oid']), []);
+        if (!is_array($hy)) $hy = [];
+        $x = ['ad' => $o['ad'], 'cozulen' => 0, 'dogru' => 0, 'hafta' => 0, 'bugun' => 0, 'son' => '', 'dersler' => []];
+        foreach ($hy as $an => $r) {
+            $t = substr((string)($r['z'] ?? ''), 0, 10); $d = !empty($r['d']) ? 1 : 0;
+            $x['cozulen']++; $x['dogru'] += $d;
+            if ($t >= $h7) $x['hafta']++;
+            if ($t === $bugun) $x['bugun']++;
+            if ($t > $x['son']) $x['son'] = $t;
+            if (empty($r['dr']) || empty($r['kn'])) [$r['dr'], $r['kn']] = $hk((string)$an);
+            $dr = (string)$r['dr']; $kn = (string)$r['kn'];
+            $k = &$x['dersler'][$dr][$kn]; $k = $k ?? [0, 0, '']; $k[0]++; $k[1] += $d; if ($t > $k[2]) $k[2] = $t; unset($k);
+        }
+        $x['yildiz'] = count(havuz_yildizlari($hy));
+        $dl = [];
+        foreach ($x['dersler'] as $dr => $ks) {
+            $kl = []; foreach ($ks as $kn => $k) $kl[] = ['konu' => $kn, 'cozulen' => $k[0], 'dogru' => $k[1], 'son' => $k[2]];
+            usort($kl, function ($a, $b) { return strcmp($b['son'], $a['son']); });
+            $dl[] = ['ders' => $dr, 'cozulen' => array_sum(array_column($kl, 'cozulen')), 'dogru' => array_sum(array_column($kl, 'dogru')), 'konular' => $kl];
+        }
+        usort($dl, function ($a, $b) { return $b['cozulen'] <=> $a['cozulen']; });
+        $x['dersler'] = $dl;
+        if (!isset($G[$gr])) $G[$gr] = ['grup' => $gr, 'ad' => grup_adi($gr), 'sinif' => $sn, 'havuzSoru' => $acik[$sn], 'ogrenciler' => []];
+        $G[$gr]['ogrenciler'][] = $x;
+    }
+    foreach ($G as &$g) {
+        usort($g['ogrenciler'], function ($a, $b) { return ($b['hafta'] <=> $a['hafta']) ?: ($b['cozulen'] <=> $a['cozulen']); });
+        $g['cozulen'] = array_sum(array_column($g['ogrenciler'], 'cozulen'));
+        $g['hafta'] = array_sum(array_column($g['ogrenciler'], 'hafta'));
+        $g['hic'] = count(array_filter($g['ogrenciler'], function ($o) { return !$o['cozulen']; }));
+    }
+    unset($g);
+    $G = array_values($G);
+    usort($G, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
+    cevap(['ok' => true, 'bugun' => $bugun, 'siniflar' => $G]);
+}
+
 // ---------------- devamsızlık ----------------
 if (strncmp($islem, 'devam_', 6) === 0) {
     if (!rol($ben, 'devamsizlik')) pdur('Bu bölüm için yetkiniz yok.', 403);
