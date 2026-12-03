@@ -483,6 +483,33 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($yol, $t)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'yazilan' => $say]);
 
+    case 'anahtar_yaz':                    // {id, anahtar: {"soruNo": "A".."E"}} ; çoktan seçmeli anahtarı düzeltir, gönderilmiş yanıtlar yeniden puanlanır
+        $id = kimlik($g); $an = $g['anahtar'] ?? null;
+        $yol = $k . '/test/' . $id . '.json';
+        $t = json_oku($yol, null);
+        if (!is_array($t) || !is_array($t['sorular'] ?? null) || !isset($depo['odevler'][$id])) hatali('Böyle bir online test yok.', 404);
+        if (!is_array($an) || !$an) hatali('Anahtar yok.');
+        $deg = 0;
+        foreach ($an as $n => $d) {
+            $i = (int)$n - 1; $d = (string)$d; $s = $t['sorular'][$i] ?? null;
+            if ((string)(int)$n !== (string)$n || !$s) hatali($n . '. soru yok.');
+            if (tip($s) !== 'sec' || strlen($d) !== 1 || strpos(substr('ABCDE', 0, count($s['sec'] ?? [])), $d) === false) hatali($n . '. soru: geçersiz cevap.');
+            $t['iz'][] = ['z' => date('c'), 'kim' => 'kurum', 'n' => (int)$n, 'eski' => $s['dogru'], 'yeni' => $d];
+            if ($s['dogru'] !== $d) { $t['sorular'][$i]['dogru'] = $d; $t['sorular'][$i]['cozum'] = ''; $deg++; }
+            $t['onayli'][(string)(int)$n] = $d;
+        }
+        if (!json_yaz($yol, $t)) hatali('Yazılamadı.', 500);
+        $yen = 0;
+        foreach (glob($k . '/yanit/' . $id . '/*.json') ?: [] as $yy) {
+            $y = json_oku($yy, null);
+            if (!is_array($y) || empty($y['gonderildi'])) continue;
+            $z = degerlendir($t, $y);
+            if ($z == $y) continue;
+            if (!json_yaz($yy, $z)) hatali('Yanıtlar yeniden puanlanamadı; tekrar gönderin.', 500);
+            $yen++;
+        }
+        cevap(['ok' => true, 'degisen' => $deg, 'yenidenPuanlanan' => $yen]);
+
     case 'eksik':
         cevap(['ok' => true] + eksik_odevler());
 
