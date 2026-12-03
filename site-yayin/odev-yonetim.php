@@ -439,6 +439,50 @@ switch ($g['islem'] ?? '') {
         }
         cevap(['ok' => true, 'havuzlar' => (object)$l]);
 
+    // ---- düzeltme ipuçları: öğretmenin yüklediği testlerde ipucu alanı boş gelir; kurum tarafı soru soru yazar ----
+    case 'test_liste':                     // {gun: son kaç günde verilen (varsayılan 14)}
+        $sinir = date('Y-m-d', strtotime('-' . max(1, min(120, (int)($g['gun'] ?? 14))) . ' days'));
+        $l = [];
+        foreach ($depo['odevler'] as $id => $o) {
+            if (($o['tur'] ?? '') !== 'online' || ($o['verildi'] ?? '') < $sinir) continue;
+            $t = json_oku($k . '/test/' . $id . '.json', null);
+            if (!is_array($t) || !is_array($t['sorular'] ?? null)) continue;
+            $l[] = ['id' => $id, 'baslik' => $o['baslik'] ?? '', 'ders' => $o['ders'] ?? '', 'grup' => $o['grup'] ?? [], 'verildi' => $o['verildi'], 'bitis' => $o['bitis'] ?? '',
+                    'kim' => $o['kim'] ?? '', 'bicim' => $t['bicim'] ?? '', 'sayfa' => (int)($t['sayfa'] ?? 0), 'soru' => count($t['sorular']),
+                    'ipucu' => count(array_filter($t['sorular'], function ($s) { return trim((string)($s['hatirlatma'] ?? '')) !== ''; }))];
+        }
+        usort($l, function ($a, $b) { return strcmp($b['verildi'] . $b['id'], $a['verildi'] . $a['id']); });
+        cevap(['ok' => true, 'testler' => $l]);
+
+    case 'test_icerik':                    // {id} ; sorular (kazanım, anahtar, şıklar, ipucu) — görseller test_sayfa ile ayrı alınır
+        $id = kimlik($g);
+        $t = json_oku($k . '/test/' . $id . '.json', null);
+        if (!is_array($t) || !isset($depo['odevler'][$id])) hatali('Böyle bir online test yok.', 404);
+        $s = array_map(function ($x, $i) { return ['n' => $i + 1, 'tip' => tip($x), 'kok' => $x['kok'] ?? '', 'metin' => $x['metin'] ?? '', 'sec' => $x['sec'] ?? [], 'dogru' => $x['dogru'] ?? '',
+                                                    'kazanim' => $x['kazanim'] ?? '', 'hatirlatma' => $x['hatirlatma'] ?? '', 'gorsel' => !empty($x['gorsel'])]; }, $t['sorular'], array_keys($t['sorular']));
+        cevap(['ok' => true, 'id' => $id, 'odev' => $depo['odevler'][$id], 'bicim' => $t['bicim'] ?? '', 'sayfa' => (int)($t['sayfa'] ?? 0), 'kaynak' => $t['kaynak'] ?? '', 'sorular' => $s]);
+
+    case 'test_sayfa':                     // {id, n} ; öğretmenin yüklediği sayfa / soru görseli (base64 JPEG)
+        $id = kimlik($g); $n = (int)($g['n'] ?? 0);
+        $y = $k . '/testsayfa/' . $id . '-' . $n . '.jpg';
+        if ($n < 1 || $n > 60 || !is_file($y)) hatali('Görsel yok.', 404);
+        cevap(['ok' => true, 'veri' => base64_encode((string)file_get_contents($y))]);
+
+    case 'ipucu_yaz':                      // {id, ipucu: {"soruNo": "metin" | ""}} ; yalnız hatirlatma alanı değişir, öğrenciye hemen görünür
+        $id = kimlik($g); $ip = $g['ipucu'] ?? null;
+        $yol = $k . '/test/' . $id . '.json';
+        $t = json_oku($yol, null);
+        if (!is_array($t) || !is_array($t['sorular'] ?? null) || !isset($depo['odevler'][$id])) hatali('Böyle bir online test yok.', 404);
+        if (!is_array($ip) || !$ip) hatali('İpucu yok.');
+        $say = 0;
+        foreach ($ip as $n => $m) {
+            $i = (int)$n - 1;
+            if ((string)(int)$n !== (string)$n || !isset($t['sorular'][$i])) hatali($n . '. soru yok.');
+            $t['sorular'][$i]['hatirlatma'] = metin($m, 500); $say++;
+        }
+        if (!json_yaz($yol, $t)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'yazilan' => $say]);
+
     case 'eksik':
         cevap(['ok' => true] + eksik_odevler());
 

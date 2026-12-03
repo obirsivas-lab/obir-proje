@@ -759,9 +759,13 @@
     }).join('') + '</div>';
     let alt = '';
     if (r) {
-      if (hatali && !r.duzeldi) alt += `<div class="od-kutu"><b>Tekrar et: ${esc(r.kazanim)}</b>${esc(r.hatirlatma)}</div>`;
+      // ipucu yoksa (öğretmenin görselle yüklediği testlerde ipucu sonradan eklenir) genel bir yol gösterilir
+      const ipucu = (r.hatirlatma || '').trim();
+      const genel = s.tip === 'acik' ? 'Soruyu yeniden oku ve senden tam olarak ne istendiğini belirle. Cevabını, istenen her parçayı karşılayacak şekilde tam cümleyle yaz.'
+        : 'Soruyu acele etmeden baştan oku. Soru kökündeki “değildir, yanlıştır, ulaşılamaz” gibi ifadelere dikkat et. Şıkları tek tek ele; iki şık arasında kaldıysan ikisini de soruyla yeniden karşılaştır.';
+      if (hatali && !r.duzeldi) alt += `<div class="od-kutu"><b>Tekrar et: ${esc(r.kazanim)}</b>${ipucu ? `İpucu: ${esc(ipucu)}` : esc(genel)}</div>`;
       if (r.cozum) alt += `<div class="od-kutu yesil"><b>${s.tip === 'acik' ? 'Örnek cevap' : 'Çözüm'}</b>${esc(r.cozum)}</div>`;
-      if (acikDuzelt) alt += `<div class="od-kutu"><b>Bir düzeltme hakkın var</b>İpucunu okuyup yeni cevabını ver.<br><br><button class="od-btn" type="button" id="odtDuzelt"${t.duzelt ? '' : ' disabled'}>Düzeltmeyi gönder</button></div>`;
+      if (acikDuzelt) alt += `<div class="od-kutu"><b>Bir düzeltme hakkın var</b>${ipucu ? 'İpucunu okuyup yeni cevabını ver.' : 'Yukarıdakileri düşünüp yeni cevabını ver.'}<br><br><button class="od-btn" type="button" id="odtDuzelt"${t.duzelt ? '' : ' disabled'}>Düzeltmeyi gönder</button></div>`;
       else if (hatali && r.duzeltme && !r.duzeldi && !t.sonuc.cevaplarAcik) alt += `<div class="od-kutu">Düzeltme hakkını kullandın. Doğru cevap ${bitisYaz(t.sonuc.bitis)} itibarıyla açılacak.</div>`;
     }
     return `<div class="odt-soru"><div class="kafa"><b>${i+1}</b><span>Soru ${i+1} / ${t.sorular.length}</span></div><div class="odt-govde">
