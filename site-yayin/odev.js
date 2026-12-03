@@ -27,8 +27,8 @@
   const yVar = () => !!(YZ() && veri && veri.yildiz && veri.yildiz.kim);
   const ykal = () => (veri && veri.yildiz && veri.yildiz.kalemler) || [];
   const ytop = l => l.reduce((a, k) => a + k.y, 0);
-  const ybuDonem = l => l.filter(k => donem(k.t) === donem(veri.bugun));
-  const ydonem = () => ytop(ybuDonem(ykal()));
+  // yıldızlar silinmez: seviye şimdiye kadarki toplam yıldıza göre (2026-12-03'e kadar her dönem sıfırlanıyordu)
+  const ydonem = () => ytop(ykal());
   const yodev = id => ykal().filter(k => k.k.startsWith(id + ':'));
   const yAnahtar = () => 'obir-yildiz-' + veri.yildiz.kim;
   // null: hiç kayıt yok (ilk tanışma) · undefined: tarayıcı kayıt tutmuyor (bildirim gösterilmez)
@@ -37,11 +37,11 @@
   const yCip = id => { const n = ytop(yodev(id)); return yVar() && n ? `<span class="oy-cip" title="Bu ödevden kazandığın yıldız">${YZ().ikon(15)}${n}</span>` : ''; };
   function yildizKart() {
     if (!yVar()) return '';
-    const Y = YZ(), n = ydonem(), s = Y.seviye(n), bh = hafta(veri.bugun), tum = ytop(ykal());
+    const Y = YZ(), n = ydonem(), s = Y.seviye(n), bh = hafta(veri.bugun);
     const hf = ytop(ykal().filter(k => hafta(k.t) === bh));
-    return `<section class="oyp" aria-label="Obir Yıldız"><div class="oyp-rozet">${Y.rozet(s.i, 64)}</div><div class="oyp-orta"><small>Obir Yıldız · ${donem(veri.bugun).slice(-1)}. dönem</small>
+    return `<section class="oyp" aria-label="Obir Yıldız"><div class="oyp-rozet">${Y.rozet(s.i, 64)}</div><div class="oyp-orta"><small>Obir Yıldız</small>
       <div class="oyp-sayi">${Y.ikon(28)}${n}<span>${esc(s.ad)}</span></div><div class="oyp-cubuk" role="progressbar" aria-label="Sonraki seviye" aria-valuenow="${Math.round(s.oran * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${s.oran * 100}%"></i></div>
-      <small>${s.sonraki ? `${esc(s.sonraki.ad)} seviyesine ${s.kalan} yıldız kaldı` : 'En üst seviyedesin!'}${tum > n ? ` · Toplam ${tum}` : ''}</small></div>
+      <small>${s.sonraki ? `${esc(s.sonraki.ad)} seviyesine ${s.kalan} yıldız kaldı` : 'En üst seviyedesin!'}</small></div>
       <div class="oyp-yan"><div class="oyp-hafta"><b>+${hf}</b><small>bu hafta</small></div><button class="oyp-btn" type="button" data-yildiz-kural>Nasıl kazanırım?</button></div></section>`;
   }
   function yildizOzet(s) {
@@ -52,9 +52,9 @@
     return `<section class="oy-test"><div class="oy-test-ust"><h4>${YZ().ikon(22)} Bu testten ${ytop(s.yildiz)} yıldız</h4><button type="button" data-g="kutlama">Kutlamayı izle</button></div>
       <ul>${s.yildiz.map(k => `<li><span>${esc(k.ad)}</span><b>+${k.y}</b></li>`).join('')}</ul>${ip.map(x => `<p>${x}</p>`).join('')}</section>`;
   }
-  // seviye atlandıysa kutla (yalnız aynı dönem içinde)
+  // seviye atlandıysa kutla
   async function ySeviye(v, n) {
-    if (!v || v.d !== donem(veri.bugun)) return;
+    if (!v) return;
     const sev = YZ().seviye(n).i;
     if (sev > v.s) { v.s = sev; yYaz(v); await YZ().seviyeAtla(sev); }
   }
@@ -68,7 +68,7 @@
   }
   async function yildizKutla(id, s, tekrar) {
     if (!yVar() || !s || !s.yildiz) return;
-    if (tekrar) { const n = ydonem(); await YZ().kutla({sonuc: s, kalemler: s.yildiz, once: n - ytop(ybuDonem(s.yildiz)), sonra: n, tekrar: true}); return; }
+    if (tekrar) { const n = ydonem(); await YZ().kutla({sonuc: s, kalemler: s.yildiz, once: n - ytop(s.yildiz), sonra: n, tekrar: true}); return; }
     const once = ydonem(), {v} = yTestGuncelle(id, s.yildiz), sonra = ydonem();
     await YZ().kutla({sonuc: s, kalemler: s.yildiz, once, sonra});
     await ySeviye(v, sonra);
@@ -88,9 +88,9 @@
     l.forEach(k => g[k.k] = k.y);
     if (!v) { if (yYaz({g, d, s: sev})) { await YZ().tanit({toplam: n}); await YZ().bitince(); } return; }
     const yeni = l.filter(k => (v.g[k.k] || 0) < k.y).map(k => ({...k, y: k.y - (v.g[k.k] || 0)}));
-    const v2 = {g: {...v.g, ...g}, d, s: v.d === d ? v.s : sev};
+    const v2 = {g: {...v.g, ...g}, d, s: v.d === d ? v.s : Math.max(v.s || 0, YZ().seviye(n - ytop(yeni)).i)};
     yYaz(v2);
-    if (yeni.length) await YZ().bildir({kalemler: yeni, once: n - ytop(ybuDonem(yeni)), sonra: n});
+    if (yeni.length) await YZ().bildir({kalemler: yeni, once: n - ytop(yeni), sonra: n});
     await ySeviye(v2, n);
     await YZ().bitince();
   }

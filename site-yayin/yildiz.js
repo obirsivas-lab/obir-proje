@@ -7,7 +7,7 @@
   const rastgele = l => l[Math.floor(Math.random() * l.length)];
   const azHareket = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // ---- seviyeler (dönem yıldızına göre; her dönem baştan) ----
+  // ---- seviyeler (şimdiye kadarki toplam yıldıza göre; yıldızlar silinmez) ----
   const SEVIYE = [
     {ad: 'Yıldız Tozu', alt: 0, renk: '#b9b6ab'},
     {ad: 'Kıvılcım', alt: 10, renk: '#f0a765'},
@@ -308,7 +308,7 @@
   }
 
   /* Test sonu kutlaması.
-     o: {sonuc, kalemler (bu testin yıldızları), once (dönem yıldızı, test öncesi), sonra, tekrar (yeniden izleme)} */
+     o: {sonuc, kalemler (bu testin yıldızları), once (toplam yıldız, test öncesi), sonra, tekrar (yeniden izleme)} */
   function kutla(o) {
     return sirala(async () => {
       const s = o.sonuc || {}, tur = kategori(s), S = SAHNE[tur];
@@ -322,7 +322,7 @@
       const k = kabuk('kutla', sahneHtml(tur, S.ek) + (S.konfeti ? konfeti() : ''),
         `<p class="oy-etiket">${esc(ust)}</p><h2 id="oyBaslik">${esc(rastgele(S.sozler))}</h2>
          <ul class="oy-kalem">${kalemLi(o.kalemler || [])}</ul>${ipucu.map(x => `<p class="oy-ipucu">${x}</p>`).join('')}
-         ${ilerlemeHtml(o.once, `Bu dönem · bu testten +${top}`)}
+         ${ilerlemeHtml(o.once, `Bu testten +${top}`)}
          <button class="oy-btn" type="button" data-oy="kapat" disabled>${o.tekrar ? 'Kapat' : 'Sonuçlarımı gör'}</button>`,
         {vurgu: S.vurgu, isik: S.isik});
       k.d.classList.add('t-' + tur);
@@ -345,7 +345,7 @@
       const top = o.kalemler.reduce((a, x) => a + x.y, 0);
       const k = kabuk('bildir', sahneHtml('merhaba', ''),
         `<p class="oy-etiket">+${top} yıldız</p><h2 id="oyBaslik">${esc(o.baslik || (top === 1 ? 'Yeni bir yıldızın var!' : rastgele(BILDIR_SOZ)))}</h2>
-         <ul class="oy-kalem">${kalemLi(o.kalemler, true)}</ul>${ilerlemeHtml(o.once, 'Bu dönem')}
+         <ul class="oy-kalem">${kalemLi(o.kalemler, true)}</ul>${ilerlemeHtml(o.once, 'Toplam')}
          <button class="oy-btn" type="button" data-oy="kapat" disabled>Harika!</button>`, {vurgu: '#F6D70C'});
       const bitis = k.kapat();
       sahneSesi('merhaba', k);
@@ -400,7 +400,7 @@
       const s = SEVIYE[i], n = SEVIYE[i + 1];
       const k = kabuk('seviye', `<div class="oy-buyuk-rozet">${rozet(i, 170)}</div>${konfeti(56)}`,
         `<p class="oy-etiket">Yeni seviye</p><h2 id="oyBaslik">${esc(s.ad)}!</h2>
-         <p class="oy-metin">${n ? `Bu dönem ${s.alt} yıldıza ulaştın. Sıradaki durak: <b>${esc(n.ad)}</b> (${n.alt} yıldız).` : 'En üst seviyeye ulaştın. Gerçek bir yıldız avcısısın!'}</p>
+         <p class="oy-metin">${n ? `${s.alt} yıldıza ulaştın. Sıradaki durak: <b>${esc(n.ad)}</b> (${n.alt} yıldız).` : 'En üst seviyeye ulaştın. Gerçek bir yıldız avcısısın!'}</p>
          <button class="oy-btn" type="button" data-oy="kapat" disabled>Süper!</button>`, {vurgu: s.renk, isik: true});
       const bitis = k.kapat();
       if (!k.atlandi) { SES.seviye(); titret([20, 60, 30]); }
@@ -417,8 +417,8 @@
     return sirala(async () => {
       const k = kabuk('tanit', sahneHtml('merhaba', ''),
         `<p class="oy-etiket">Yeni</p><h2 id="oyBaslik">Obir Yıldız'la tanış!</h2>
-         <p class="oy-metin">Testlerini ve kitap ödevlerini yaptıkça yıldız toplarsın; yıldızlar seviyeni yükseltir. ${o.toplam ? 'Bu dönem yaptıkların da sayıldı:' : 'İlk yıldızını ilk ödevinle kazan!'}</p>
-         ${ilerlemeHtml(0, 'Bu dönem')}
+         <p class="oy-metin">Testlerini ve kitap ödevlerini yaptıkça yıldız toplarsın; yıldızlar seviyeni yükseltir. ${o.toplam ? 'Şimdiye kadar yaptıkların da sayıldı:' : 'İlk yıldızını ilk ödevinle kazan!'}</p>
+         ${ilerlemeHtml(0, 'Toplam')}
          <div class="oy-ikili"><button class="oy-btn sade" type="button" data-oy="kurallar" disabled>Nasıl kazanırım?</button><button class="oy-btn" type="button" data-oy="kapat" disabled>Başlayalım</button></div>`, {vurgu: '#F6D70C'});
       const bitis = k.kapat();
       k.d.addEventListener('click', e => { if (e.target.closest('[data-oy="kurallar"]')) { k.son(); kurallar(o.toplam); } });
@@ -453,7 +453,7 @@
         <ul class="oy-kural"><li><span>Programın %50'sini yap</span>${y(1)}</li><li><span>Programın %75'ini yap</span>${y(2)}</li><li><span>Programın %90'ını yap</span>${y(3)}</li></ul>
         ${havuzAcik ? `<h3>Soru havuzu</h3><ul class="oy-kural"><li><span>Her 15 soruyu doğru çöz (sayaç birikir; günde en çok 4 yıldız)</span>${y(1)}</li></ul>` : ''}
         <p class="oy-not">Başarı yıldızı ilk denemene göre verilir. Yazılı cevaplar değerlendirilince eklenir. Tam hafta yıldızı hafta bitince gelir. Program yıldızı, rehberlik öğretmenin kontrol yüzdesini girince gelir.</p>
-        <h3>Seviyeler <small>her dönem baştan</small></h3>
+        <h3>Seviyeler <small>yıldızların hiç silinmez</small></h3>
         <ol class="oy-merdiven">${SEVIYE.map((x, i) => `<li class="${i === s.i ? 'su' : i < s.i ? 'gecti' : ''}">${rozet(i, 38)}<span>${esc(x.ad)}</span><small>${x.alt} yıldız</small>${i === s.i ? '<em>Buradasın</em>' : ''}</li>`).join('')}</ol>
         <button class="oy-btn" type="button" data-oy="kapat">Anladım</button>`);
       const bitis = k.kapat();
