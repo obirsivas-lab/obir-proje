@@ -319,3 +319,16 @@ svg.odh-g text{font:800 16px Nunito,sans-serif;fill:#1f1f24}
 /* logo: ana sayfaya dönüş */
 .odt-ust .ana-logo{display:flex;flex:none}
 .odt-ust .ana-logo:focus-visible{outline:3px solid var(--sari);outline-offset:4px;border-radius:6px}
+/* LGS Seviyesi havuzu (zor, LGS tarzı sorular): bordo */
+.odh-lgs-rozet{font-style:normal;font-size:12.5px;font-weight:900;padding:5px 10px;border-radius:99px;white-space:nowrap;background:#8e1f35;color:#fff;letter-spacing:.2px}
+.od-hafta.odh-lgs{background:#fbf3f4;border:1px solid #ecc9cf;border-left:6px solid #8e1f35;border-radius:var(--r);padding:16px 18px}
+.od-hafta.odh-lgs .od-bas{gap:10px;flex-wrap:wrap}
+.odh-lgs-not{font-size:14px;font-weight:700;color:#6d2533;margin:-2px 0 12px}
+.od-hafta.odh-lgs .odh-konu{border-color:#ecc9cf}
+.od-hafta.odh-lgs .odh-konu:not(:disabled):hover{border-color:#8e1f35}
+.od-hafta.odh-lgs .odh-konu>i em{background:#8e1f35}
+.od-btn.lgs{background:#8e1f35;color:#fff;border-color:#8e1f35}
+.od-btn.lgs:hover{background:#741629}
+.odt-soru.odh-lgs .kafa{background:#fbf3f4}
+.odt-soru.odh-lgs .kafa b{background:#8e1f35;color:#fff}
+.odt-soru .kafa .odh-lgs-rozet{margin-left:auto}

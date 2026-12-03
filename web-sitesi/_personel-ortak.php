@@ -96,7 +96,7 @@ function havuz_sorulari($h, $onay) {
     foreach ($h['konular'] as $k) foreach ($k['sorular'] as $s) {
         $oz = havuz_ozet($s); $o = $onay[$s['no']] ?? null;
         if ($o && $o['ozet'] !== $oz) $o = null;
-        $l[] = $s + ['konu' => $k['ad'], 'ozet' => $oz, 'd' => $o['d'] ?? null, 'not' => $o['not'] ?? '', 'kim' => $o ? (kadro()[$o['kim']]['ad'] ?? '') : ''];
+        $l[] = $s + ['konu' => $k['ad'], 'ozet' => $oz, 'd' => $o['d'] ?? null, 'not' => $o['not'] ?? '', 'kim' => $o ? ($o['kim'] === 'kurum' ? 'Kurum' : (kadro()[$o['kim']]['ad'] ?? '')) : ''];
     }
     return $l;
 }

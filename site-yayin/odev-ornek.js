@@ -35,6 +35,10 @@
       ['Çarpanlar, Katlar ve Bölünebilme', S('36 sayısının kaç tane doğal sayı böleni vardır?', ['6', '8', '9', '12'], 'C', 'Bir sayının bölenlerini bulur', '1, 2, 3, 4, 6, 9, 12, 18, 36: 9 bölen.')],
       ['Çarpanlar, Katlar ve Bölünebilme', S('12 ile 18\'in en büyük ortak böleni kaçtır?', ['2', '3', '6', '36'], 'C', 'Ortak bölen bulur', 'Ortak bölenler 1, 2, 3, 6; en büyüğü 6.')],
     ]},
+    'ornek-mat-lgs': {ad: '6. sınıf Matematik · LGS Seviyesi', ders: 'Matematik', seviye: 'lgs', sorular: [
+      ['Kesir, Ondalık ve Yüzde Problemleri', S('Bir kırtasiyede defterin fiyatı 40 TL’dir. Kırtasiye önce bu fiyata %25 zam yapıyor, bir hafta sonra yeni fiyat üzerinden %20 indirim yapıyor. Ela, indirimli fiyattan 3 defter alıp kasaya 150 TL veriyor.<br><br>Ela’nın alacağı para üstü kaç TL’dir?', ['20', '30', '36', '42'], 'B', 'Yüzde problemlerini çözer', 'Zamlı fiyat 40 + 10 = 50 TL. İndirim 50’nin %20’si = 10 TL, yeni fiyat 40 TL. 3 defter 120 TL; para üstü 150 − 120 = 30 TL. 36 TL’yi bulan, zam ve indirimi 40 TL üzerinden hesaplamıştır.')],
+      ['Çarpanlar, Katlar ve Bölünebilme', S('Bir bahçıvan 48 lale ve 72 gül fidanını, her sırada yalnız bir tür fidan ve bütün sıralarda eşit sayıda fidan olacak biçimde diziyor. Sıra sayısı olabildiğince az olacaktır.<br><br>Buna göre bahçıvan kaç sıra oluşturur?', ['5', '6', '10', '24'], 'A', 'Ortak bölen problemlerini çözer', 'Sıra sayısının az olması için her sıradaki fidan sayısı en büyük ortak bölen olmalı: EBOB(48, 72) = 24. Lale 48 / 24 = 2 sıra, gül 72 / 24 = 3 sıra; toplam 5 sıra. 24, sıra sayısı değil, her sıradaki fidan sayısıdır.')],
+    ]},
     'ornek-fen': {ad: '6. sınıf Fen Bilimleri', ders: 'Fen Bilimleri', sorular: [
       ['Sürat ve Hız', S('120 km yolu 2 saatte giden bir aracın sürati kaç km/sa\'tir?', ['40', '60', '80', '240'], 'B', 'Sürati hesaplar', 'Sürat = yol / zaman = 120 / 2 = 60 km/sa.')],
       ['Sürat ve Hız', S('Sürati 5 m/s olan bir bisikletli 20 saniyede kaç metre yol alır?', ['4', '25', '50', '100'], 'D', 'Alınan yolu hesaplar', 'Yol = sürat × zaman = 5 × 20 = 100 m.')],
@@ -134,7 +138,7 @@
     if (islem === 'havuz') return {ok: true, sinif: 6, sayac: sayac(), dersler: Object.entries(HAVUZ).map(([id, h]) => {
       const kon = {}; h.sorular.forEach(([k], i) => { const r = D.havuz[id + ':' + i]; kon[k] = kon[k] || {ad: k, toplam: 0, cozulen: 0, dogru: 0, yanlis: 0}; kon[k].toplam++; if (r) { kon[k].cozulen++; kon[k][r.d ? 'dogru' : 'yanlis']++; } });
       const l = Object.values(kon), t = x => l.reduce((s, k) => s + k[x], 0);
-      return {id, ad: h.ad, ders: h.ders, konular: l, toplam: t('toplam'), cozulen: t('cozulen'), dogru: t('dogru'), yanlis: t('yanlis')}; })};
+      return {id, ad: h.ad, ders: h.ders, seviye: h.seviye || '', konular: l, toplam: t('toplam'), cozulen: t('cozulen'), dogru: t('dogru'), yanlis: t('yanlis')}; })};
     if (islem === 'havuz_set') { const h = HAVUZ[a.id]; if (!h) return {ok: false, mesaj: 'Bu soru havuzu bulunamadı.'};
       const l = h.sorular.map(([k, s], i) => ({i, k, s})).filter(x => (!a.konu || x.k === a.konu) && (a.mod === 'yanlis' ? D.havuz[a.id + ':' + x.i] && !D.havuz[a.id + ':' + x.i].d : !D.havuz[a.id + ':' + x.i]));
       return {ok: true, mod: a.mod, sorular: l.slice(0, 10).map(x => ({id: a.id, no: String(x.i), tur: 'kazanim', konu: x.k, kazanim: x.s.kazanim, metin: '', kok: x.s.kok, sec: x.s.sec}))}; }

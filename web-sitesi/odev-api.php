@@ -88,7 +88,7 @@ if ($islem === 'oneri') {
     $hk = [];
     if ($sinif) foreach (havuz_idleri() as $hid) {
         [$h, $sl] = havuz_onayli($hid);
-        if (!$h || (int)$h['sinif'] !== $sinif) continue;
+        if (!$h || (int)$h['sinif'] !== $sinif || ($h['seviye'] ?? '') === 'lgs') continue;     // öneri olağan havuzdan; LGS Seviyesi öğrencinin kendi seçimi
         foreach ($sl as $no => $s) {
             $kk = $h['ders'] . '|' . $s['konu'];
             if (!isset($hk[$kk])) $hk[$kk] = ['id' => $hid, 'toplam' => 0, 'yeni' => 0];
@@ -158,9 +158,9 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
             }
             $kon = array_values($kon);
             $top = function ($a) use ($kon) { return array_sum(array_column($kon, $a)); };
-            $l[] = ['id' => $id, 'ad' => $h['ad'], 'ders' => $h['ders'], 'konular' => $kon, 'toplam' => $top('toplam'), 'cozulen' => $top('cozulen'), 'dogru' => $top('dogru'), 'yanlis' => $top('yanlis')];
+            $l[] = ['id' => $id, 'ad' => $h['ad'], 'ders' => $h['ders'], 'seviye' => ($h['seviye'] ?? '') === 'lgs' ? 'lgs' : '', 'konular' => $kon, 'toplam' => $top('toplam'), 'cozulen' => $top('cozulen'), 'dogru' => $top('dogru'), 'yanlis' => $top('yanlis')];
         }
-        usort($l, function ($a, $b) { return strcmp($a['ders'], $b['ders']); });
+        usort($l, function ($a, $b) { return strcmp($a['ders'], $b['ders']) ?: strcmp($a['seviye'], $b['seviye']); });     // LGS Seviyesi kartı kendi dersinin hemen altında
         tamam(['sinif' => $sinif, 'dersler' => $l, 'sayac' => havuz_sayac($hy)]);
     }
 

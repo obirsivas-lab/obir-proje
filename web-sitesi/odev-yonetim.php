@@ -416,7 +416,16 @@ switch ($g['islem'] ?? '') {
             if (!$sl || yazi($kn['ad'] ?? '', 80) === '') hatali('Konu boş.');
             $konular[] = ['ad' => yazi($kn['ad'], 80), 'sorular' => $sl];
         }
-        if (!json_yaz($k . '/havuz/' . $id . '.json', ['sinif' => $h['sinif'], 'ders' => yazi($h['ders'], 60), 'ad' => yazi($h['ad'], 80), 'konular' => $konular, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
+        // seviye 'lgs': ayrı renkte "LGS Seviyesi" havuzu (zor, LGS tarzı sorular); yoksa olağan havuz
+        $sev = ($h['seviye'] ?? '') === 'lgs' ? ['seviye' => 'lgs'] : [];
+        if (!json_yaz($k . '/havuz/' . $id . '.json', ['sinif' => $h['sinif'], 'ders' => yazi($h['ders'], 60), 'ad' => yazi($h['ad'], 80)] + $sev + ['konular' => $konular, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
+        // kurum_onay: kurum kararıyla öğretmen onayı beklenmeden öğrenciye açılır (her havuzda); öğretmen sonradan "düzeltilecek" diyebilir
+        if (!empty($g['kurum_onay'])) {
+            $on = json_oku($k . '/havuz/' . $id . '.onay.json', []); if (!is_array($on)) $on = [];
+            foreach ($konular as $kn) foreach ($kn['sorular'] as $s) if (($on[$s['no']]['ozet'] ?? '') !== havuz_ozet($s)) $on[$s['no']] =      // hocanın geçerli onayı ya da düzeltme notu korunur
+                 ['d' => 'onay', 'not' => '', 'kim' => 'kurum', 'z' => date('c'), 'ozet' => havuz_ozet($s)];
+            if (!json_yaz($k . '/havuz/' . $id . '.onay.json', $on)) hatali('Onay yazılamadı.', 500);
+        }
         cevap(['ok' => true, 'soru' => count($nolar)]);
 
     case 'eslesme_yaz':                    // {eslesme: {"8|Türkçe": {kazanım: konu | null}}} ; deneme analizi için (soru-havuzu/deneme-eslesme.json)
@@ -429,6 +438,22 @@ switch ($g['islem'] ?? '') {
         }
         if (!json_yaz($k . '/deneme-eslesme.json', $t)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'kazanim' => array_sum(array_map('count', $t))]);
+
+    case 'havuz_kurum_onay':               // {id | id: "hepsi"} ; sunucudaki havuzu içeriğine dokunmadan öğrenciye açar (kurum kararı, 2026-12-03)
+        $hedef = (string)($g['id'] ?? ''); $ids = $hedef === 'hepsi' ? havuz_idleri() : [$hedef];
+        if ($hedef !== 'hepsi' && !in_array($hedef, havuz_idleri(), true)) hatali('Böyle bir havuz yok.', 404);
+        $say = [];
+        foreach ($ids as $id) {
+            $h = json_oku($k . '/havuz/' . $id . '.json', []); if (!isset($h['konular'])) continue;
+            $on = json_oku($k . '/havuz/' . $id . '.onay.json', []); if (!is_array($on)) $on = [];
+            $n = 0;
+            foreach ($h['konular'] as $kn) foreach ($kn['sorular'] as $s) if (($on[$s['no']]['ozet'] ?? '') !== havuz_ozet($s)) {     // hocanın geçerli onayı ya da düzeltme notu korunur
+                $on[$s['no']] = ['d' => 'onay', 'not' => '', 'kim' => 'kurum', 'z' => date('c'), 'ozet' => havuz_ozet($s)]; $n++;
+            }
+            if ($n && !json_yaz($k . '/havuz/' . $id . '.onay.json', $on)) hatali('Onay yazılamadı: ' . $id, 500);
+            $say[$id] = $n;
+        }
+        cevap(['ok' => true, 'acilan' => (object)$say]);
 
     case 'havuz_durum':
         $l = [];

@@ -488,9 +488,10 @@
       <p>Her soru bir kez sayılır: ilk denemede doğru yaptığın her ${s.esik} soru 1 yıldız. Yanlışlarını tekrar çözebilirsin ama tekrar sayılmaz.</p></section>`;
   }
   function hvDers(d) {
-    const bitti = d.cozulen >= d.toplam;
-    return `<section class="od-hafta"><div class="od-bas"><h4>${esc(d.ad)}</h4><span class="od-rozet ${bitti ? 'iyi' : ''}">${d.cozulen}/${d.toplam} soru çözüldü</span></div>
-      <div class="odh-dugmeler">${bitti ? '<span class="odh-bitti">Hepsini çözdün! Öğretmenin yeni soru onayladıkça burada görünecek.</span>' : `<button class="od-btn sari" type="button" data-hvset="${esc(d.id)}" data-konu="">Karışık 10 soru</button>`}${
+    const bitti = d.cozulen >= d.toplam, lgs = d.seviye === 'lgs';
+    return `<section class="od-hafta${lgs ? ' odh-lgs' : ''}"><div class="od-bas"><h4>${esc(lgs ? d.ad.replace(/\s*·\s*LGS Seviyesi$/, '') : d.ad)}</h4>${lgs ? '<span class="odh-lgs-rozet">LGS Seviyesi</span>' : ''}<span class="od-rozet ${bitti ? 'iyi' : ''}">${d.cozulen}/${d.toplam} soru çözüldü</span></div>${
+      lgs ? '<p class="odh-lgs-not">LGS tarzında, çok adımlı ve zor sorular. Acele etme: önce verilenleri dikkatle oku, sonra çöz.</p>' : ''}
+      <div class="odh-dugmeler">${bitti ? '<span class="odh-bitti">Hepsini çözdün! Öğretmenin yeni soru onayladıkça burada görünecek.</span>' : `<button class="od-btn ${lgs ? 'lgs' : 'sari'}" type="button" data-hvset="${esc(d.id)}" data-konu="">Karışık 10 soru</button>`}${
         d.yanlis ? `<button class="od-btn sade" type="button" data-hvset="${esc(d.id)}" data-konu="" data-mod="yanlis">Yanlışlarım (${d.yanlis})</button>` : ''}</div>
       <div class="odh-konular">${d.konular.map(k => `<button class="odh-konu" type="button" data-hvset="${esc(d.id)}" data-konu="${esc(k.ad)}"${k.cozulen >= k.toplam ? ' disabled' : ''}><span><b>${esc(k.ad)}</b><small>${k.cozulen >= k.toplam ? 'Hepsi çözüldü' : `${k.toplam - k.cozulen} yeni soru`} · ${k.dogru} doğru${k.yanlis ? ` · ${k.yanlis} yanlış` : ''}</small></span><i><em style="width:${k.cozulen / k.toplam * 100}%"></em></i></button>`).join('')}</div></section>`;
   }
@@ -512,7 +513,7 @@
       const c = await iste('havuz_set', {id, konu, mod});
       if (!c.sorular.length) { await sor('Soru kalmadı', mod === 'yanlis' ? 'Tekrar edilecek yanlışın yok.' : 'Bu bölümdeki soruların hepsini çözdün.', 'Tamam', 'Kapat'); return havuzCiz(true); }
       const d = hv.dersler.find(x => x.id === id);
-      hs = {id, ad: d ? d.ad : 'Soru havuzu', konu, mod, sorular: c.sorular, i: 0, sec: null, sonuc: {}, sayac: hv.sayac};
+      hs = {id, ad: d ? d.ad : 'Soru havuzu', lgs: !!d && d.seviye === 'lgs', konu, mod, sorular: c.sorular, i: 0, sec: null, sonuc: {}, sayac: hv.sayac};
       hvAlan.classList.add('acik'); document.body.style.overflow = 'hidden';
       hvCiz();
     } catch (h) { if (h.message) await sor('Açılamadı', h.message, 'Tamam', 'Kapat'); }
@@ -538,7 +539,7 @@
         ? `<div class="od-kutu yesil"><b>Doğru!</b>${r.sayildi ? `Yıldız sayacına eklendi. Sıradaki yıldıza ${r.sayac.kalan} doğru.` : 'Bu soruyu daha önce çözdüğün için sayaca eklenmedi.'}</div>`
         : `<div class="od-kutu"><b>Doğru cevap ${r.dogru}</b>${r.ilk ? 'Bu soru “Yanlışlarım” bölümüne eklendi; sonra tekrar çözebilirsin.' : 'Çözümü inceleyip bir sonrakine geç.'}</div>`)
         + `<div class="od-kutu yesil"><b>Çözüm</b>${r.cozum}</div>` : '';
-      govde = `<div class="odt-soru"><div class="kafa"><b>${hs.i + 1}</b><span>${s.tur === 'baglam' ? 'Bağlam temelli' : 'Kazanım'} · ${esc(s.konu)}</span></div><div class="odt-govde">
+      govde = `<div class="odt-soru${hs.lgs ? ' odh-lgs' : ''}"><div class="kafa"><b>${hs.i + 1}</b><span>${s.tur === 'baglam' ? 'Bağlam temelli' : 'Kazanım'} · ${esc(s.konu)}</span>${hs.lgs ? '<em class="odh-lgs-rozet">LGS Seviyesi</em>' : ''}</div><div class="odt-govde">
         ${s.metin || s.gorsel || s.grafik ? `<div class="odh-m">${s.metin}${s.gorsel ? `<img class="odh-g" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.gorsel).replace(/'/g, '%27')}" alt="${esc(s.galt || '')}">` : ''}${s.grafik ? hvGrafik(s.grafik) : ''}</div>` : ''}
         <div class="odt-kok odh-kok">${s.kok}</div><div class="od-secler odh-secler">${secler}</div>${geri}</div></div>`;
       alt = r ? `<span class="durum">${dogru}/${cozulen} doğru</span><button class="od-btn sari" type="button" data-hv="ileri">${hs.i === n - 1 ? 'Sonucu gör' : 'Sonraki soru'}</button>`
