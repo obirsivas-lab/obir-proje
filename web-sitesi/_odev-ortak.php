@@ -221,7 +221,7 @@ function yildiz_havuz(array $dogrular) {
         $say = 0;
         if (($gunde[$g] ?? 0) >= HAVUZ_GUNLUK) continue;      // o günün sınırı dolduysa bu 20 soru yıldızsız geçer
         $gunde[$g] = ($gunde[$g] ?? 0) + 1;
-        $l[] = ['k' => 'havuz:' . (count($l) + 1), 'y' => 1, 'ad' => HAVUZ_ESIK . ' soruyu doğru çözdün', 't' => $g, 'ref' => 'Soru havuzu'];
+        $l[] = ['k' => 'havuz:' . (count($l) + 1), 'y' => 1, 'ad' => HAVUZ_ESIK . ' doğru topladın', 't' => $g, 'ref' => 'Soru havuzu'];
     }
     return $l;
 }
@@ -312,13 +312,15 @@ function havuz_onayli($id) {
 }
 // öğrencinin havuz cevapları: obir-odev/havuz-yanit/<oid>.json  {"<havuz>:<no>": {c, d (1 doğru / 0 yanlış), z}} — yalnız ilk deneme
 function havuz_yanit_yolu($oid) { return odev_klasor() . '/havuz-yanit/' . $oid . '.json'; }
+// bağlam temelli X sorunun (soruda puan: 2) ilk denemedeki doğrusu 2 doğru sayılır; puan cevap anında kayda yazılır ('p')
+function havuz_puan($r) { return (int)($r['p'] ?? 1) === 2 ? 2 : 1; }
 function havuz_yildizlari(array $yanit) {
     $g = [];
-    foreach ($yanit as $r) if (!empty($r['d'])) $g[] = substr((string)$r['z'], 0, 10);
+    foreach ($yanit as $r) if (!empty($r['d'])) for ($i = 0; $i < havuz_puan($r); $i++) $g[] = substr((string)$r['z'], 0, 10);
     return yildiz_havuz($g);
 }
 function havuz_sayac(array $yanit) {
-    $n = 0; foreach ($yanit as $r) if (!empty($r['d'])) $n++;
+    $n = 0; foreach ($yanit as $r) if (!empty($r['d'])) $n += havuz_puan($r);
     $bugun = date('Y-m-d');
     $b = count(array_filter(havuz_yildizlari($yanit), function ($k) use ($bugun) { return $k['t'] === $bugun; }));
     return ['dogru' => $n, 'esik' => HAVUZ_ESIK, 'kalan' => HAVUZ_ESIK - $n % HAVUZ_ESIK, 'bugun' => $b, 'gunluk' => HAVUZ_GUNLUK];

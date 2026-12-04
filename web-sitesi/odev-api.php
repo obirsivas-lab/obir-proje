@@ -138,7 +138,7 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
     };
     $ogrenci_soru = function ($id, $s) {
         $v = ['id' => $id, 'no' => $s['no'], 'tur' => $s['tur'], 'konu' => $s['konu'], 'kazanim' => $s['kazanim'] ?? '', 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'], 'sec' => $s['sec']];
-        foreach (['gorsel', 'galt', 'grafik'] as $x) if (isset($s[$x])) $v[$x] = $s[$x];
+        foreach (['gorsel', 'galt', 'grafik', 'puan'] as $x) if (isset($s[$x])) $v[$x] = $s[$x];
         return $v;
     };
 
@@ -196,10 +196,10 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
         $hy = json_oku($hyol, []);
         if (!is_array($hy)) ret('Kaydedilemedi.', 500);
         $ilk = !isset($hy[$anahtar]);          // aynı anda iki cihazdan cevap: ilki geçerli
-        if ($ilk) { $hy[$anahtar] = ['c' => $c, 'd' => $d ? 1 : 0, 'z' => date('c'), 'dr' => $h['ders'], 'kn' => $s['konu']]; /* ders/konu: çalışma programından düşmek için */ if (!json_yaz($hyol, $hy)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500); }
+        if ($ilk) { $hy[$anahtar] = ['c' => $c, 'd' => $d ? 1 : 0, 'z' => date('c'), 'dr' => $h['ders'], 'kn' => $s['konu']] + (($s['puan'] ?? 1) === 2 ? ['p' => 2] : []); /* ders/konu: çalışma programından düşmek için */ if (!json_yaz($hyol, $hy)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500); }
         kilit_ac($kilit);
     }
-    tamam(['dogruMu' => $d, 'dogru' => $s['dogru'], 'cozum' => $s['cozum'], 'ilk' => $ilk, 'sayildi' => $ilk && $d, 'sayac' => havuz_sayac($hy), 'yildiz' => havuz_yildizlari($hy)]);
+    tamam(['dogruMu' => $d, 'dogru' => $s['dogru'], 'cozum' => $s['cozum'], 'ilk' => $ilk, 'sayildi' => $ilk && $d, 'puan' => $s['puan'] ?? 1, 'sayac' => havuz_sayac($hy), 'yildiz' => havuz_yildizlari($hy)]);
 }
 
 if ($islem === 'liste') {

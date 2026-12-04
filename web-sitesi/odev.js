@@ -99,7 +99,7 @@
   let ornekYukle = null;
   async function ornekIste(islem, ek) {
     if (!window.ObirOrnek) {
-      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=1'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
+      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=3'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
       await ornekYukle;
     }
     const benim = nesil;
@@ -484,8 +484,8 @@
   function hvSayac(s) {
     const dolu = s.esik - s.kalan, tamam = s.bugun >= s.gunluk;
     return `<section class="odh-sayac"><div><small>Havuz yıldızı</small><b>${tamam ? 'Bugünkü havuz yıldızların tamam!' : `Sıradaki yıldıza ${s.kalan} doğru`}</b>
-      <div class="odh-cubuk"><i style="width:${dolu / s.esik * 100}%"></i></div><small>${dolu}/${s.esik} doğru · Bugün ${s.bugun}/${s.gunluk} yıldız · Toplam ${s.dogru} soruyu ilk denemede doğru çözdün</small></div>
-      <p>Her soru bir kez sayılır: ilk denemede doğru yaptığın her ${s.esik} soru 1 yıldız. Yanlışlarını tekrar çözebilirsin ama tekrar sayılmaz.</p></section>`;
+      <div class="odh-cubuk"><i style="width:${dolu / s.esik * 100}%"></i></div><small>${dolu}/${s.esik} doğru · Bugün ${s.bugun}/${s.gunluk} yıldız · Toplam ${s.dogru} doğru topladın</small></div>
+      <p>Her soru bir kez sayılır: ilk denemede topladığın her ${s.esik} doğru 1 yıldız. <span class="odh-x-rozet kucuk">★ 2 PUAN</span> rozetli <strong>Altın Sorular</strong> 2 doğru sayılır. Yanlışlarını tekrar çözebilirsin ama tekrar sayılmaz.</p></section>`;
   }
   function hvDers(d) {
     const bitti = d.cozulen >= d.toplam, lgs = d.seviye === 'lgs';
@@ -536,10 +536,10 @@
         return `<button class="od-sec${c}" type="button" data-hh="${h}"${r ? ' disabled' : ` aria-pressed="${hs.sec === h}"`}><i>${h}</i><span>${x}</span>${em ? `<em>${em}</em>` : ''}</button>`;
       }).join('');
       const geri = r ? (r.dogruMu
-        ? `<div class="od-kutu yesil"><b>Doğru!</b>${r.sayildi ? `Yıldız sayacına eklendi. Sıradaki yıldıza ${r.sayac.kalan} doğru.` : 'Bu soruyu daha önce çözdüğün için sayaca eklenmedi.'}</div>`
+        ? `<div class="od-kutu yesil"><b>Doğru!</b>${r.sayildi ? `${r.puan === 2 ? 'Altın Soru: yıldız sayacına 2 doğru olarak eklendi.' : 'Yıldız sayacına eklendi.'} Sıradaki yıldıza ${r.sayac.kalan} doğru.` : 'Bu soruyu daha önce çözdüğün için sayaca eklenmedi.'}</div>`
         : `<div class="od-kutu"><b>Doğru cevap ${r.dogru}</b>${r.ilk ? 'Bu soru “Yanlışlarım” bölümüne eklendi; sonra tekrar çözebilirsin.' : 'Çözümü inceleyip bir sonrakine geç.'}</div>`)
         + `<div class="od-kutu yesil"><b>Çözüm</b>${r.cozum}</div>` : '';
-      govde = `<div class="odt-soru${hs.lgs ? ' odh-lgs' : ''}"><div class="kafa"><b>${hs.i + 1}</b><span>${s.tur === 'baglam' ? 'Bağlam temelli' : 'Kazanım'} · ${esc(s.konu)}</span>${hs.lgs ? '<em class="odh-lgs-rozet">LGS Seviyesi</em>' : ''}</div><div class="odt-govde">
+      govde = `<div class="odt-soru${hs.lgs ? ' odh-lgs' : ''}"><div class="kafa"><b>${hs.i + 1}</b><span>${`${s.puan === 2 ? 'Altın Soru' : s.tur === 'baglam' ? 'Bağlam temelli' : 'Kazanım'} · ${esc(s.konu)}`}</span>${s.puan === 2 ? '<em class="odh-x-rozet" title="İlk denemede doğru cevaplarsan 2 doğru sayılır">★ 2 PUAN</em>' : ''}${hs.lgs ? '<em class="odh-lgs-rozet">LGS Seviyesi</em>' : ''}</div>${s.puan === 2 ? '<p class="odh-x-not">Bu bir <b>Altın Soru</b>: ilk denemede doğru cevaplarsan yıldız sayacına <b>2 doğru</b> olarak eklenir.</p>' : ''}<div class="odt-govde">
         ${s.metin || s.gorsel || s.grafik ? `<div class="odh-m">${s.metin}${s.gorsel ? `<img class="odh-g" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.gorsel).replace(/'/g, '%27')}" alt="${esc(s.galt || '')}">` : ''}${s.grafik ? hvGrafik(s.grafik) : ''}</div>` : ''}
         <div class="odt-kok odh-kok">${s.kok}</div><div class="od-secler odh-secler">${secler}</div>${geri}</div></div>`;
       alt = r ? `<span class="durum">${dogru}/${cozulen} doğru</span><button class="od-btn sari" type="button" data-hv="ileri">${hs.i === n - 1 ? 'Sonucu gör' : 'Sonraki soru'}</button>`

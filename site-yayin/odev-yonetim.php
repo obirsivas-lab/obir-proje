@@ -400,6 +400,7 @@ switch ($g['islem'] ?? '') {
                 if (!in_array($s['tur'] ?? '', ['kazanim', 'baglam'], true) || count($sec) < 3 || count($sec) > 5 || strlen($d) !== 1 || strpos(substr('ABCDE', 0, count($sec)), $d) === false || trim((string)($s['kok'] ?? '')) === '' || trim((string)($s['cozum'] ?? '')) === '') hatali('Hatalı soru: ' . $no);
                 $nolar[$no] = 1;
                 $t = ['no' => $no, 'tur' => $s['tur'], 'kazanim' => yazi($s['kazanim'] ?? '', 200), 'metin' => $guvenli($s['metin'] ?? ''), 'kok' => $guvenli($s['kok']), 'sec' => array_map($guvenli, $sec), 'dogru' => $d, 'cozum' => $guvenli($s['cozum'])];
+                if ((int)($s['puan'] ?? 1) === 2) $t['puan'] = 2;          // bağlam temelli X soru: ilk denemede doğrusu 2 doğru sayılır (2026-12-04)
                 if (isset($s['gorsel'])) {         // SVG yalnız <img> içinde gösterilir (betik çalışamaz); yine de dış bağlantı / betik kabul edilmez
                     $sv = (string)$s['gorsel'];
                     if (strncmp($sv, '<svg ', 5) !== 0 || strlen($sv) > 40000 || preg_match('/<(script|foreignObject|image|use|style|a)\b|\bon\w+\s*=|href|url\(|<!/i', $sv)) hatali('Görsel kabul edilmedi: ' . $no);
@@ -460,7 +461,7 @@ switch ($g['islem'] ?? '') {
         foreach (havuz_idleri() as $id) {
             $h = json_oku($k . '/havuz/' . $id . '.json', []); $on = json_oku($k . '/havuz/' . $id . '.onay.json', []);
             if (!isset($h['konular'])) continue;
-            $l[$id] = ['ad' => $h['ad'], 'sorular' => array_map(function ($s) { return ['no' => $s['no'], 'd' => $s['d'], 'not' => $s['not'], 'kim' => $s['kim']]; }, havuz_sorulari($h, is_array($on) ? $on : []))];
+            $l[$id] = ['ad' => $h['ad'], 'sorular' => array_map(function ($s) { return ['no' => $s['no'], 'd' => $s['d'], 'not' => $s['not'], 'kim' => $s['kim'], 'ozet' => $s['ozet']]; }, havuz_sorulari($h, is_array($on) ? $on : []))];
         }
         cevap(['ok' => true, 'havuzlar' => (object)$l]);
 
