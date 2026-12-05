@@ -745,6 +745,27 @@ if ($islem === 'havuz_hareket') {
     cevap(['ok' => true, 'bugun' => $bugun, 'siniflar' => $G]);
 }
 
+// ---------------- Obir Yıldız listesi (yönetim) ----------------
+// Her öğrencinin toplam yıldızı, öğrencinin kendi ekranındaki hesapla aynı (ogrenci_yildizlari). Seviye tarayıcıda hesaplanır.
+if ($islem === 'yildiz_liste') {
+    if (!rol($ben, 'yonetim')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    $depo = json_oku(odev_klasor() . '/odevler.json', ['odevler' => []]);
+    if (!is_array($depo)) pdur('Ödevler şu an okunamıyor. Lütfen biraz sonra tekrar deneyin.', 503);
+    $odevler = $depo['odevler'] ?? [];
+    $onb = []; $l = [];
+    foreach (portal_ogrenciler() as $o) {
+        $gr = (string)($o['grup'] ?? '');
+        if ($gr === '' || empty($o['oid']) || !preg_match('/^[a-f0-9]{24}$/', $o['oid'])) continue;
+        $kl = ogrenci_yildizlari($o['oid'], $gr, $odevler, $onb);
+        $l[] = ['ad' => $o['ad'], 'grup' => $gr, 'sinif' => grup_sinifi($gr),
+                'toplam' => array_sum(array_column($kl, 'y'))];
+    }
+    $gruplar = [];
+    foreach (array_unique(array_column($l, 'grup')) as $gr) $gruplar[] = ['grup' => $gr, 'ad' => grup_adi($gr)];
+    usort($gruplar, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
+    cevap(['ok' => true, 'bugun' => date('Y-m-d'), 'gruplar' => $gruplar, 'ogrenciler' => $l]);
+}
+
 // ---------------- devamsızlık ----------------
 if (strncmp($islem, 'devam_', 6) === 0) {
     if (!rol($ben, 'devamsizlik')) pdur('Bu bölüm için yetkiniz yok.', 403);

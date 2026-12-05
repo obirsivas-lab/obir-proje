@@ -81,6 +81,7 @@
     if (r.includes('rehberlik') || r.includes('yonetim')) s.push(['prg', 'Çalışma Programı']);
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
+    if (r.includes('yonetim')) s.push(['yildiz', 'Yıldızlar']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
     kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/logo-obir.png" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
@@ -109,7 +110,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -1151,6 +1152,63 @@
         <p style="font-weight:700;color:#55555d;margin:-6px 0 14px">Öğrencilerin havuzdan çözdüğü sorular. Her soru yalnız ilk çözümüyle sayılır; başarı yüzdesi ilk denemeye göredir. Öğrenciye dokunup ders ve konu dağılımını görün.</p>
         ${c.siniflar.map(s => `<details class="kart hvh-s"${s.hafta ? ' open' : ''}><summary class="eks"><b>${esc(s.ad)}</b><span class="hvh-ozet">${s.havuzSoru} soru havuzda · son 7 günde ${s.hafta} çözüm${s.hic ? ` · ${s.hic} öğrenci hiç girmedi` : ''}</span></summary>${s.ogrenciler.map(ogr).join('')}</details>`).join('') || '<div class="bos">Soru havuzu açık sınıf yok.</div>'}`;
       ic().onclick = null;
+    } catch (h) { hataCiz(g, h); }
+  }
+
+  // ---------------- Obir Yıldız listesi (yönetim) ----------------
+  // Seviyeler yildiz.js SEVIYE ile aynı olmalı (öğrenci ekranı oradan hesaplar); biri değişirse ikisi birlikte değişir.
+  const YSEVIYE = [
+    {ad: 'Yıldız Tozu', alt: 0, renk: '#b9b6ab'},
+    {ad: 'Kıvılcım', alt: 10, renk: '#f0a765'},
+    {ad: 'Parlayan Yıldız', alt: 25, renk: '#F6D70C'},
+    {ad: 'Takımyıldız', alt: 50, renk: '#3d6fd6'},
+    {ad: 'Süpernova', alt: 90, renk: '#d2493c'},
+    {ad: 'Galaksi', alt: 150, renk: '#7b5cd6'},
+  ];
+  const ysev = n => { let i = 0; while (i + 1 < YSEVIYE.length && n >= YSEVIYE[i + 1].alt) i++; return {i, ...YSEVIYE[i], sonraki: YSEVIYE[i + 1] || null}; };
+  let ySecim = '';                                   // '' genel liste, yoksa grup kodu
+  async function yildizCiz() {
+    const g = bekle();
+    try {
+      const c = await iste('yildiz_liste');
+      if (g !== gecerli) return;
+      const grAd = Object.fromEntries(c.gruplar.map(x => [x.grup, x.ad]));
+      if (ySecim && !grAd[ySecim]) ySecim = '';
+      const ciz = () => {
+        const l = c.ogrenciler.filter(o => !ySecim || o.grup === ySecim)
+          .sort((a, b) => b.toplam - a.toplam || a.ad.localeCompare(b.ad, 'tr'));
+        let sira = 0;
+        l.forEach((o, i) => { if (!i || o.toplam !== l[i - 1].toplam) sira = i + 1; o.sira = sira; });   // eşit yıldız aynı sırada
+        const top = l.reduce((a, o) => a + o.toplam, 0), dag = YSEVIYE.map(() => 0);
+        l.forEach(o => dag[ysev(o.toplam).i]++);
+        const satir = o => { const s = ysev(o.toplam); return `<div class="yl-s"><span class="yl-sira${o.sira <= 3 && o.toplam ? ' ilk' : ''}">${o.sira}</span>
+          <span class="yl-ad"><b>${esc(o.ad)}</b><small>${ySecim ? '' : esc(grAd[o.grup] || o.grup) + ' · '}${s.sonraki ? `${s.sonraki.ad} için ${s.sonraki.alt - o.toplam} yıldız` : 'En üst seviye'}</small></span>
+          <span class="yl-sev" style="--r:${s.renk}">${esc(s.ad)}</span><span class="yl-y"><b>${o.toplam}</b><small>yıldız</small></span></div>`; };
+        // şampiyon: en çok yıldızı olan (eşitlikte hepsi); hiç yıldız yoksa yok. Genel listede genel şampiyon + her sınıfın şampiyonu,
+        // sınıf seçilince o sınıfın şampiyonu.
+        const sampiyon = x => x.filter(o => o.toplam).filter((o, _, a) => o.toplam === Math.max(...a.map(y => y.toplam)));
+        const sam = sampiyon(l);
+        const samKart = sam.length ? `<div class="kart yl-sam"><div class="yl-kupa" aria-hidden="true">🏆</div><div class="yl-sam-ic"><small>${ySecim ? esc(grAd[ySecim]) + ' sınıf' : 'Genel yıldız'} şampiyonu${sam.length > 1 ? 'ları' : ''}</small>
+            ${sam.map(o => `<b>${esc(o.ad)}</b><span>${ySecim ? '' : esc(grAd[o.grup] || o.grup) + ' · '}${esc(ysev(o.toplam).ad)}</span>`).join('')}</div><div class="yl-y"><b>${sam[0].toplam}</b><small>yıldız</small></div></div>` : '';
+        // genel listede tek şampiyon yerine ilk 5 (eşitlikte 5. sıradakilerin hepsi; yıldızı olmayan girmez)
+        const MADALYA = ['🥇', '🥈', '🥉'];
+        const ilk5 = ySecim ? [] : l.filter(o => o.toplam && o.sira <= 5);
+        const ilk5Kart = ilk5.length ? `<div class="kart yl-sam yl-ilk5"><div class="yl-sam-ic"><small>🏆 Genel yıldız sıralaması · ilk 5</small>
+            ${ilk5.map(o => `<div class="yl-ss"><span class="yl-ilk5-sira">${MADALYA[o.sira - 1] || o.sira + '.'}</span><span class="yl-ad"><b>${esc(o.ad)}</b><small>${esc(grAd[o.grup] || o.grup)} · ${esc(ysev(o.toplam).ad)}</small></span><span class="yl-y"><b>${o.toplam}</b><small>yıldız</small></span></div>`).join('')}</div></div>` : '';
+        const sinifSam = ySecim ? '' : c.gruplar.map(gr => [gr, sampiyon(c.ogrenciler.filter(o => o.grup === gr.grup))]).filter(x => x[1].length)
+          .map(([gr, sl]) => `<div class="yl-ss"><span class="yl-ss-sinif">${esc(gr.ad)}</span><span class="yl-ad"><b>${sl.map(o => esc(o.ad)).join(', ')}</b></span><span class="yl-y"><b>${sl[0].toplam}</b><small>yıldız</small></span></div>`).join('');
+        const sinifKart = sinifSam ? `<div class="kart yl-sk"><h3>🏅 Sınıf şampiyonları</h3>${sinifSam}</div>` : '';
+        ic().innerHTML = `<div class="satir" style="align-items:center"><h2 class="bas">Yıldızlar</h2><button class="btn sade yl-yazdir" id="ylYaz">Yazdır</button></div>
+          <p class="yl-baski">${ySecim ? esc(grAd[ySecim]) + ' yıldız sıralaması' : 'Genel yıldız sıralaması'} · ${c.bugun.split('-').reverse().join('.')}</p>
+          <p style="font-weight:700;color:#55555d;margin:-6px 0 14px">Öğrencilerin şimdiye kadar topladığı Obir Yıldızları (ödev, test, çalışma programı, soru havuzu). Sayılar öğrencinin kendi ekranındakiyle aynıdır; seviye toplam yıldıza göredir.</p>
+          <div class="secim yl-secim" role="group" aria-label="Liste">${[['', 'Genel liste'], ...c.gruplar.map(x => [x.grup, x.ad])].map(x => `<button type="button" data-yg="${esc(x[0])}" aria-pressed="${x[0] === ySecim}">${esc(x[1])}</button>`).join('')}</div>
+          ${ySecim ? samKart : ilk5Kart}${sinifKart}
+          <div class="kart yl-ozet"><div><b>${l.length}</b><small>öğrenci</small></div><div><b>${top}</b><small>toplam yıldız</small></div><div><b>${l.length ? Math.round(top / l.length) : 0}</b><small>ortalama</small></div>
+            <div class="yl-dag">${YSEVIYE.map((s, i) => `<span class="yl-sev" style="--r:${s.renk}">${esc(s.ad)} <b>${dag[i]}</b></span>`).join('')}</div></div>
+          <div class="kart yl-liste">${l.map(satir).join('') || '<div class="bos">Bu listede öğrenci yok.</div>'}</div>`;
+      };
+      ciz();
+      ic().onclick = e => { if (e.target.closest('#ylYaz')) return window.print(); const b = e.target.closest('[data-yg]'); if (b) { ySecim = b.dataset.yg; ciz(); } };
     } catch (h) { hataCiz(g, h); }
   }
 

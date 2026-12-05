@@ -8,6 +8,7 @@
   const azHareket = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---- seviyeler (şimdiye kadarki toplam yıldıza göre; yıldızlar silinmez) ----
+  // Öğretmen portalının yıldız listesi (ogretmen.js YSEVIYE) aynı tabloyu kullanır: değişirse orayı da değiştirin.
   const SEVIYE = [
     {ad: 'Yıldız Tozu', alt: 0, renk: '#b9b6ab'},
     {ad: 'Kıvılcım', alt: 10, renk: '#f0a765'},

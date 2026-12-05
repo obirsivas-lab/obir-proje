@@ -17,14 +17,7 @@ $odevler = $depo['odevler'] ?? [];
 
 function tamam(array $v) { global $yeniOturum; cevap(['ok' => true] + $v + ($yeniOturum ? ['oturum' => $yeniOturum] : [])); }
 function ret($m, $kod = 400) { cevap(['ok' => false, 'mesaj' => $m], $kod); }
-function grubunda($o, $grup) { return $grup !== '' && in_array($grup, $o['grup'] ?? [], true); }
-function bitti_mi($o) { return time() >= (int)strtotime($o['bitis'] ?? '1970-01-01'); }
-function yanit_yolu($id, $oid) { return odev_klasor() . '/yanit/' . $id . '/' . $oid . '.json'; }
-
-// Ödev öğrencinin mi? Süre bittiyse yalnız ödev verildiğinde listede olanlar sayılır (sonradan kayıt olan eski ödevlerden sorumlu değil).
-function sorumlu($o, $oid, $grup, $gecti) {
-    return in_array($oid, $o['uyeler'] ?? [], true) || (!$gecti && grubunda($o, $grup));
-}
+// grubunda, bitti_mi, yanit_yolu, sorumlu: _odev-ortak.php (yönetim yıldız listesi de kullanır)
 
 // Öğrenciye gösterilecek sonuç. Doğru cevap: yalnız süre dolunca, soru doğruysa ya da öğrenci düzelttiyse.
 function sonuc_gorunumu($id, $o, $test, $y) {
@@ -204,7 +197,7 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_cevap'], true)) {
 
 if ($islem === 'liste') {
     $bugun = date('Y-m-d');
-    $kitap = []; $online = []; $program = []; $yildiz = []; $haftaDurum = [];
+    $kitap = []; $online = []; $program = [];
     $calisma = []; $calismaBas = date('Y-m-d', strtotime('-21 days'));    // son 3 haftada çözülen sorular (gün, ders, konu, sayı)
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
@@ -215,14 +208,12 @@ if ($islem === 'liste') {
             $durum = is_array($kontrol) ? ($kontrol[$oid] ?? null) : null;
             if ($durum === null && !sorumlu($o, $oid, $grup, ($o['kontrol'] ?? '') < $bugun)) continue;
             $kitap[] = $ortak + ['kitap' => $o['kitap'] ?? '', 'bolum' => $o['bolum'] ?? '', 'kontrol' => $o['kontrol'] ?? '', 'durum' => $durum];
-            $yildiz = array_merge($yildiz, yildiz_kitap($id, $o['kontrol'] ?? '', $o['kitap'] ?? '', $durum));
             // öğretmen "Yaptı / Yarım" işaretleyince çalışma programından düşülür (verildiği gün – kontrol günü arasına dağıtılır)
             if (($durum === 'yapti' || $durum === 'yarim') && ($o['kontrol'] ?? '') >= $calismaBas && tarih_mi($o['verildi'] ?? '')) {
                 $n = kitap_soru_tahmini(($o['bolum'] ?? '') . ' ' . ($o['not'] ?? ''));
                 $calisma[] = ['kaynak' => 'kitap', 'bas' => $o['verildi'], 'bit' => $o['kontrol'], 'ders' => $o['ders'] ?? '', 'konu' => ($o['bolum'] ?? '') . ' ' . ($o['kitap'] ?? ''),
                               'n' => $durum === 'yarim' ? (int)ceil($n / 2) : $n, 'ad' => $o['kitap'] ?? ''];
             }
-            if ($durum !== 'gelmedi' && tarih_mi($o['kontrol'] ?? '')) $haftaDurum[pazartesi($o['kontrol'])][] = $durum === null ? null : ($durum === 'yapti' ? 1 : 0);
         } elseif (($o['tur'] ?? '') === 'online') {
             $y = json_oku(yanit_yolu($id, $oid), []);
             if (!is_array($y)) $y = [];
@@ -237,12 +228,6 @@ if ($islem === 'liste') {
                 $n = (int)$y['dogru'] + (int)$y['yarim'] + (int)$y['yanlis'] + (int)$y['bekliyor'];
                 if ($n) $calisma[] = ['t' => substr($y['gonderildi'], 0, 10), 'ders' => $r['ders'], 'konu' => $r['baslik'], 'n' => $n, 'kaynak' => 'test'];
             }
-            if (!empty($y['gonderildi'])) {
-                // eski kayıtta düzeltme hatası sayısı yoksa test bir kez okunur
-                $tst = !isset($y['duzHata']) && (int)($y['duzeltilen'] ?? 0) > 0 ? json_oku($k . '/test/' . $id . '.json', null) : null;
-                $yildiz = array_merge($yildiz, yildiz_test($id, $r['bitis'], $r['baslik'], $y, $tst));
-            }
-            if (preg_match('/^\d{4}-\d{2}-\d{2}/', $r['bitis'])) $haftaDurum[pazartesi($r['bitis'])][] = ['yapildi' => 1, 'suresi' => 0, 'bekliyor' => null][$r['durum']];
         } elseif (($o['tur'] ?? '') === 'program') {
             $sonuc = json_oku($k . '/program/' . $id . '.json', []);
             $y = is_array($sonuc) ? ($sonuc[$oid] ?? null) : null;
@@ -266,9 +251,7 @@ if ($islem === 'liste') {
     usort($program, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
     usort($kitap, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
-    foreach ($program as $x) $yildiz = array_merge($yildiz, yildiz_program($x['id'], $x['hafta'], $x['baslik'], $x['sonuc']));
     $hy = json_oku(havuz_yanit_yolu($oid), []);
-    $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
     // soru havuzunda cevaplanan sorular gün + ders + konu olarak (eski kayıtta ders/konu yoksa havuzdan bir kez okunur)
     $hk = []; $hvBilgi = [];
     foreach (is_array($hy) ? $hy : [] as $a => $r) {
@@ -283,7 +266,7 @@ if ($islem === 'liste') {
         $hk[$kk] = ($hk[$kk] ?? 0) + 1;
     }
     foreach ($hk as $kk => $n) { [$t, $dr, $kn] = explode('|', $kk, 3); $calisma[] = ['t' => $t, 'ders' => $dr, 'konu' => $kn, 'n' => $n, 'kaynak' => 'havuz']; }
-    $yildiz = array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
+    $yildiz = ogrenci_yildizlari($oid, $grup, $odevler);     // _odev-ortak.php: yönetimin yıldız listesiyle aynı hesap
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
     tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
            'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));

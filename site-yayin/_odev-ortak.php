@@ -94,6 +94,14 @@ function program_sahibi($o, $oid, $grup) {
 }
 function hafta_sonu($bas) { return tarih_mi($bas) ? date('Y-m-d', strtotime($bas . ' +6 days')) : ''; }   // program haftası Cumartesi–Cuma
 
+function grubunda($o, $grup) { return $grup !== '' && in_array($grup, $o['grup'] ?? [], true); }
+function bitti_mi($o) { return time() >= (int)strtotime($o['bitis'] ?? '1970-01-01'); }
+function yanit_yolu($id, $oid) { return odev_klasor() . '/yanit/' . $id . '/' . $oid . '.json'; }
+// Ödev öğrencinin mi? Süre bittiyse yalnız ödev verildiğinde listede olanlar sayılır (sonradan kayıt olan eski ödevlerden sorumlu değil).
+function sorumlu($o, $oid, $grup, $gecti) {
+    return in_array($oid, $o['uyeler'] ?? [], true) || (!$gecti && grubunda($o, $grup));
+}
+
 // ---- test soruları ----  tip: sec (çoktan seçmeli) · kisa (kısa yazılı, sistem puanlar) · acik (açık uçlu; olası cevaplara açıkça uyan hemen puan alır, kalanı kurum değerlendirir)
 function tip($s) { return $s['tip'] ?? 'sec'; }
 
@@ -343,4 +351,55 @@ function yildiz_hafta(array $durumlar, $bugun) {
         $l[] = ['k' => 'hafta:' . $h, 'y' => 2, 'ad' => 'Tam hafta: bütün ödevler yapıldı', 't' => $pazar, 'ref' => hafta_yaz($h) . ' ödev haftası'];
     }
     return $l;
+}
+
+// Öğrencinin bütün yıldız kalemleri. Öğrenci ekranı (odev-api liste) ve yönetimin yıldız listesi (ogretmen-api yildiz_liste)
+// AYNI hesabı kullanır; toplam = kalemlerin y toplamı, seviye ona göre (yildiz.js SEVIYE).
+// Kurallar: kitap/online ödev o öğrencinin olmalı (sorumlu), haftalık program kişiye özel programla değiştirilebilir, derse gelinmeyen kitap ödevi tam haftayı bozmaz.
+// $onb: çok öğrenci hesaplanırken kitap/program kontrol dosyaları bir kez okunsun diye paylaşılan önbellek.
+function ogrenci_yildizlari($oid, $grup, array $odevler, array &$onb = []) {
+    $k = odev_klasor(); $bugun = date('Y-m-d');
+    $oku = function ($yol) use (&$onb) { if (!array_key_exists($yol, $onb)) $onb[$yol] = json_oku($yol, []); return $onb[$yol]; };
+    $yildiz = []; $haftaDurum = []; $program = [];
+    foreach ($odevler as $id => $o) {
+        $id = (string)$id;
+        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || ($o['verildi'] ?? '') > $bugun) continue;
+        $tur = $o['tur'] ?? '';
+        if ($tur === 'kitap') {
+            $kontrol = $oku($k . '/kitap/' . $id . '.json');
+            $durum = is_array($kontrol) ? ($kontrol[$oid] ?? null) : null;
+            if ($durum === null && !sorumlu($o, $oid, $grup, ($o['kontrol'] ?? '') < $bugun)) continue;
+            $yildiz = array_merge($yildiz, yildiz_kitap($id, $o['kontrol'] ?? '', $o['kitap'] ?? '', $durum));
+            if ($durum !== 'gelmedi' && tarih_mi($o['kontrol'] ?? '')) $haftaDurum[pazartesi($o['kontrol'])][] = $durum === null ? null : ($durum === 'yapti' ? 1 : 0);
+        } elseif ($tur === 'online') {
+            $y = json_oku(yanit_yolu($id, $oid), []);
+            if (!is_array($y)) $y = [];
+            if (empty($y['gonderildi']) && !sorumlu($o, $oid, $grup, bitti_mi($o))) continue;
+            $bitis = $o['bitis'] ?? '';
+            if (!empty($y['gonderildi'])) {
+                // eski kayıtta düzeltme hatası sayısı yoksa test bir kez okunur
+                $tst = !isset($y['duzHata']) && (int)($y['duzeltilen'] ?? 0) > 0 ? json_oku($k . '/test/' . $id . '.json', null) : null;
+                $yildiz = array_merge($yildiz, yildiz_test($id, $bitis, $o['baslik'] ?? '', $y, $tst));
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}/', $bitis)) $haftaDurum[pazartesi($bitis)][] = !empty($y['gonderildi']) ? 1 : (bitti_mi($o) ? 0 : null);
+        } elseif ($tur === 'program') {
+            $sonuc = $oku($k . '/program/' . $id . '.json');
+            $s = is_array($sonuc) ? ($sonuc[$oid] ?? null) : null;
+            if ($s === null && !program_sahibi($o, $oid, $grup)) continue;
+            $program[] = ['id' => $id, 'hafta' => $o['hafta'] ?? '', 'baslik' => $o['baslik'] ?? '', 'bireysel' => !empty($o['bireysel']), 'sonuc' => $s];
+        }
+    }
+    // aynı haftada kişiye özel program varsa grup programının yerine geçer (kontrol yüzdesi grup listesinden gelmiş olabilir)
+    $ozel = [];
+    foreach ($program as $i => $x) if ($x['bireysel']) $ozel[$x['hafta']] = $i;
+    foreach ($program as $i => $x) {
+        if ($x['bireysel'] || !isset($ozel[$x['hafta']])) continue;
+        if ($program[$ozel[$x['hafta']]]['sonuc'] === null) $program[$ozel[$x['hafta']]]['sonuc'] = $x['sonuc'];
+        unset($program[$i]);
+    }
+    usort($program, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
+    foreach ($program as $x) $yildiz = array_merge($yildiz, yildiz_program($x['id'], $x['hafta'], $x['baslik'], $x['sonuc']));
+    $hy = json_oku(havuz_yanit_yolu($oid), []);
+    $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
+    return array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
 }
