@@ -301,7 +301,8 @@ function havuz_idleri() {
     foreach (glob(odev_klasor() . '/havuz/*.json') ?: [] as $y) if (preg_match('/^([a-z0-9-]{4,40})\.json$/', basename($y), $m)) $l[] = $m[1];
     return $l;
 }
-function havuz_ozet($s) { return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
+// ipucu özete girmez: sonradan ipucu eklemek öğretmen onayını düşürmez
+function havuz_ozet($s) { unset($s['ipucu']); return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
 // grubun sınıf seviyesi: 3. ve 4. sınıf kulüplerinin kodu 5_ ile başlar (5_3_MAT, 5_4A_MAT, 5_4B_MAT)
 function grup_sinifi($g) { return (int)(preg_match('/^5_([34])/', $g, $m) ? $m[1] : $g); }
 // 3-4. sınıfta "Okuduğunu Anlama ve Mantık" dersi Türkçe havuzuna girer
@@ -332,6 +333,71 @@ function havuz_sayac(array $yanit) {
     $bugun = date('Y-m-d');
     $b = count(array_filter(havuz_yildizlari($yanit), function ($k) use ($bugun) { return $k['t'] === $bugun; }));
     return ['dogru' => $n, 'esik' => HAVUZ_ESIK, 'kalan' => HAVUZ_ESIK - $n % HAVUZ_ESIK, 'bugun' => $b, 'gunluk' => HAVUZ_GUNLUK];
+}
+
+// ---- havuz testleri (kullanıcı kararı 2026-12-06) ----
+// Öğrenci kartları: olağan kart yalnız kazanım soruları; bağlam temelli ve Altın Sorular (5-8. sınıf) dersin LGS Seviyesi kartında toplanır.
+// Sorular havuz dosyasında kalır (cevap anahtarı "<havuz>:<no>" ve öğretmen onayı değişmez); gruplama yalnız gösterimdedir.
+// Her konu sabit testlere bölünür: olağan 10'ar soru, LGS Seviyesi en az 6 soru.
+// Günde en çok 100 soru; başlanan test yarıda kesilmez, bittikten sonra "yarın gel" denir.
+const HAVUZ_GUN_SINIR = 100;
+function havuz_kartlari($sinif) {
+    $k = [];
+    foreach (havuz_idleri() as $hid) {
+        [$h, $sl] = havuz_onayli($hid);
+        if (!$h || (int)$h['sinif'] !== (int)$sinif || !$sl) continue;
+        $lgs = ($h['seviye'] ?? '') === 'lgs';
+        foreach ($sl as $no => $s) {
+            $kl = $lgs || ($sinif >= 5 && $s['tur'] === 'baglam');
+            $a = $h['ders'] . '|' . ($kl ? 'lgs' : '');
+            if (!isset($k[$a])) $k[$a] = ['id' => '', 'ad' => '', 'ders' => $h['ders'], 'seviye' => $kl ? 'lgs' : '', 'konular' => [], '_k' => []];
+            // kart kimliği: LGS kartında LGS havuzunun id'si, yoksa olağan havuz id'si + "-lgs"
+            if ($lgs) { $k[$a]['_lgs'] = [$hid, $h['ad']]; } elseif (!isset($k[$a]['_nor'])) $k[$a]['_nor'] = [$hid, $h['ad']];
+            $k[$a]['_k'][$s['konu']][] = ['h' => $hid, 'd' => $h['ders'], 'no' => (string)$no, 's' => $s, 'l' => $lgs ? 0 : 1];
+        }
+    }
+    foreach ($k as &$c) {
+        if (isset($c['_lgs'])) [$c['id'], $c['ad']] = $c['_lgs'];
+        else { $c['id'] = $c['_nor'][0] . ($c['seviye'] ? '-lgs' : ''); $c['ad'] = $c['_nor'][1] . ($c['seviye'] ? ' · LGS Seviyesi' : ''); }
+        unset($c['_lgs'], $c['_nor']);
+        foreach ($c['_k'] as $ad => $l) {
+            usort($l, function ($a, $b) { return $a['l'] - $b['l']; });   // LGS havuzunun soruları önce, sonra olağan havuzdan gelen bağlam soruları (sıra kararlı)
+            $c['konular'][] = ['ad' => $ad, 'refs' => $l];
+        }
+        unset($c['_k']);
+    }
+    unset($c);
+    return array_values($k);
+}
+// n soruyu testlere böler: olağan 10'arlık; LGS en az 6 (11 soru tek test, 13 → 7+6, 21 → 7+7+7)
+function havuz_parca($n, $lgs) {
+    if ($n <= 0) return [];
+    $t = $lgs ? max(1, min((int)ceil($n / 10), intdiv($n, 6))) : (int)ceil($n / 10);
+    if (!$lgs) { $l = array_fill(0, $t, 10); $l[$t - 1] = $n - 10 * ($t - 1); return $l; }
+    $l = []; for ($i = 0; $i < $t; $i++) $l[] = intdiv($n, $t) + ($i < $n % $t ? 1 : 0);
+    return $l;
+}
+function havuz_testleri(array $refs, $lgs) {
+    $l = []; $i = 0;
+    foreach (havuz_parca(count($refs), $lgs) as $b) { $l[] = array_slice($refs, $i, $b); $i += $b; }
+    return $l;
+}
+// düzeltmede gösterilecek ipucu: soruda yazılı ipucu (yöntemi anlatır, cevabı söylemez); yazılmamışsa kazanıma dayalı yol gösterme.
+// Çözümün ilk cümlesi kullanılmaz: denemede çoğu zaman cevabı açık ettiği görüldü (2026-12-06).
+function havuz_ipucu(array $s) {
+    if (trim((string)($s['ipucu'] ?? '')) !== '') return (string)$s['ipucu'];
+    $kz = trim(preg_replace('/^[^·]*·\s*/u', '', (string)($s['kazanim'] ?? '')));
+    $gor = isset($s['gorsel']) || isset($s['grafik']);
+    $bas = $kz !== '' ? 'Bu soru şunu ölçüyor: ' . rtrim($kz, '.') . '. ' : '';
+    if (trim((string)($s['metin'] ?? '')) !== '' || $gor)
+        return $bas . ($gor ? 'Görseldeki bilgileri tek tek oku; ' : 'Metne dön; ') . 'soru kökünün tam olarak ne istediğinin altını çiz. Sonra her şıkkı verilenlerle karşılaştır: seçtiğin şıkta verilenlerle çelişen ya da metinde dayanağı olmayan bir parça var mı?';
+    return $bas . 'Bu konudaki kuralı ya da tanımı hatırla, soru kökündeki anahtar kelimelere (değildir, en çok, kesinlikle gibi) dikkat et ve seçtiğin şıkkın neden olamayacağını düşün.';
+}
+function havuz_gun_yolu($oid) { return odev_klasor() . '/havuz-gun/' . $oid . '.json'; }
+function havuz_gun($oid) {
+    $g = json_oku(havuz_gun_yolu($oid), []);
+    $n = is_array($g) && ($g['t'] ?? '') === date('Y-m-d') ? (int)($g['n'] ?? 0) : 0;
+    return ['n' => $n, 'sinir' => HAVUZ_GUN_SINIR, 'doldu' => $n >= HAVUZ_GUN_SINIR];
 }
 
 // ödev haftası: son günün bulunduğu Pazartesi–Pazar

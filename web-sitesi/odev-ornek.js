@@ -51,7 +51,8 @@
     yanit: {'ornek-paragraf': {gonderildi: hg(Math.max(0, Math.min(2, (bugunD.getDay() + 6) % 7))) + 'T18:20:00', cevap: {1: 'B'}, duzeltme: {}}},
     taslak: {},
     havuz: {},                                    // "id:no" → {c, d, z}
-    havuzOnce: 12,                                // örnek öğrenci daha önce 12 soruyu ilk denemede doğru çözmüş: 3 doğru daha → yıldız
+    havuzOnce: 12,
+    havuzGun: 0,                                  // bugün çözülen soru (günlük sınır 100)                                // örnek öğrenci daha önce 12 soruyu ilk denemede doğru çözmüş: 3 doğru daha → yıldız
   };
   const durum = (t, y) => {                       // degerlendir() karşılığı
     let dogru = 0, yanlis = 0, bos = 0, dz = 0, duzHata = 0;
@@ -136,17 +137,35 @@
       {ders: 'Matematik', konu: 'Kesir, Ondalık ve Yüzde Problemleri', havuz: 'ornek-mat', yeni: HAVUZ['ornek-mat'].sorular.filter((s, i) => s[0].startsWith('Kesir') && !D.havuz['ornek-mat:' + i]).length, basari: 40, son: {ad: 'Madalyon 1. Deneme', soru: 5, dogru: 2, tarih: hg(-14)}, cozulen: 0, hoca: ''},
       {ders: 'Fen Bilimleri', konu: 'Sürat ve Hız', havuz: 'ornek-fen', yeni: 2, basari: 50, son: {ad: 'Madalyon 1. Deneme', soru: 2, dogru: 1, tarih: hg(-14)}, cozulen: 0, hoca: ''}].filter(x => x.yeni),
       etutler: [{tur: 'etut', tarih: gun(2), saat: '15:00', ders: 'Matematik', konu: 'Kesirler', hoca: '', not: 'Kurs binası, 2. kat'}]};
-    if (islem === 'havuz') return {ok: true, sinif: 6, sayac: sayac(), dersler: Object.entries(HAVUZ).map(([id, h]) => {
+    // havuz: konular sabit testlere bölünür (olağan 10'ar, LGS en az 6), test sonunda kontrol, ipuçlu düzeltme, günde en çok 100 soru
+    const parca = (n, lgs) => { if (!n) return []; const t = lgs ? Math.max(1, Math.min(Math.ceil(n / 10), Math.floor(n / 6))) : Math.ceil(n / 10);
+      return lgs ? Array.from({length: t}, (_, i) => Math.floor(n / t) + (i < n % t ? 1 : 0)) : Array.from({length: t}, (_, i) => i < t - 1 ? 10 : n - 10 * (t - 1)); };
+    const testler = (id, konu) => { const h = HAVUZ[id], l = h.sorular.map((x, i) => i).filter(i => h.sorular[i][0] === konu), r = []; let j = 0;
+      parca(l.length, h.seviye === 'lgs').forEach(b => { r.push(l.slice(j, j + b)); j += b; }); return r; };
+    const ipucu = s => s.ipucu || 'Soru kökünü yeniden oku, verilenleri tek tek yaz ve seçtiğin şıkkın neden olamayacağını düşün.';
+    const gun = () => ({n: D.havuzGun, sinir: 100, doldu: D.havuzGun >= 100});
+    const ogr = (id, i) => { const [k, s] = HAVUZ[id].sorular[i]; return {id, no: String(i), tur: s.puan || HAVUZ[id].seviye ? 'baglam' : 'kazanim', konu: k, kazanim: s.kazanim, metin: '', kok: s.kok, sec: s.sec, ...(s.puan ? {puan: s.puan} : {})}; };
+    if (islem === 'havuz') return {ok: true, sinif: 6, sayac: sayac(), gun: gun(), dersler: Object.entries(HAVUZ).map(([id, h]) => {
       const kon = {}; h.sorular.forEach(([k], i) => { const r = D.havuz[id + ':' + i]; kon[k] = kon[k] || {ad: k, toplam: 0, cozulen: 0, dogru: 0, yanlis: 0}; kon[k].toplam++; if (r) { kon[k].cozulen++; kon[k][r.d ? 'dogru' : 'yanlis']++; } });
       const l = Object.values(kon), t = x => l.reduce((s, k) => s + k[x], 0);
+      l.forEach(k => { k.testler = testler(id, k.ad).map((q, n) => ({n: n + 1, soru: q.length, cozulen: q.filter(i => D.havuz[id + ':' + i]).length, dogru: q.filter(i => (D.havuz[id + ':' + i] || {}).d).length})); });
       return {id, ad: h.ad, ders: h.ders, seviye: h.seviye || '', konular: l, toplam: t('toplam'), cozulen: t('cozulen'), dogru: t('dogru'), yanlis: t('yanlis')}; })};
     if (islem === 'havuz_set') { const h = HAVUZ[a.id]; if (!h) return {ok: false, mesaj: 'Bu soru havuzu bulunamadı.'};
-      const l = h.sorular.map(([k, s], i) => ({i, k, s})).filter(x => (!a.konu || x.k === a.konu) && (a.mod === 'yanlis' ? D.havuz[a.id + ':' + x.i] && !D.havuz[a.id + ':' + x.i].d : !D.havuz[a.id + ':' + x.i]));
-      return {ok: true, mod: a.mod, sorular: l.slice(0, 10).map(x => ({id: a.id, no: String(x.i), tur: x.s.puan ? 'baglam' : 'kazanim', konu: x.k, kazanim: x.s.kazanim, metin: '', kok: x.s.kok, sec: x.s.sec, ...(x.s.puan ? {puan: x.s.puan} : {})}))}; }
-    if (islem === 'havuz_cevap') { const h = HAVUZ[a.id], s = h && h.sorular[+a.no]; if (!s) return {ok: false, mesaj: 'Bu soru artık havuzda değil.'};
-      const an = a.id + ':' + a.no, ilk = !D.havuz[an], d = a.c === s[1].dogru;
-      if (ilk) D.havuz[an] = {c: a.c, d: d ? 1 : 0, z: BUGUN, ...(s[1].puan ? {p: s[1].puan} : {})};
-      return {ok: true, dogruMu: d, dogru: s[1].dogru, cozum: s[1].cozum, ilk, sayildi: ilk && d, puan: s[1].puan || 1, sayac: sayac(), yildiz: havuzYildiz()}; }
+      if (D.havuzGun >= 100) return {ok: true, limit: true, gun: gun(), sorular: []};
+      let l, tekrar = false;
+      if (a.mod === 'test') { const q = testler(a.id, a.konu)[+a.test - 1]; if (!q) return {ok: false, mesaj: 'Bu test bulunamadı.'}; l = q.filter(i => !D.havuz[a.id + ':' + i]); if (!l.length) { l = q; tekrar = true; } }
+      else l = h.sorular.map((x, i) => i).filter(i => (!a.konu || h.sorular[i][0] === a.konu) && (a.mod === 'yanlis' ? D.havuz[a.id + ':' + i] && !D.havuz[a.id + ':' + i].d : !D.havuz[a.id + ':' + i])).slice(0, 10);
+      return {ok: true, mod: a.mod, tekrar, gun: gun(), sorular: l.map(i => ogr(a.id, i))}; }
+    if (islem === 'havuz_bitir') { const cl = JSON.parse(a.cevaplar || '[]'), sonuc = [];
+      for (const x of cl) { const h = HAVUZ[x.id], s = h && h.sorular[+x.no] && h.sorular[+x.no][1]; if (!s) return {ok: false, mesaj: 'Bu testteki bir soru artık havuzda değil.'};
+        if (!x.c) { sonuc.push({id: x.id, no: x.no, c: '', bos: true, dogruMu: false, ipucu: ipucu(s)}); continue; }
+        D.havuzGun++;
+        const an = x.id + ':' + x.no, ilk = !D.havuz[an], d = x.c === s.dogru;
+        if (ilk) D.havuz[an] = {c: x.c, d: d ? 1 : 0, z: BUGUN, ...(s.puan ? {p: s.puan} : {})};
+        sonuc.push({id: x.id, no: x.no, c: x.c, dogruMu: d, ilk, sayildi: ilk && d, puan: s.puan || 1, ...(d ? {dogru: s.dogru, cozum: s.cozum} : {ipucu: ipucu(s)})}); }
+      return {ok: true, sonuc, sayac: sayac(), yildiz: havuzYildiz(), gun: gun()}; }
+    if (islem === 'havuz_duzelt') { const h = HAVUZ[a.id], s = h && h.sorular[+a.no] && h.sorular[+a.no][1]; if (!s) return {ok: false, mesaj: 'Bu soru artık havuzda değil.'};
+      return {ok: true, dogruMu: a.c === s.dogru, dogru: s.dogru, cozum: s.cozum}; }
     const t = TESTLER[a.id];
     if (!t) return {ok: false, mesaj: 'Bu örnek ekranda yalnız örnek testler açılır.'};
     const bilgi = {id: a.id, baslik: t.baslik, ders: t.ders, kaynak: 'Obir örnek soruları', bitis: t.bitis, sayfa: 0, bicim: ''};
