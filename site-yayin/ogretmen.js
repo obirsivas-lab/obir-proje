@@ -469,10 +469,14 @@
         return `<div class="kart"><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.kitap)}</h4><p><b>${esc(o.bolum)}</b></p></div><span class="rozet ${tamam ? 'iyi' : o.kontrol < c.bugun ? 'kotu' : 'orta'}">${tamam ? 'Kontrol tamam' : o.isaretli ? `${o.isaretli}/${o.ogrenci} işaretli` : o.kontrol < c.bugun ? 'Kontrol bekliyor' : 'Verildi'}</span></div>
           <p>Kontrol: ${tarih(o.kontrol)}${o.kim ? ` · Veren: ${esc(o.kim)}` : ''}</p>${o.isaretli ? `<p>${[['yapti', 'yaptı'], ['yarim', 'yarım'], ['yapmadi', 'yapmadı'], ['gelmedi', 'gelmedi']].filter(x => o.say[x[0]]).map(x => `${o.say[x[0]]} ${x[1]}`).join(' · ')}</p>` : ''}
           <div class="dugmeler"><button class="btn ${tamam ? 'sade' : 'sari'}" data-kontrol="${esc(o.id)}">${tamam ? 'Kontrolü gör' : 'Kontrol et'}</button><button class="btn sade" data-kopya="${esc(o.id)}">Yenisini ver</button>${!o.isaretli && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`; };
-      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><button class="btn sari" id="yeni">Yeni ödev</button></div>${c.odevler.map(kart).join('') || '<div class="bos">Henüz kitap ödevi yok.</div>'}`;
+      const yok = (c.yok || []).map(y => `<div class="kart"><div class="satir"><div><p>${esc(y.grupAd)} · ${esc(y.ders)}</p><h4>Kitap ödevi verilmeyecek</h4><p>${esc(y.haftaAd)}${y.neden ? ` · ${esc(y.neden)}` : ''}${y.kim ? ` · ${esc(y.kim)}` : ''}</p></div><span class="rozet orta">Ödev yok</span></div>
+          ${y.benim || ben.kisi.roller.includes('yonetim') ? `<div class="dugmeler"><button class="btn sade" data-yokgeri="${esc(y.anahtar)}">Geri al</button></div>` : ''}</div>`).join('');
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${yok}${c.odevler.map(kart).join('') || (yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')}`;
       ic().onclick = async e => {
-        const k = e.target.closest('[data-kontrol]'), y = e.target.closest('[data-kopya]'), s = e.target.closest('[data-sil]');
-        if (e.target.closest('#yeni')) odevFormu(c, null);
+        const k = e.target.closest('[data-kontrol]'), y = e.target.closest('[data-kopya]'), s = e.target.closest('[data-sil]'), yg = e.target.closest('[data-yokgeri]');
+        if (yg) { if (await sor('Bildirim geri alınsın mı?', 'Bu sınıf-ders için kitap ödevi yine beklenir; verilmezse eksik görünür.', 'Geri al')) { try { await iste('kitap_yok_sil', {anahtar: yg.dataset.yokgeri}); bildir('Geri alındı'); kitapCiz(); } catch (h) { bildir(h.message, true); } } return; }
+        if (e.target.closest('#yokver')) yokFormu(c);
+        else if (e.target.closest('#yeni')) odevFormu(c, null);
         else if (k) kontrolCiz(k.dataset.kontrol);
         else if (y) odevFormu(c, c.odevler.find(x => x.id === y.dataset.kopya));
         else if (s && await sor('Ödev silinsin mi?', 'Öğrenciler bu ödevi artık görmez.', 'Sil')) { try { await iste('kitap_sil', {id: s.dataset.sil}); bildir('Silindi'); kitapCiz(); } catch (h) { bildir(h.message, true); } }
@@ -514,6 +518,41 @@
       if (!await sor('Ödev yayınlansın mı?', `${f.grup.map(sinifAd).join(', ')} · ${f.ders} · ${kitap} ${bolum} · Kontrol ${tarih(kontrol)}`, 'Yayınla')) return;
       el('fg').disabled = true;
       try { await iste('kitap_ver', {grup: f.grup, ders: f.ders, kitap, bolum, kontrol, not: el('fn').value.trim()}); bildir('Ödev yayınlandı'); ac('kitap'); }
+      catch (h) { if (el('fu')) { u(h.message); el('fg').disabled = false; } }
+    };
+  }
+  // "Bu hafta kitap ödevi yok": yönetimin Eksik Ödevler listesinde o sınıf-ders kitap için eksik sayılmaz
+  function yokFormu(c) {
+    gecerli++;
+    const f = {hafta: c.haftalar[no(gn(ben.bugun)) >= 6 ? 1 : 0].t, grup: ben.siniflar.length === 1 ? [ben.siniflar[0].grup] : [], ders: ''};   // hafta sonu: varsayılan gelecek hafta
+    ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">Bu hafta kitap ödevi yok</h2><div class="kart">
+      <p style="font-weight:700;color:#55555d;margin-top:0">Seçtiğiniz sınıf ve derste bu hafta kitap ödevi vermeyeceğinizi bildirir; yönetimin eksik ödev listesinde “eksik” görünmez. Online test ayrıca takip edilir.</p>
+      <div class="alan"><span class="et">Hafta</span><div class="secim" id="yh"></div></div>
+      <div class="alan"><span class="et">Sınıf</span><div class="secim" id="fs"></div></div><div class="alan"><span class="et">Ders</span><div class="secim" id="fd"></div></div>
+      <div class="alan"><label for="yn">Neden (isteğe bağlı)</label><input type="text" id="yn" maxlength="200" autocomplete="off" placeholder="Örn. deneme haftası, konu tekrarı"></div>
+      <p class="uyari" id="fu" role="alert"></p><button class="btn sari tam" id="fg">Bildir</button></div>`;
+    const ciz = () => {
+      el('yh').innerHTML = c.haftalar.map(h => `<button type="button" data-h="${esc(h.t)}" aria-pressed="${f.hafta === h.t}">${esc(h.ad)}</button>`).join('');
+      el('fs').innerHTML = ben.siniflar.map(s => `<button type="button" data-v="${esc(s.grup)}" aria-pressed="${f.grup.includes(s.grup)}">${esc(s.ad)}</button>`).join('');
+      const l = f.grup.length ? f.grup.map(x => ben.siniflar.find(s => s.grup === x).dersler).reduce((a, b) => a.filter(y => b.includes(y))) : [];
+      const kd = f.grup.length ? f.grup.map(x => ben.siniflar.find(s => s.grup === x).kendiDers).reduce((a, b) => a.filter(y => b.includes(y))) : [];
+      if (!l.includes(f.ders)) f.ders = l.length === 1 ? l[0] : kd.length === 1 ? kd[0] : '';
+      el('fd').innerHTML = l.map(x => `<button type="button" data-v="${esc(x)}" aria-pressed="${f.ders === x}">${esc(x)}</button>`).join('') || `<p style="font-weight:700;color:#55555d">${f.grup.length ? 'Seçilen sınıfların ortak dersi yok.' : 'Önce sınıf seçin.'}</p>`;
+    };
+    ciz();
+    el('geri').onclick = kitapCiz;
+    el('yh').onclick = e => { const b = e.target.closest('[data-h]'); if (b) { f.hafta = b.dataset.h; ciz(); } };
+    el('fs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { const v = b.dataset.v; f.grup = f.grup.includes(v) ? f.grup.filter(x => x !== v) : [...f.grup, v]; ciz(); } };
+    el('fd').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { f.ders = b.dataset.v; ciz(); } };
+    el('fg').onclick = async () => {
+      const u = m => { el('fu').textContent = m; };
+      if (!f.grup.length) return u('Sınıf seçin.');
+      if (!f.ders) return u('Ders seçin.');
+      u('');
+      const h = c.haftalar.find(x => x.t === f.hafta);
+      if (!await sor('Kitap ödevi verilmeyecek olarak bildirilsin mi?', `${f.grup.map(sinifAd).join(', ')} · ${f.ders} · ${h ? h.ad : ''}`, 'Bildir')) return;
+      el('fg').disabled = true;
+      try { await iste('kitap_yok_ver', {grup: f.grup, ders: f.ders, hafta: f.hafta, neden: el('yn').value.trim()}); bildir('Bildirildi'); ac('kitap'); }
       catch (h) { if (el('fu')) { u(h.message); el('fg').disabled = false; } }
     };
   }
@@ -1124,12 +1163,12 @@
     try {
       const c = await iste('eksik');
       if (g !== gecerli) return;
-      const im = d => d === 'tamam' ? '<span class="rozet iyi">Var</span>' : d === 'gec' ? '<span class="rozet orta">Geç</span>' : '<span class="rozet kotu">Yok</span>';
+      const im = (d, n) => d === 'tamam' ? '<span class="rozet iyi">Var</span>' : d === 'gec' ? '<span class="rozet orta">Geç</span>' : d === 'yok' ? `<span class="rozet iyi"${n ? ` title="${esc(n)}"` : ''}>Bu hafta yok</span>` : '<span class="rozet kotu">Yok</span>';
       const ek = c.ogretmenler.filter(o => o.eksik);
       const metin = `Merhaba hocam, bu haftanın (${c.haftaAd}) ödevleri portalda eksik görünüyor. Tamamlayabilir misiniz?`;
       ic().innerHTML = `<h2 class="bas">Eksik ödevler</h2><p style="font-weight:800;margin:-6px 0 12px">${esc(c.haftaAd)} · ${c.gecti ? 'Pazartesi 12.00 geçti' : 'Son yükleme Pazartesi 12.00'}</p>${ek.length ? '' : '<div class="bos">Tüm ödevler yüklenmiş.</div>'}
-        ${c.ogretmenler.map(o => `<details class="kart"${o.eksik ? ' open' : ''}><summary class="eks">${foto(o, 'kucuk')}<b>${esc(o.ad)}</b><span class="rozet ${o.eksik ? 'kotu' : 'iyi'}">${o.eksik ? `${o.eksik} eksik` : 'Tamam'}</span></summary>${o.satir.map(s => `<div class="eks-s"><div><b>${esc(s.sinif)}</b><small>${esc(s.ders)}</small></div><div>Kitap ${im(s.kitap)}</div><div>Test ${im(s.test)}</div></div>`).join('')}</details>`).join('')}
-        <p style="font-weight:700;font-size:13.5px;color:#55555d">Kontrolü ya da son günü bu haftaya denk gelen ödevler sayılır. Pazartesi 12.00'den sonra yüklenenler "Geç" görünür. Mantık ve Okuduğunu Anlama dersleri kapsam dışı.</p>`;
+        ${c.ogretmenler.map(o => `<details class="kart"${o.eksik ? ' open' : ''}><summary class="eks">${foto(o, 'kucuk')}<b>${esc(o.ad)}</b><span class="rozet ${o.eksik ? 'kotu' : 'iyi'}">${o.eksik ? `${o.eksik} eksik` : 'Tamam'}</span></summary>${o.satir.map(s => `<div class="eks-s"><div><b>${esc(s.sinif)}</b><small>${esc(s.ders)}</small></div><div>Kitap ${im(s.kitap, s.neden)}</div><div>Test ${im(s.test)}</div></div>`).join('')}</details>`).join('')}
+        <p style="font-weight:700;font-size:13.5px;color:#55555d">Kontrolü ya da son günü bu haftaya denk gelen ödevler sayılır. Pazartesi 12.00'den sonra yüklenenler "Geç" görünür. Mantık ve Okuduğunu Anlama dersleri kapsam dışı. Öğretmen “Bu hafta ödev yok” bildirdiyse kitap eksik sayılmaz.</p>`;
       ic().onclick = null;
     } catch (h) { hataCiz(g, h); }
   }

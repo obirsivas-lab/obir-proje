@@ -128,6 +128,8 @@ function devam_ogrenciye($oid, $t, $d) {
 }
 
 // ---------------- haftalık yükleme takibi ----------------
+// kitap-yok.json: {"kayitlar": {"<pazartesi>|<grup>|<ders>": {hafta, grup, ders, neden, kim, zaman}}}
+function kitap_yok_kayitlari() { return dosya_json('kitap-yok.json', ['kayitlar' => []])['kayitlar'] ?? []; }
 function eksik_odevler() {
     $pzt = date('Y-m-d', strtotime('monday this week'));
     $paz = date('Y-m-d', strtotime($pzt . ' +6 days'));
@@ -142,6 +144,12 @@ function eksik_odevler() {
         if ($son < $pzt || $son > $paz) continue;
         $d = (isset($o['zaman']) && strtotime($o['zaman']) > $sinir) ? 'gec' : 'tamam';
         foreach ($bek as $pid => &$l) foreach ($l as &$s) if ($s['ders'] === $o['ders'] && in_array($s['grup'], $o['grup'], true) && $s[$tur] !== 'tamam') $s[$tur] = $d;
+        unset($l, $s);
+    }
+    // Öğretmenin "bu hafta kitap ödevi yok" bildirimi: kitap eksik sayılmaz (verilmiş ödev varsa o geçerli kalır)
+    foreach (kitap_yok_kayitlari() as $y) {
+        if ($y['hafta'] !== $pzt) continue;
+        foreach ($bek as $pid => &$l) foreach ($l as &$s) if ($s['grup'] === $y['grup'] && $s['ders'] === $y['ders'] && $s['kitap'] === null) { $s['kitap'] = 'yok'; $s['neden'] = $y['neden'] ?? ''; }
         unset($l, $s);
     }
     $sonuc = []; $toplam = 0;

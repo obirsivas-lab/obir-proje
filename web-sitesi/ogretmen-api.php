@@ -397,7 +397,43 @@ if ($islem === 'kitap_liste') {
         if ($o['kontrol'] >= date('Y-m-d', strtotime('-60 days'))) $l[] = kitap_gorunum($id, $o, $ben);
     }
     usort($l, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
-    cevap(['ok' => true, 'bugun' => $bugun, 'odevler' => $l, 'kitaplar' => array_keys($kitaplar)]);
+    $pzt = date('Y-m-d', strtotime('monday this week')); $yg = yetkili_gruplar($ben); $yok = [];
+    foreach (kitap_yok_kayitlari() as $an => $y) {
+        if ($y['hafta'] < $pzt || !in_array($y['ders'], $yg[$y['grup']] ?? [], true)) continue;
+        $yok[] = ['anahtar' => (string)$an, 'hafta' => $y['hafta'], 'haftaAd' => tr_tarih($y['hafta']) . ' – ' . tr_tarih(date('Y-m-d', strtotime($y['hafta'] . ' +6 days'))),
+                  'grup' => $y['grup'], 'grupAd' => grup_adi($y['grup']), 'ders' => $y['ders'], 'neden' => $y['neden'] ?? '', 'kim' => kadro()[$y['kim'] ?? '']['ad'] ?? '', 'benim' => ($y['kim'] ?? '') === $ben['pid']];
+    }
+    usort($yok, function ($a, $b) { return strnatcmp($a['hafta'] . $a['grupAd'] . $a['ders'], $b['hafta'] . $b['grupAd'] . $b['ders']); });
+    cevap(['ok' => true, 'bugun' => $bugun, 'odevler' => $l, 'kitaplar' => array_keys($kitaplar), 'yok' => $yok,
+           'haftalar' => [['t' => $pzt, 'ad' => 'Bu hafta (' . tr_tarih($pzt) . ')'], ['t' => date('Y-m-d', strtotime($pzt . ' +7 days')), 'ad' => 'Gelecek hafta (' . tr_tarih(date('Y-m-d', strtotime($pzt . ' +7 days'))) . ')']]]);
+}
+// "Bu hafta kitap ödevi yok" bildirimi: yönetimin Eksik Ödevler listesinde o sınıf-ders için kitap eksik sayılmaz.
+if ($islem === 'kitap_yok_ver') {
+    $y = yetkili_gruplar($ben);
+    $gr = array_values(array_unique(array_filter(is_array($g['grup'] ?? null) ? $g['grup'] : [], 'is_string')));
+    $ders = metni($g['ders'] ?? '', 60); $neden = metni($g['neden'] ?? '', 200); $hafta = (string)($g['hafta'] ?? '');
+    $pzt = date('Y-m-d', strtotime('monday this week'));
+    if (!in_array($hafta, [$pzt, date('Y-m-d', strtotime($pzt . ' +7 days'))], true)) pdur('Bu hafta ya da gelecek hafta seçilebilir.', 422);
+    if (!$gr) pdur('Sınıf seçin.', 422);
+    foreach ($gr as $x) if (!in_array($ders, $y[$x] ?? [], true)) pdur(grup_adi($x) . ' sınıfının bu dersine giremiyorsunuz.', 403);
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $depo = dosya_json('kitap-yok.json', ['kayitlar' => []]);
+    foreach ($depo['kayitlar'] as $an => $k) if ($k['hafta'] < date('Y-m-d', strtotime($pzt . ' -56 days'))) unset($depo['kayitlar'][$an]);   // 8 haftadan eski kayıtlar atılır
+    foreach ($gr as $x) $depo['kayitlar'][$hafta . '|' . $x . '|' . $ders] = ['hafta' => $hafta, 'grup' => $x, 'ders' => $ders, 'neden' => $neden, 'kim' => $ben['pid'], 'zaman' => date('c')];
+    dosya_yaz('kitap-yok.json', $depo);
+    cevap(['ok' => true, 'adet' => count($gr)]);
+}
+if ($islem === 'kitap_yok_sil') {
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $depo = dosya_json('kitap-yok.json', ['kayitlar' => []]);
+    $an = (string)($g['anahtar'] ?? ''); $k = $depo['kayitlar'][$an] ?? null;
+    if (!$k || !in_array($k['ders'], yetkili_gruplar($ben)[$k['grup']] ?? [], true)) pdur('Kayıt bulunamadı.', 404);
+    if (($k['kim'] ?? '') !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Bu bildirimi yalnız yapan öğretmen ya da yönetim geri alabilir.', 403);
+    unset($depo['kayitlar'][$an]);
+    dosya_yaz('kitap-yok.json', $depo);
+    cevap(['ok' => true]);
 }
 if ($islem === 'kitap_ver') {
     $y = yetkili_gruplar($ben);
