@@ -471,13 +471,12 @@
         return `<div class="kart"><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.kitap)}</h4><p><b>${esc(o.bolum)}</b></p></div><span class="rozet ${tamam ? 'iyi' : o.kontrol < c.bugun ? 'kotu' : 'orta'}">${tamam ? 'Kontrol tamam' : o.isaretli ? `${o.isaretli}/${o.ogrenci} işaretli` : o.kontrol < c.bugun ? 'Kontrol bekliyor' : 'Verildi'}</span></div>
           <p>Kontrol: ${tarih(o.kontrol)}${o.kim ? ` · Veren: ${esc(o.kim)}` : ''}</p>${o.isaretli ? `<p>${[['yapti', 'yaptı'], ['yarim', 'yarım'], ['yapmadi', 'yapmadı'], ['gelmedi', 'gelmedi']].filter(x => o.say[x[0]]).map(x => `${o.say[x[0]]} ${x[1]}`).join(' · ')}</p>` : ''}
           <div class="dugmeler"><button class="btn ${tamam ? 'sade' : 'sari'}" data-kontrol="${esc(o.id)}">${tamam ? 'Kontrolü gör' : 'Kontrol et'}</button><button class="btn sade" data-kopya="${esc(o.id)}">Yenisini ver</button>${!o.isaretli && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`; };
-      const yok = (c.yok || []).map(y => `<div class="kart"><div class="satir"><div><p>${esc(y.grupAd)} · ${esc(y.ders)}</p><h4>Kitap ödevi verilmeyecek</h4><p>${esc(y.haftaAd)}${y.neden ? ` · ${esc(y.neden)}` : ''}${y.kim ? ` · ${esc(y.kim)}` : ''}</p></div><span class="rozet orta">Ödev yok</span></div>
-          ${y.benim || ben.kisi.roller.includes('yonetim') ? `<div class="dugmeler"><button class="btn sade" data-yokgeri="${esc(y.anahtar)}">Geri al</button></div>` : ''}</div>`).join('');
+      const yok = (c.yok || []).filter(y => y.tur !== 'test').map(yokKart).join('');
       ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${yok}${c.odevler.map(kart).join('') || (yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')}`;
       ic().onclick = async e => {
         const k = e.target.closest('[data-kontrol]'), y = e.target.closest('[data-kopya]'), s = e.target.closest('[data-sil]'), yg = e.target.closest('[data-yokgeri]');
-        if (yg) { if (await sor('Bildirim geri alınsın mı?', 'Bu sınıf-ders için kitap ödevi yine beklenir; verilmezse eksik görünür.', 'Geri al')) { try { await iste('kitap_yok_sil', {anahtar: yg.dataset.yokgeri}); bildir('Geri alındı'); kitapCiz(); } catch (h) { bildir(h.message, true); } } return; }
-        if (e.target.closest('#yokver')) yokFormu(c);
+        if (yg) return yokGeri(yg.dataset.yokgeri, 'kitap');
+        if (e.target.closest('#yokver')) yokFormu(c, 'kitap');
         else if (e.target.closest('#yeni')) odevFormu(c, null);
         else if (k) kontrolCiz(k.dataset.kontrol);
         else if (y) odevFormu(c, c.odevler.find(x => x.id === y.dataset.kopya));
@@ -523,12 +522,20 @@
       catch (h) { if (el('fu')) { u(h.message); el('fg').disabled = false; } }
     };
   }
-  // "Bu hafta kitap ödevi yok": yönetimin Eksik Ödevler listesinde o sınıf-ders kitap için eksik sayılmaz
-  function yokFormu(c) {
+  // "Bu hafta kitap ödevi / online test yok": yönetimin Eksik Ödevler listesinde o sınıf-ders için o tür eksik sayılmaz
+  const YOK_AD = {kitap: ['kitap ödevi', 'Kitap ödevi', 'Online test'], test: ['online test', 'Online test', 'Kitap ödevi']};
+  const yokKart = y => `<div class="kart"><div class="satir"><div><p>${esc(y.grupAd)} · ${esc(y.ders)}</p><h4>${YOK_AD[y.tur === 'test' ? 'test' : 'kitap'][1]} verilmeyecek</h4><p>${esc(y.haftaAd)}${y.neden ? ` · ${esc(y.neden)}` : ''}${y.kim ? ` · ${esc(y.kim)}` : ''}</p></div><span class="rozet orta">${y.tur === 'test' ? 'Test yok' : 'Ödev yok'}</span></div>
+          ${y.benim || ben.kisi.roller.includes('yonetim') ? `<div class="dugmeler"><button class="btn sade" data-yokgeri="${esc(y.anahtar)}">Geri al</button></div>` : ''}</div>`;
+  async function yokGeri(anahtar, tur) {
+    if (!await sor('Bildirim geri alınsın mı?', `Bu sınıf-ders için ${YOK_AD[tur][0]} yine beklenir; verilmezse eksik görünür.`, 'Geri al')) return;
+    try { await iste('kitap_yok_sil', {anahtar}); bildir('Geri alındı'); ac(tur); } catch (h) { bildir(h.message, true); }
+  }
+  function yokFormu(c, tur) {
+    const A = YOK_AD[tur];
     gecerli++;
     const f = {hafta: c.haftalar[no(gn(ben.bugun)) >= 6 ? 1 : 0].t, grup: ben.siniflar.length === 1 ? [ben.siniflar[0].grup] : [], ders: ''};   // hafta sonu: varsayılan gelecek hafta
-    ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">Bu hafta kitap ödevi yok</h2><div class="kart">
-      <p style="font-weight:700;color:#55555d;margin-top:0">Seçtiğiniz sınıf ve derste bu hafta kitap ödevi vermeyeceğinizi bildirir; yönetimin eksik ödev listesinde “eksik” görünmez. Online test ayrıca takip edilir.</p>
+    ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">Bu hafta ${A[0]} yok</h2><div class="kart">
+      <p style="font-weight:700;color:#55555d;margin-top:0">Seçtiğiniz sınıf ve derste bu hafta ${A[0]} vermeyeceğinizi bildirir; yönetimin eksik ödev listesinde “eksik” görünmez. ${A[2]} ayrıca takip edilir.</p>
       <div class="alan"><span class="et">Hafta</span><div class="secim" id="yh"></div></div>
       <div class="alan"><span class="et">Sınıf</span><div class="secim" id="fs"></div></div><div class="alan"><span class="et">Ders</span><div class="secim" id="fd"></div></div>
       <div class="alan"><label for="yn">Neden (isteğe bağlı)</label><input type="text" id="yn" maxlength="200" autocomplete="off" placeholder="Örn. deneme haftası, konu tekrarı"></div>
@@ -542,7 +549,7 @@
       el('fd').innerHTML = l.map(x => `<button type="button" data-v="${esc(x)}" aria-pressed="${f.ders === x}">${esc(x)}</button>`).join('') || `<p style="font-weight:700;color:#55555d">${f.grup.length ? 'Seçilen sınıfların ortak dersi yok.' : 'Önce sınıf seçin.'}</p>`;
     };
     ciz();
-    el('geri').onclick = kitapCiz;
+    el('geri').onclick = () => ac(tur);
     el('yh').onclick = e => { const b = e.target.closest('[data-h]'); if (b) { f.hafta = b.dataset.h; ciz(); } };
     el('fs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { const v = b.dataset.v; f.grup = f.grup.includes(v) ? f.grup.filter(x => x !== v) : [...f.grup, v]; ciz(); } };
     el('fd').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { f.ders = b.dataset.v; ciz(); } };
@@ -552,9 +559,9 @@
       if (!f.ders) return u('Ders seçin.');
       u('');
       const h = c.haftalar.find(x => x.t === f.hafta);
-      if (!await sor('Kitap ödevi verilmeyecek olarak bildirilsin mi?', `${f.grup.map(sinifAd).join(', ')} · ${f.ders} · ${h ? h.ad : ''}`, 'Bildir')) return;
+      if (!await sor(`${A[1]} verilmeyecek olarak bildirilsin mi?`, `${f.grup.map(sinifAd).join(', ')} · ${f.ders} · ${h ? h.ad : ''}`, 'Bildir')) return;
       el('fg').disabled = true;
-      try { await iste('kitap_yok_ver', {grup: f.grup, ders: f.ders, hafta: f.hafta, neden: el('yn').value.trim()}); bildir('Bildirildi'); ac('kitap'); }
+      try { await iste('kitap_yok_ver', {tur, grup: f.grup, ders: f.ders, hafta: f.hafta, neden: el('yn').value.trim()}); bildir('Bildirildi'); ac(tur); }
       catch (h) { if (el('fu')) { u(h.message); el('fg').disabled = false; } }
     };
   }
@@ -899,15 +906,18 @@
     const g = bekle();
     try {
       const c = await iste('test_liste');
+      const yl = await iste('yok_liste');
       const oy = (await iste('onay_liste').catch(() => ({testler: []}))).testler;
       if (g !== gecerli) return;
       const bt = s => `${tarih(s.slice(0, 10))} ${s.slice(11).replace(':', '.')}`;
-      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Online testler</h2>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Online testler</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="yokver">Bu hafta test yok</button>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div></div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${yl.yok.filter(y => y.tur === 'test').map(yokKart).join('')}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
         <p>${o.soru} soru · Son gün ${bt(o.bitis)}${o.kim ? ` · ${esc(o.kim)}` : ''}</p><p><b>${o.bitiren}/${o.ogrenci} öğrenci çözdü${o.ortalama === null ? '' : ` · Ortalama %${o.ortalama}`}</b></p>${o.supheli ? `<p style="color:#a8352a">${o.supheli} sorunun cevap anahtarı şüpheli</p>` : ''}
         <div class="dugmeler"><button class="btn ${o.supheli ? 'sari' : 'sade'}" data-rapor="${esc(o.id)}">Sonuçlar</button>${ben.kisi.roller.includes('yonetim') ? `<button class="btn sade" data-incele="${esc(o.id)}">İncele</button>` : ''}${!o.bitiren && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`).join('') || '<div class="bos">Henüz test yok.</div>'}`;
       ic().onclick = async e => {
         const r = e.target.closest('[data-rapor]'), s = e.target.closest('[data-sil]'), n = e.target.closest('[data-incele]'), oc = e.target.closest('[data-onay]');
         if (oc) return onayCiz(oc.dataset.onay);
+        const yg = e.target.closest('[data-yokgeri]'); if (yg) return yokGeri(yg.dataset.yokgeri, 'test');
+        if (e.target.closest('#yokver')) return yokFormu(yl, 'test');
         if (n) return inceleCiz(n.dataset.incele);
         if (e.target.closest('#yeni')) testFormu();
         else if (r) raporCiz(r.dataset.rapor);
@@ -1217,8 +1227,8 @@
       const ek = c.ogretmenler.filter(o => o.eksik);
       const metin = `Merhaba hocam, bu haftanın (${c.haftaAd}) ödevleri portalda eksik görünüyor. Tamamlayabilir misiniz?`;
       ic().innerHTML = `<h2 class="bas">Eksik ödevler</h2><p style="font-weight:800;margin:-6px 0 12px">${esc(c.haftaAd)} · ${c.gecti ? 'Pazartesi 12.00 geçti' : 'Son yükleme Pazartesi 12.00'}</p>${ek.length ? '' : '<div class="bos">Tüm ödevler yüklenmiş.</div>'}
-        ${c.ogretmenler.map(o => `<details class="kart"${o.eksik ? ' open' : ''}><summary class="eks">${foto(o, 'kucuk')}<b>${esc(o.ad)}</b><span class="rozet ${o.eksik ? 'kotu' : 'iyi'}">${o.eksik ? `${o.eksik} eksik` : 'Tamam'}</span></summary>${o.satir.map(s => `<div class="eks-s"><div><b>${esc(s.sinif)}</b><small>${esc(s.ders)}</small></div><div>Kitap ${im(s.kitap, s.neden)}</div><div>Test ${im(s.test)}</div></div>`).join('')}</details>`).join('')}
-        <p style="font-weight:700;font-size:13.5px;color:#55555d">Kontrolü ya da son günü bu haftaya denk gelen ödevler sayılır. Pazartesi 12.00'den sonra yüklenenler "Geç" görünür. Mantık ve Okuduğunu Anlama dersleri kapsam dışı. Öğretmen “Bu hafta ödev yok” bildirdiyse kitap eksik sayılmaz.</p>`;
+        ${c.ogretmenler.map(o => `<details class="kart"${o.eksik ? ' open' : ''}><summary class="eks">${foto(o, 'kucuk')}<b>${esc(o.ad)}</b><span class="rozet ${o.eksik ? 'kotu' : 'iyi'}">${o.eksik ? `${o.eksik} eksik` : 'Tamam'}</span></summary>${o.satir.map(s => `<div class="eks-s"><div><b>${esc(s.sinif)}</b><small>${esc(s.ders)}</small></div><div>Kitap ${im(s.kitap, s.kitapNeden)}</div><div>Test ${im(s.test, s.testNeden)}</div></div>`).join('')}</details>`).join('')}
+        <p style="font-weight:700;font-size:13.5px;color:#55555d">Kontrolü ya da son günü bu haftaya denk gelen ödevler sayılır. Pazartesi 12.00'den sonra yüklenenler "Geç" görünür. Mantık ve Okuduğunu Anlama dersleri kapsam dışı. Öğretmen “Bu hafta ödev yok / test yok” bildirdiyse o tür eksik sayılmaz.</p>`;
       ic().onclick = null;
     } catch (h) { hataCiz(g, h); }
   }
