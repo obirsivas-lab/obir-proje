@@ -127,6 +127,7 @@
       const dv = ben.kisi.roller.includes('devamsizlik') ? await iste('devam_ozet') : null;
       const ek = ben.kisi.roller.includes('yonetim') ? await iste('eksik') : null;
       const ts = ben.siniflar.length ? (await iste('test_liste')).testler.filter(x => x.supheli && (x.benim || ben.kisi.roller.includes('yonetim'))) : [];
+      const oy = ben.siniflar.length || ben.kisi.roller.includes('yonetim') ? (await iste('onay_liste').catch(() => ({testler: []}))).testler.filter(x => x.benim || !ben.kisi.roller.includes('yonetim') || x.durum === 'bekliyor') : [];
       const hv = ben.havuz ? (await iste('havuz_liste')).havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
       const an = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('analiz').catch(() => null) : null;
       if (g !== gecerli) return;
@@ -137,11 +138,12 @@
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
         ${an && an.bekleyen ? `<div class="kart" style="border-color:#d2493c"><h4>Deneme analizi: ${an.bekleyen} konu önlem bekliyor</h4><p>${esc(an.kartlar.filter(k => !k.onlem && k.ogrenciler.length).slice(0, 3).map(k => `${k.grupAd} ${k.konu}`).join(' · '))}</p><div class="dugmeler"><button class="btn sari" data-git="analiz">Analize git</button></div></div>` : ''}
+        ${oy.map(onayKart).join('')}
         ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
         ${ts.map(x => `<div class="kart" style="border-color:#d2493c"><h4>Cevap anahtarı şüpheli: ${esc(x.baslik)}</h4><p>${esc(x.grupAd)} · ${x.supheli} soru</p><div class="dugmeler"><button class="btn sari" data-rapor="${esc(x.id)}">İncele</button></div></div>`).join('')}
         ${bek.map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
         <h3 class="ara">Bugünkü derslerim · ${tarih(ben.bugun)}</h3>${d.map(dersSatir).join('') || '<div class="bos">Bugün dersiniz yok.</div>'}`;
-      ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
+      ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); const oc = e.target.closest('[data-onay]'); if (oc) return onayCiz(oc.dataset.onay); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
     } catch (h) { hataCiz(g, h); }
   }
 
@@ -897,13 +899,15 @@
     const g = bekle();
     try {
       const c = await iste('test_liste');
+      const oy = (await iste('onay_liste').catch(() => ({testler: []}))).testler;
       if (g !== gecerli) return;
       const bt = s => `${tarih(s.slice(0, 10))} ${s.slice(11).replace(':', '.')}`;
-      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Online testler</h2>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Online testler</h2>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${c.testler.map(o => `<div class="kart"${o.supheli ? ' style="border-color:#d2493c"' : ''}><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.baslik)}</h4></div><span class="rozet ${o.bitti ? '' : 'orta'}">${o.bitti ? 'Bitti' : 'Açık'}</span></div>
         <p>${o.soru} soru · Son gün ${bt(o.bitis)}${o.kim ? ` · ${esc(o.kim)}` : ''}</p><p><b>${o.bitiren}/${o.ogrenci} öğrenci çözdü${o.ortalama === null ? '' : ` · Ortalama %${o.ortalama}`}</b></p>${o.supheli ? `<p style="color:#a8352a">${o.supheli} sorunun cevap anahtarı şüpheli</p>` : ''}
         <div class="dugmeler"><button class="btn ${o.supheli ? 'sari' : 'sade'}" data-rapor="${esc(o.id)}">Sonuçlar</button>${ben.kisi.roller.includes('yonetim') ? `<button class="btn sade" data-incele="${esc(o.id)}">İncele</button>` : ''}${!o.bitiren && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`).join('') || '<div class="bos">Henüz test yok.</div>'}`;
       ic().onclick = async e => {
-        const r = e.target.closest('[data-rapor]'), s = e.target.closest('[data-sil]'), n = e.target.closest('[data-incele]');
+        const r = e.target.closest('[data-rapor]'), s = e.target.closest('[data-sil]'), n = e.target.closest('[data-incele]'), oc = e.target.closest('[data-onay]');
+        if (oc) return onayCiz(oc.dataset.onay);
         if (n) return inceleCiz(n.dataset.incele);
         if (e.target.closest('#yeni')) testFormu();
         else if (r) raporCiz(r.dataset.rapor);
@@ -1099,6 +1103,52 @@
         bildir(`Test ${c.ogrenci} öğrenciye yayınlandı`); ac('test');
       } catch (h) { if (el('fu')) { u(h.message); b.disabled = false; } }
     }
+  }
+  // ---------------- öğretmen onayı bekleyen testler (kurum hazırlar, öğretmen onaylayınca öğrenciye açılır) ----------------
+  const onayBt = s => `${tarih(s.slice(0, 10))} ${s.slice(11).replace(':', '.')}`;
+  const onayKart = x => `<div class="kart" style="border-color:${x.durum === 'duzelt' ? '#d9a21b' : '#d2493c'}"><div class="satir"><div><p>${esc(x.grupAd)} · ${esc(x.ders)}</p><h4>${x.durum === 'duzelt' ? 'Düzeltme istendi' : x.benim ? 'Onayınızı bekliyor' : `${esc(x.kim)} onayını bekliyor`}: ${esc(x.baslik)}</h4></div><span class="rozet ${x.durum === 'duzelt' ? 'orta' : 'kotu'}">${x.durum === 'duzelt' ? 'Düzeltiliyor' : 'Onay bekliyor'}</span></div>
+    <p>${x.soru} soru · Açılış ${tarih(x.verildi)} · Son gün ${onayBt(x.bitis)}${x.kim && !x.benim ? ` · ${esc(x.kim)}` : ''}</p>${x.durum === 'duzelt' && x.not ? `<p style="color:#8a5a00"><b>Notunuz:</b> ${esc(x.not)}</p>` : ''}
+    <div class="dugmeler"><button class="btn sari" data-onay="${esc(x.id)}">${x.durum === 'duzelt' ? 'Testi gör' : 'İncele ve onayla'}</button></div></div>`;
+  async function onayCiz(id) {
+    gecerli++; aktif = 'test'; window.scrollTo(0, 0);
+    document.querySelectorAll('.sekme').forEach(x => x.classList.toggle('aktif', x.dataset.s === 'test'));
+    const g = bekle();
+    let c; try { c = await iste('onay_ac', {id}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const tek = c.bicim === 'soru', HARF = 'ABCDE', yer = n => `<div class="ti-g" id="ti${n}"><div class="bos">Görsel yükleniyor…</div></div>`;
+    const soru = (s, i) => `<div class="kart"><div class="satir"><h4>${i + 1}. soru</h4><span class="rozet iyi">Cevap ${esc(s.dogru)}</span></div><p style="margin-bottom:8px">${esc(s.kazanim)}</p>
+      ${tek ? yer(i + 1) : `<p class="hv-k">${esc(s.kok)}</p>`}${s.tip === 'sec' && s.sec.every((x, j) => x === HARF[j]) ? `<div class="ti-h">${s.sec.map(x => `<i class="${x === s.dogru ? 'd' : ''}">${x}</i>`).join('')}</div>` : ''}
+      ${s.ipucu ? `<p class="hv-c"><b>İpucu</b> (öğrenci yanlış yapınca görür): ${esc(s.ipucu)}</p>` : ''}</div>`;
+    const karar = c.durum === 'duzelt'
+      ? `<div class="kart" style="border-color:#d9a21b"><h4>Düzeltme istediniz</h4><p>${esc(c.not)}</p><p style="color:#55555d">Kurum testi düzeltip yeniden onayınıza gönderecek. Düzeltme gerekmiyorsa yine de onaylayabilirsiniz.</p><div class="dugmeler"><button class="btn sari" id="onayla">Onayla ve yayınla</button></div></div>`
+      : `<div class="kart" id="karar"><h4>Kararınız</h4><p style="margin-bottom:10px">Onaylarsanız test ${tarih(c.verildi)} tarihinde ${esc(c.grupAd)} öğrencilerine açılır. Değişmesini istediğiniz bir yer varsa “Düzeltme iste” ile yazın.</p>
+         <div class="dugmeler"><button class="btn sari" id="onayla">Onayla ve yayınla</button><button class="btn sade" id="duzelt">Düzeltme iste</button></div>
+         <div id="dz" hidden style="margin-top:12px"><label for="dzn" style="font-weight:800">Düzeltme notunuz</label><textarea id="dzn" maxlength="1500" rows="5" style="width:100%;margin-top:6px" placeholder="Örnek: 4. soruda C şıkkı da doğru olabilir; 9. sorudaki saat görseli…"></textarea><p class="uyari" id="dzu" role="alert"></p><div class="dugmeler"><button class="btn sari" id="dzg">Notu gönder</button></div></div></div>`;
+    ic().innerHTML = `<button class="geri" id="geri">‹ Testler</button><h2 class="bas">${esc(c.baslik)}</h2><p style="font-weight:700;margin:-6px 0 4px">${esc(c.grupAd)} · ${esc(c.ders)}${c.kim ? ` · ${esc(c.kim)}` : ''}</p>
+      <p style="font-weight:700;color:#55555d;margin-bottom:14px">${c.sorular.length} soru · Açılış ${tarih(c.verildi)} · Son gün ${onayBt(c.bitis)}. Bu test onaylanana kadar öğrenciler görmez.</p>
+      ${c.sorular.map(soru).join('')}${karar}`;
+    ic().onclick = async e => {
+      if (e.target.closest('#geri')) return testCiz();
+      const y = e.target.closest('[data-yine]'); if (y) return resim(+y.dataset.yine);
+      if (e.target.closest('#duzelt')) { el('dz').hidden = false; el('dzn').focus(); return; }
+      if (e.target.closest('#dzg')) {
+        const n = el('dzn').value.trim(); if (!n) { el('dzu').textContent = 'Neyin düzeltilmesini istediğinizi yazın.'; return; }
+        e.target.disabled = true;
+        try { await iste('onay_karar', {id, karar: 'duzelt', not: n}); bildir('Notunuz kuruma iletildi'); testCiz(); } catch (h) { el('dzu').textContent = h.message; e.target.disabled = false; }
+        return;
+      }
+      if (e.target.closest('#onayla')) {
+        if (!await sor('Test yayınlansın mı?', `${c.sorular.length} soru ${tarih(c.verildi)} tarihinde ${c.grupAd} öğrencilerine açılır.`, 'Onayla')) return;
+        try { const r = await iste('onay_karar', {id, karar: 'onay'}); bildir(`Onaylandı: ${r.ogrenci} öğrenciye ${tarih(r.verildi)} tarihinde açılır`); testCiz(); } catch (h) { bildir(h.message, true); }
+      }
+    };
+    async function resim(n) {
+      for (let d = 0; ; d++) {
+        try { const r = await iste('onay_resim', {id, n}); if (g === gecerli && el('ti' + n)) el('ti' + n).innerHTML = `<img src="data:image/jpeg;base64,${r.veri}" alt="${n}. soru">`; return; }
+        catch (h) { if (g !== gecerli || h.giris) return; if (d >= 2) { if (el('ti' + n)) el('ti' + n).innerHTML = `<div class="bos">${esc(h.message)}<br><button class="btn sade kucuk" data-yine="${n}">Yeniden dene</button></div>`; return; } await new Promise(b => setTimeout(b, 900)); }
+      }
+    }
+    for (let n = 1; n <= c.sayfa && g === gecerli; n++) await resim(n);
   }
   // yönetim: yayındaki test, öğrencinin gördüğü görseller ve cevap anahtarıyla
   async function inceleCiz(id) {

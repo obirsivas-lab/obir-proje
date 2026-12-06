@@ -541,6 +541,75 @@ function supheli_sorular($t, $yanitlar) {
     }
     return $sonuc;
 }
+// ---------------- öğretmen onayı bekleyen testler (2026-12-06) ----------------
+// Kurum (odev.py test --onaya) testi obir-odev/onay/<id>.json'a koyar; odevler.json'da yoktur, öğrenci görmez.
+// Testin öğretmeni (kim) ya da yönetim onaylayınca yayına alınır; "düzeltme iste" notu kuruma döner (odev.py onaylar).
+function onay_bul($g, $ben) {
+    $id = (string)($g['id'] ?? '');
+    $v = preg_match('/^[a-z0-9-]{4,40}$/', $id) ? json_oku(odev_klasor() . '/onay/' . $id . '.json', null) : null;
+    if (!is_array($v) || !in_array($v['durum'] ?? '', ['bekliyor', 'duzelt'], true)) pdur('Onay bekleyen böyle bir test yok.', 404);
+    if (($v['odev']['kim'] ?? '') !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Bu testi yalnız testin öğretmeni onaylar.', 403);
+    return [$id, $v];
+}
+if ($islem === 'onay_liste') {
+    $l = [];
+    foreach (glob(odev_klasor() . '/onay/*.json') ?: [] as $y) {
+        $v = json_oku($y, null);
+        if (!is_array($v) || !in_array($v['durum'] ?? '', ['bekliyor', 'duzelt'], true)) continue;
+        $o = $v['odev'] ?? [];
+        if (($o['kim'] ?? '') !== $ben['pid'] && !rol($ben, 'yonetim')) continue;
+        $l[] = ['id' => basename($y, '.json'), 'baslik' => $o['baslik'] ?? '', 'ders' => $o['ders'] ?? '', 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'] ?? [])),
+                'soru' => count($v['test']['sorular'] ?? []), 'verildi' => $o['verildi'] ?? '', 'bitis' => $o['bitis'] ?? '', 'durum' => $v['durum'], 'not' => $v['not'] ?? '',
+                'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $ben['pid']];
+    }
+    cevap(['ok' => true, 'testler' => $l]);
+}
+if ($islem === 'onay_ac' || $islem === 'onay_resim') {
+    [$id, $v] = onay_bul($g, $ben);
+    $o = $v['odev']; $t = $v['test'];
+    if ($islem === 'onay_resim') {
+        $n = $g['n'] ?? 0;
+        if (!is_int($n) || $n < 1 || $n > (int)($o['sayfa'] ?? 0)) pdur('Görsel bulunamadı.', 404);
+        $ham = @file_get_contents(odev_klasor() . '/testsayfa/' . $id . '-' . $n . '.onay');
+        if ($ham === false) pdur('Görsel bulunamadı.', 404);
+        cevap(['ok' => true, 'veri' => base64_encode($ham)]);
+    }
+    $l = [];
+    foreach ($t['sorular'] as $s) $l[] = ['tip' => tip($s), 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'] ?? '', 'sec' => $s['sec'] ?? [], 'dogru' => $s['dogru'] ?? '', 'kabul' => $s['kabul'] ?? [], 'olasi' => $s['olasi'] ?? [],
+                                          'kazanim' => $s['kazanim'] ?? '', 'cozum' => $s['cozum'] ?? '', 'ipucu' => $s['hatirlatma'] ?? ''];
+    cevap(['ok' => true, 'baslik' => $o['baslik'], 'ders' => $o['ders'], 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'verildi' => $o['verildi'], 'bitis' => $o['bitis'],
+           'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'durum' => $v['durum'], 'not' => $v['not'] ?? '', 'bicim' => $t['bicim'] ?? '', 'sayfa' => (int)($o['sayfa'] ?? 0), 'kaynak' => $t['kaynak'] ?? '', 'sorular' => $l]);
+}
+if ($islem === 'onay_karar') {                  // {id, karar: 'onay' | 'duzelt', not}
+    $kilit = kilitle();
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    [$id, $v] = onay_bul($g, $ben);
+    $karar = (string)($g['karar'] ?? ''); $not = metni($g['not'] ?? '', 1500);
+    $k = odev_klasor();
+    if ($karar === 'duzelt') {
+        if ($not === '') pdur('Neyin düzeltilmesini istediğinizi yazın.');
+        dosya_yaz('onay/' . $id . '.json', ['durum' => 'duzelt', 'not' => $not, 'kararVeren' => $ben['pid'], 'kararZ' => date('c')] + $v);
+        cevap(['ok' => true, 'durum' => 'duzelt']);
+    }
+    if ($karar !== 'onay') pdur('Geçersiz istek.');
+    $depo = dosya_json('odevler.json', ['odevler' => []]);
+    if (isset($depo['odevler'][$id])) pdur('Bu test zaten yayında.', 409);
+    $o = $v['odev'];
+    $o['verildi'] = max((string)$o['verildi'], $bugun);
+    if (strtotime($o['bitis']) <= time()) pdur('Testin son günü geçmiş; kurumdan yeni tarih isteyin.', 409);
+    $o['uyeler'] = [];
+    foreach (portal_ogrenciler() as $og) if (!empty($og['oid']) && in_array($og['grup'] ?? '', $o['grup'], true)) $o['uyeler'][] = $og['oid'];
+    if (!$o['uyeler']) pdur('Bu sınıflarda öğrenci bulunamadı; kuruma bildirin.', 409);
+    $o['onaylayan'] = $ben['pid']; $o['onayZ'] = date('c');
+    $gy = function ($i, $u) use ($k, $id) { return $k . '/testsayfa/' . $id . '-' . $i . $u; };
+    for ($i = 1; $i <= (int)($o['sayfa'] ?? 0); $i++) if (!is_file($gy($i, '.onay')) && !is_file($gy($i, '.jpg'))) pdur($i . '. sorunun görseli eksik; kuruma bildirin.', 500);
+    for ($i = 1; $i <= (int)($o['sayfa'] ?? 0); $i++) if (is_file($gy($i, '.onay')) && !@rename($gy($i, '.onay'), $gy($i, '.jpg'))) pdur('Görseller yerine konamadı; tekrar deneyin.', 500);
+    dosya_yaz('test/' . $id . '.json', $v['test']);
+    $depo['odevler'][$id] = $o;
+    dosya_yaz('odevler.json', $depo);
+    dosya_yaz('onay/' . $id . '.json', ['durum' => 'onaylandi', 'kararVeren' => $ben['pid'], 'kararZ' => date('c')] + $v);
+    cevap(['ok' => true, 'durum' => 'onaylandi', 'ogrenci' => count($o['uyeler']), 'verildi' => $o['verildi']]);
+}
 if ($islem === 'test_liste') {
     $l = [];
     foreach (dosya_json('odevler.json', ['odevler' => []])['odevler'] as $id => $o) {

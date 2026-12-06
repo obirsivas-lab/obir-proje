@@ -129,7 +129,7 @@ switch ($g['islem'] ?? '') {
             }
             $kim = (string)($o['kim'] ?? '');
             if ($kim !== '') { if (!isset(kadro()[$kim])) hatali('Kadroda böyle bir öğretmen yok.'); $temiz['kim'] = $kim; }
-            if (!json_yaz($k . '/test/' . $id . '.json', ['kaynak' => yazi($o['kaynak'] ?? '', 200)] + $testEk + ['sorular' => $temizSoru])) hatali('Yazılamadı.', 500);
+            $testVeri = ['kaynak' => yazi($o['kaynak'] ?? '', 200)] + $testEk + ['sorular' => $temizSoru];   // onaya gidiyorsa test/ klasörüne yazılmaz
         } else hatali('Bilinmeyen ödev türü.');
         // ödevden sorumlu öğrenciler: süre bitene kadar güncel grup listesi, bittikten sonra sabit
         $eskiO = $depo['odevler'][$id] ?? null;
@@ -143,6 +143,25 @@ switch ($g['islem'] ?? '') {
             if (!$temiz['uyeler']) hatali('Sunucuda bu gruplarda öğrenci yok; ödev kaydedilmedi.');
         }
         if (isset($eskiO['kim'])) $temiz['kim'] = $eskiO['kim'];
+        // Öğretmen onayına giden test (2026-12-06): odevler.json ve test/ klasörüne girmez; öğrenci, eksik ve yıldız hesapları görmez.
+        // Öğretmen portalında onaylanınca (ogretmen-api onay_karar) yayına alınır.
+        if (($g['onaya'] ?? false) === true) {
+            if ($temiz['tur'] !== 'online') hatali('Onaya yalnız online test gönderilir.');
+            if ($eskiO) hatali('Bu test zaten yayında; onaya gönderilemez.');
+            if (empty($temiz['kim'])) hatali('Onaya gönderilen testte öğretmen (kim) yazılı olmalı.');
+            if (!is_dir($k . '/onay') && !@mkdir($k . '/onay', 0700, true)) hatali('Yazılamadı.', 500);
+            if (!empty($temiz['sayfa'])) {
+                for ($i = 1; $i <= $temiz['sayfa']; $i++) if (!@rename($gyol($i, '.bekleyen'), $gyol($i, '.onay'))) hatali('Görseller yerine konamadı; tekrar gönderin.', 500);
+                for ($i = $temiz['sayfa'] + 1; $i <= 60; $i++) @unlink($gyol($i, '.onay'));
+            }
+            $eskiOnay = json_oku($k . '/onay/' . $id . '.json', []);
+            $gecmis = is_array($eskiOnay['gecmis'] ?? null) ? $eskiOnay['gecmis'] : [];
+            if (!empty($eskiOnay['durum'])) $gecmis[] = ['durum' => $eskiOnay['durum'], 'not' => $eskiOnay['not'] ?? '', 'kim' => $eskiOnay['kararVeren'] ?? '', 'z' => $eskiOnay['kararZ'] ?? ($eskiOnay['z'] ?? '')];
+            if (!json_yaz($k . '/onay/' . $id . '.json', ['odev' => $temiz, 'test' => $testVeri, 'durum' => 'bekliyor', 'not' => '', 'z' => date('c'), 'gecmis' => $gecmis])) hatali('Yazılamadı.', 500);
+            cevap(['ok' => true, 'id' => $id, 'onay' => 'bekliyor', 'ogrenci' => count($temiz['uyeler'])]);
+        }
+        if ($temiz['tur'] === 'online' && !json_yaz($k . '/test/' . $id . '.json', $testVeri)) hatali('Yazılamadı.', 500);
+        if (is_file($k . '/onay/' . $id . '.json')) { @unlink($k . '/onay/' . $id . '.json'); foreach (glob($k . '/testsayfa/' . $id . '-*.onay') ?: [] as $x) @unlink($x); }   // kurum doğrudan yayınladı
         if (!empty($temiz['sayfa'])) {
             for ($i = 1; $i <= $temiz['sayfa']; $i++) if (!@rename($gyol($i, '.bekleyen'), $gyol($i, '.jpg'))) hatali('Görseller yerine konamadı; tekrar gönderin.', 500);
             for ($i = $temiz['sayfa'] + 1; $i <= 60; $i++) { @unlink($gyol($i, '.jpg')); @unlink($gyol($i, '.bekleyen')); }
@@ -455,6 +474,15 @@ switch ($g['islem'] ?? '') {
             $say[$id] = $n;
         }
         cevap(['ok' => true, 'acilan' => (object)$say]);
+
+    case 'onay_durum':                     // öğretmen onayı bekleyen / düzeltme istenen / onaylanan testler
+        $l = [];
+        foreach (glob($k . '/onay/*.json') ?: [] as $y) {
+            $v = json_oku($y, null); if (!is_array($v)) continue;
+            $l[] = ['id' => basename($y, '.json'), 'baslik' => $v['odev']['baslik'] ?? '', 'grup' => $v['odev']['grup'] ?? [], 'kim' => $v['odev']['kim'] ?? '', 'soru' => count($v['test']['sorular'] ?? []),
+                    'durum' => $v['durum'] ?? '', 'not' => $v['not'] ?? '', 'z' => $v['z'] ?? '', 'kararVeren' => $v['kararVeren'] ?? '', 'kararZ' => $v['kararZ'] ?? ''];
+        }
+        cevap(['ok' => true, 'onaylar' => $l]);
 
     case 'havuz_durum':
         $l = [];
