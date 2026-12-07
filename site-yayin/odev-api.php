@@ -161,10 +161,10 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true
         if ($gun['doldu']) tamam(['limit' => true, 'gun' => $gun, 'sorular' => []]);
         $id = (string)($_POST['id'] ?? ''); $c = null;
         foreach ($kartlar as $x) if ($x['id'] === $id) $c = $x;
-        // deneme önerisi olağan havuz id'siyle gelir: o havuzun olağan kartı
-        if (!$c) foreach ($kartlar as $x) if (!$x['seviye'] && $x['konular'] && $x['konular'][0]['refs'][0]['h'] === $id) $c = $x;
-        if (!$c) ret('Bu soru havuzu bulunamadı.', 404);
         $konu = (string)($_POST['konu'] ?? '');
+        // deneme önerisi olağan havuz id'siyle gelir: o havuzun konusunu taşıyan olağan kart (Türkçe paragraf konusu Paragraf kartında)
+        if (!$c) foreach ($kartlar as $x) if (!$x['seviye']) foreach ($x['konular'] as $kn) if (($konu === '' || $kn['ad'] === $konu) && $kn['refs'][0]['h'] === $id) { $c = $x; break 2; }
+        if (!$c) ret('Bu soru havuzu bulunamadı.', 404);
         $mod = in_array($_POST['mod'] ?? '', ['test', 'yanlis'], true) ? $_POST['mod'] : 'yeni';
         $lgs = $c['seviye'] === 'lgs'; $tekrar = false; $aday = [];
         if ($mod === 'test') {

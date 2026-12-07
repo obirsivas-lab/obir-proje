@@ -306,7 +306,8 @@ function havuz_ozet($s) { unset($s['ipucu']); return substr(hash('sha256', json_
 // grubun sınıf seviyesi: 3. ve 4. sınıf kulüplerinin kodu 5_ ile başlar (5_3_MAT, 5_4A_MAT, 5_4B_MAT)
 function grup_sinifi($g) { return (int)(preg_match('/^5_([34])/', $g, $m) ? $m[1] : $g); }
 // 3-4. sınıfta "Okuduğunu Anlama ve Mantık" dersi Türkçe havuzuna girer
-function havuz_dersi($d, $sinif) { return $sinif <= 4 && $d === 'Okuduğunu Anlama ve Mantık' ? 'Türkçe' : $d; }
+// Paragraf havuzunu (5-8) Türkçe öğretmeni onaylar
+function havuz_dersi($d, $sinif) { return ($sinif <= 4 && $d === 'Okuduğunu Anlama ve Mantık') || $d === 'Paragraf' ? 'Türkçe' : $d; }
 // Öğrenciye açık sorular: yalnız dersin öğretmeninin onayladığı ve onaydan sonra değişmemiş olanlar. [no => soru + konu]
 function havuz_onayli($id) {
     $h = json_oku(odev_klasor() . '/havuz/' . $id . '.json', null);
@@ -341,6 +342,13 @@ function havuz_sayac(array $yanit) {
 // Her konu sabit testlere bölünür: olağan 10'ar soru, LGS Seviyesi en az 6 soru.
 // Günde en çok 100 soru; başlanan test yarıda kesilmez, bittikten sonra "yarın gel" denir.
 const HAVUZ_GUN_SINIR = 100;
+// Paragraf (kullanıcı kararı 2026-12-07): 5-8. sınıfta ayrı ders kartı. Paragraf havuzu (<sınıf>-paragraf-1) ile Türkçe havuzlarındaki
+// paragraf konuları (LGS Seviyesi havuzundakiler dahil) burada toplanır; taşıma yalnız gösterimdedir, cevap anahtarı ve onay değişmez.
+// Paragraf kartında bağlam / Altın Sorular kendi testlerinde kalır, LGS kartına gitmez.
+const PARAGRAF_KONULARI = ['Paragrafta Anlam', 'Paragrafta Derin Anlam'];
+function havuz_kart_dersi($h, $s, $sinif) {
+    return $sinif >= 5 && ($h['ders'] === 'Paragraf' || ($h['ders'] === 'Türkçe' && in_array($s['konu'], PARAGRAF_KONULARI, true))) ? 'Paragraf' : $h['ders'];
+}
 function havuz_kartlari($sinif) {
     $k = [];
     foreach (havuz_idleri() as $hid) {
@@ -348,12 +356,16 @@ function havuz_kartlari($sinif) {
         if (!$h || (int)$h['sinif'] !== (int)$sinif || !$sl) continue;
         $lgs = ($h['seviye'] ?? '') === 'lgs';
         foreach ($sl as $no => $s) {
-            $kl = $lgs || ($sinif >= 5 && $s['tur'] === 'baglam');
-            $a = $h['ders'] . '|' . ($kl ? 'lgs' : '');
-            if (!isset($k[$a])) $k[$a] = ['id' => '', 'ad' => '', 'ders' => $h['ders'], 'seviye' => $kl ? 'lgs' : '', 'konular' => [], '_k' => []];
-            // kart kimliği: LGS kartında LGS havuzunun id'si, yoksa olağan havuz id'si + "-lgs"
-            if ($lgs) { $k[$a]['_lgs'] = [$hid, $h['ad']]; } elseif (!isset($k[$a]['_nor'])) $k[$a]['_nor'] = [$hid, $h['ad']];
-            $k[$a]['_k'][$s['konu']][] = ['h' => $hid, 'd' => $h['ders'], 'no' => (string)$no, 's' => $s, 'l' => $lgs ? 0 : 1];
+            $dr = havuz_kart_dersi($h, $s, (int)$sinif); $par = $dr === 'Paragraf';
+            $kl = !$par && ($lgs || ($sinif >= 5 && $s['tur'] === 'baglam'));
+            $a = $dr . '|' . ($kl ? 'lgs' : '');
+            if (!isset($k[$a])) $k[$a] = ['id' => '', 'ad' => '', 'ders' => $dr, 'seviye' => $kl ? 'lgs' : '', 'konular' => [], '_k' => []];
+            // kart kimliği: LGS kartında LGS havuzunun id'si, yoksa olağan havuz id'si + "-lgs"; Paragraf kartı her zaman <sınıf>-paragraf-1
+            if ($par) $k[$a]['_nor'] = [(int)$sinif . '-paragraf-1', (int)$sinif . '. sınıf Paragraf'];
+            elseif ($lgs) { $k[$a]['_lgs'] = [$hid, $h['ad']]; } elseif (!isset($k[$a]['_nor'])) $k[$a]['_nor'] = [$hid, $h['ad']];
+            // sıra: LGS kartında LGS havuzu önce; Paragraf kartında Türkçe olağan, Paragraf havuzu, en son Türkçe LGS havuzu (zor olanlar sonda)
+            $l = $par ? ($h['ders'] === 'Paragraf' ? 1 : ($lgs ? 2 : 0)) : ($lgs ? 0 : 1);
+            $k[$a]['_k'][$s['konu']][] = ['h' => $hid, 'd' => $h['ders'], 'no' => (string)$no, 's' => $s, 'l' => $l];
         }
     }
     foreach ($k as &$c) {
@@ -361,7 +373,7 @@ function havuz_kartlari($sinif) {
         else { $c['id'] = $c['_nor'][0] . ($c['seviye'] ? '-lgs' : ''); $c['ad'] = $c['_nor'][1] . ($c['seviye'] ? ' · LGS Seviyesi' : ''); }
         unset($c['_lgs'], $c['_nor']);
         foreach ($c['_k'] as $ad => $l) {
-            usort($l, function ($a, $b) { return $a['l'] - $b['l']; });   // LGS havuzunun soruları önce, sonra olağan havuzdan gelen bağlam soruları (sıra kararlı)
+            usort($l, function ($a, $b) { return $a['l'] - $b['l']; });   // 'l' sırası yukarıda (usort kararlı)
             $c['konular'][] = ['ad' => $ad, 'refs' => $l];
         }
         unset($c['_k']);
