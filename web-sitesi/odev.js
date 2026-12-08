@@ -265,9 +265,11 @@
   // ---- çalışma programından düşme ----
   // O gün portalda çözülen sorular (online test + soru havuzu) programdaki ilgili satırdan düşülür.
   // Paragraf soruları önce "Paragraf" satırına, sığmayan kısmı dersin satırına gider. Fiziken çözülenleri rehber öğretmeni kontrol eder.
-  const kucuk = s => String(s || '').toLocaleLowerCase('tr');
-  const DERS_KOK = [['paragraf', 'paragraf'], ['matematik', 'matematik'], ['türkçe', 'türkçe'], ['fen', 'fen'], ['sosyal', 'sosyal'], ['t.c.', 'inkılap'], ['inkılap', 'inkılap'], ['ingilizce', 'ingilizce'], ['din', 'din']];
-  const dersKok = d => (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
+  // Türkçe küçültmeyi tanımayan tarayıcıda "İ" → "i̇" (noktalı i + birleşen nokta) olur; o nokta atılır, yoksa İnkılap/İngilizce eşleşmez.
+  const kucuk = s => String(s || '').toLocaleLowerCase('tr').replace(/i̇/g, 'i');
+  const DERS_KOK = [['paragraf', 'paragraf'], ['matematik', 'matematik'], ['türkçe', 'türkçe'], ['fen', 'fen'], ['sosyal', 'sosyal'], ['ingilizce', 'ingilizce'], ['din', 'din']];
+  // İnkılap her yazılışıyla: "T.C. İnkılap Tarihi", "İnkılap Tarihi", "T.C. İnkılap Tarihi ve Atatürkçülük", "TC İnkılap" …
+  const dersKok = d => /ink[ıi]lap|atatürk|^t\.?\s?c\b/.test(kucuk(d)) ? 'inkılap' : (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
   const paragrafMi = (d, k) => /paragraf|okuduğunu anlama|okuma/.test(kucuk(d + ' ' + k));
   // Bütün program günleri birlikte hesaplanır: önce o gün çözülen test/havuz soruları, sonra kontrol edilen kitap ödevleri
   // (verildiği günden kontrol gününe kadarki, bugünü geçmeyen günlere eşit dağıtılır; iki haftaya taşan ödev iki haftaya yayılır).
@@ -287,7 +289,16 @@
       }
       return n - kal;
     };
-    (veri.calisma || []).filter(c => c.kaynak !== 'kitap' && G[c.t]).forEach(c => { G[c.t].artan += c.n - koy(c.t, c, c.n); });
+    // Önce her soru çözüldüğü günün satırına; sığmayan kısmı aynı program haftasında o dersin diğer günlerine
+    // (önce geride kalan günler, yakından uzağa; sonra ileriki günler). Yine artan "programın dışında" sayılır.
+    const hafta = {};
+    veri.program.forEach(p => { const l = Object.keys(p.gunler || {}).filter(t => G[t]).sort(); l.forEach(t => { if (!hafta[t]) hafta[t] = l; }); });
+    const kalanlar = (veri.calisma || []).filter(c => c.kaynak !== 'kitap' && G[c.t]).map(c => ({c, kal: c.n - koy(c.t, c, c.n)}));
+    kalanlar.forEach(x => {
+      const l = hafta[x.c.t] || [], once = l.filter(t => t < x.c.t).reverse(), sonra = l.filter(t => t > x.c.t);
+      for (const t of [...once, ...sonra]) { if (!x.kal) break; x.kal -= koy(t, x.c, x.kal); }
+      G[x.c.t].artan += x.kal;
+    });
     (veri.calisma || []).filter(c => c.kaynak === 'kitap').forEach(c => {
       let gunler = Object.keys(G).filter(t => t >= c.bas && t < c.bit && t <= veri.bugun).sort();
       if (!gunler.length) gunler = Object.keys(G).filter(t => t >= c.bas && t <= c.bit && t <= veri.bugun).sort();
@@ -311,7 +322,7 @@
     let gor; try { gor = JSON.parse(localStorage.getItem(an) || '{}'); } catch (_) { return; }
     if (gor.p !== p.id) gor = {p: p.id, s: {}};         // yeni program haftası: sıfırdan
     const once = gor.s || {}, satirlar = [];
-    gunler.filter(t => t <= b).forEach(t => G[t].sat.forEach(s => {
+    gunler.forEach(t => G[t].sat.forEach(s => {
       const k = t + '|' + s.i;
       if (s.cozulen > (once[k] || 0)) satirlar.push({t, s, once: once[k] || 0});
     }));
@@ -334,7 +345,7 @@
     if (!p) return '';
     const gl = Array.from({length: 7}, (_, i) => { const d = gun(p.hafta); d.setDate(d.getDate() + i); return iso(d); });
     const b = veri.bugun, g = gl.includes(seciliGun) ? seciliGun : gl.includes(b) ? b : gl[0], v = p.gunler[g] || {isler: [], yazili: [], yarin: []};
-    const soru = v.isler.reduce((a, x) => a + (x.soru || 0), 0), dz = g <= b ? dusum(v, g) : {sat: [], artan: 0, toplam: 0}, dzi = {};
+    const soru = v.isler.reduce((a, x) => a + (x.soru || 0), 0), dz = dusum(v, g), dzi = {};      // ileriki güne de, o derse önceden çözülen sorular düşmüş olabilir
     dz.sat.forEach(s => { dzi[s.i] = s; });
     const yarinMi = (() => { const d = gun(b); d.setDate(d.getDate() + 1); return iso(d) === g; })();
     const bas = g === b ? 'Bugünün programı' : yarinMi ? 'Yarının programı' : `${GUN[gun(g).getDay()]} programı`;
@@ -351,7 +362,7 @@
     return `<section class="odg"><div class="odg-ust"><div><h4>${bas}</h4><p>${tarih(g)}${dz.toplam ? ` · portalda ${dz.toplam} soru çözüldü` : ''}</p></div>${soru ? `<div class="odg-top"><b>${dz.toplam ? kalan : soru}</b><small>${dz.toplam ? (kalan ? 'soru kaldı' : 'hepsi tamam') : 'soru'}</small></div>` : ''}</div>
       <div class="odg-gunler">${dugme}</div><div class="odg-ic">${uyari}${is ? `<ul>${is}</ul>` : '<p class="odg-yok">Bu gün için program yazılmamış.</p>'}${
         dz.artan ? `<p class="odg-ek">Programın dışında ${dz.artan} soru daha çözdün. Harika!</p>` : ''}${
-        soru ? `<p class="odg-hatir"><b>Unutma:</b> Online test ve soru havuzunda çözdüğün sorular programından kendiliğinden düşer. Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma.</p>` : ''}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
+        soru ? `<p class="odg-hatir"><b>Unutma:</b> Online test ve soru havuzunda çözdüğün sorular programından kendiliğinden düşer. O gün programında o ders yoksa, aynı haftada o dersin olduğu başka günden düşer. Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma.</p>` : ''}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
       <button class="od-btn sade" type="button" data-prog="${esc(p.id)}">Programın tamamını gör</button></div></section>`;
   }
   function programCiz() {
