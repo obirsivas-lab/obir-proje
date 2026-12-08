@@ -269,7 +269,9 @@
   const kucuk = s => String(s || '').toLocaleLowerCase('tr').replace(/i̇/g, 'i');
   const DERS_KOK = [['paragraf', 'paragraf'], ['matematik', 'matematik'], ['türkçe', 'türkçe'], ['fen', 'fen'], ['sosyal', 'sosyal'], ['ingilizce', 'ingilizce'], ['din', 'din']];
   // İnkılap her yazılışıyla: "T.C. İnkılap Tarihi", "İnkılap Tarihi", "T.C. İnkılap Tarihi ve Atatürkçülük", "TC İnkılap" …
-  const dersKok = d => /ink[ıi]lap|atatürk|^t\.?\s?c\b/.test(kucuk(d)) ? 'inkılap' : (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
+  // "Yeni Nesil Matematik" ödevleri programdaki Matematik satırından düşer.
+  const dersKok = d => /ink[ıi]lap|atatürk|^t\.?\s?c\b/.test(kucuk(d)) ? 'inkılap' : /matematik/.test(kucuk(d)) ? 'matematik'
+    : (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
   const paragrafMi = (d, k) => /paragraf|okuduğunu anlama|okuma/.test(kucuk(d + ' ' + k));
   // Bütün program günleri birlikte hesaplanır: önce o gün çözülen test/havuz soruları, sonra kontrol edilen kitap ödevleri
   // (verildiği günden kontrol gününe kadarki, bugünü geçmeyen günlere eşit dağıtılır; iki haftaya taşan ödev iki haftaya yayılır).
