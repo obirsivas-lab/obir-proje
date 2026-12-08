@@ -109,6 +109,26 @@
     if (!c.ok) throw new Error(c.mesaj || 'Bir sorun oluştu.');
     return c;
   }
+  // Oturum gerçekten bittiyse (sunucu 403 + oturum:true) öğrenciyi "çıkış yap–tekrar gir" mesajıyla bırakma: giriş ekranına götür.
+  let oturumUyari = false;
+  async function oturumBitti() {
+    if (oturumUyari || !oturum || oturum === 'ornek') return;
+    oturumUyari = true;
+    const benim = nesil;
+    try {
+      if (pencere.open) { const k = new Promise(r => pencere.addEventListener('close', r, {once: true})); pencere.close(); await k; }   // eski close olayı yeni soruyu kapatmasın
+      await sor('Oturumunuz sona erdi', 'Uzun süre işlem yapılmadığı için oturum kapandı. Devam etmek için yeniden giriş yapın.', 'Giriş ekranına git', 'Kapat');
+    } finally {
+      oturumUyari = false;
+      if (benim === nesil) { const c = document.getElementById('cikis'); if (c) c.click(); else temizle(); }
+    }
+  }
+  async function oturumHatasiMi(r) {                  // odev-dosya.php gibi ham isteklerin 403'ü
+    if (r.status !== 403) return false;
+    let c = null; try { c = await r.json(); } catch (_) {}
+    if (c && c.oturum) { oturumBitti(); return true; }
+    return false;
+  }
   async function iste(islem, ek = {}) {
     if (oturum === 'ornek') return ornekIste(islem, ek);
     const v = new FormData();
@@ -128,6 +148,7 @@
       }
     }
     if (benim !== nesil) throw new Error('');          // bu arada çıkış yapılmış
+    if (!c.ok && c.oturum) { oturumBitti(); throw new Error(''); }
     if (!c.ok) throw new Error(c.mesaj || 'Bir sorun oluştu. Lütfen tekrar deneyin.');
     if (c.oturum) oturum = c.oturum;
     return c;
@@ -405,6 +426,7 @@
       try {
         const v = new FormData(); v.append('oturum', oturum); v.append('id', id); v.append('n', i + 1);
         const r = await fetch('odev-dosya.php', {method: 'POST', body: v, cache: 'no-store'});
+        if (await oturumHatasiMi(r)) return;
         if (!r.ok) { let m = ''; try { m = (await r.json()).mesaj; } catch (_) {} throw new Error(m || 'Program açılamadı.'); }
         const b = await r.blob();
         if (prog !== benim || benim.nesil !== nesil) return;
@@ -763,6 +785,7 @@
         try {
           const v = new FormData(); v.append('oturum', oturum); v.append('id', benim.id); v.append('n', i + 1);
           const r = await fetch('odev-dosya.php', {method: 'POST', body: v, cache: 'no-store'});
+          if (await oturumHatasiMi(r)) return;
           if (!r.ok) throw new Error();
           const u = URL.createObjectURL(await r.blob());
           if (t !== benim) return URL.revokeObjectURL(u);

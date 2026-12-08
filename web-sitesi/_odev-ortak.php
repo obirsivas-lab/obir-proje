@@ -65,10 +65,35 @@ function portal_verisi() {
     return $v;
 }
 
-// Portal oturumunu doğrular (anahtarı sonuc-api.php girişte verir). Dönüş: öğrenci kaydı (oid, grup dahil)
+// ---- öğrenci oturumu ----
+// Girişte sonuc-api.php 2 saatlik "karne" anahtarı verir (öğrenci özeti.bitiş.imza; imza portal.json'daki tuz ile).
+// Tuz her portal paketi yüklemesinde değişir; ödev portalı bu yüzden ilk istekte onu kendi anahtarıyla değiştirir:
+//   o.<oid>.<bitiş>.<imza>  — oid kalıcıdır, imza obir-odev/anahtar.txt'den türetilir (paket yüklemesinden etkilenmez).
+// Süre kayar: her istekte yenilenir; öğrenci ODEV_OTURUM_SURE boyunca hiç istek yapmazsa yeniden giriş ister.
+// Anahtar yalnız sayfanın belleğinde durur (sekme kapanınca biter); öğrenci listeden çıkarılırsa hemen geçersizleşir.
+const ODEV_OTURUM_SURE = 86400;
+
+function oturum_gizli() {
+    static $g = null;
+    if ($g !== null) return $g;
+    $a = @file_get_contents(odev_klasor() . '/anahtar.txt');
+    $a = $a === false ? '' : trim($a);
+    return $g = preg_match('/^[a-f0-9]{64}$/', $a) ? hash_hmac('sha256', 'ogrenci-oturum', hex2bin($a), true) : '';
+}
+
+// Portal oturumunu doğrular. Dönüş: öğrenci kaydı (oid, grup dahil)
 function oturum_ogrenci($t) {
-    $yeniden = ['ok' => false, 'oturum' => true, 'mesaj' => 'Oturum süresi doldu. Lütfen çıkış yapıp yeniden giriş yapın.'];
-    if (!preg_match('/^([a-f0-9]{64})\.(\d{10})\.([a-f0-9]{64})$/', (string)$t, $m)) cevap($yeniden, 403);
+    $yeniden = ['ok' => false, 'oturum' => true, 'mesaj' => 'Oturumunuz sona erdi. Devam etmek için yeniden giriş yapın.'];
+    $t = (string)$t;
+    $gizli = oturum_gizli();
+    if ($gizli !== '' && preg_match('/^o\.([a-f0-9]{24})\.(\d{10})\.([a-f0-9]{64})$/', $t, $m)) {
+        if (!hash_equals(hash_hmac('sha256', $m[1] . '|' . $m[2], $gizli), $m[3]) || (int)$m[2] < time()) cevap($yeniden, 403);
+        $veri = portal_verisi();
+        if (!is_array($veri) || !is_array($veri['ogrenciler'] ?? null)) cevap(['ok' => false, 'mesaj' => 'Portal şu an güncelleniyor. Lütfen biraz sonra tekrar deneyin.'], 503);
+        foreach ($veri['ogrenciler'] as $o) if (($o['oid'] ?? '') === $m[1]) return $o;
+        cevap($yeniden, 403);                         // öğrenci listeden çıkarılmış
+    }
+    if (!preg_match('/^([a-f0-9]{64})\.(\d{10})\.([a-f0-9]{64})$/', $t, $m)) cevap($yeniden, 403);
     if ((int)$m[2] < time()) cevap($yeniden, 403);
     $veri = portal_verisi();
     if (!is_array($veri) || empty($veri['tuz'])) cevap(['ok' => false, 'mesaj' => 'Portal şu an güncelleniyor. Lütfen biraz sonra tekrar deneyin.'], 503);
@@ -77,14 +102,22 @@ function oturum_ogrenci($t) {
     return $veri['ogrenciler'][$m[1]];
 }
 
-// Oturumun bitmesine 1 saatten az kaldıysa yeni oturum anahtarı verir (geçerli oturum doğrulandıktan SONRA çağrılır)
-function oturum_tazele($t) {
-    [$a, $bitis] = explode('.', (string)$t);
-    if ((int)$bitis - time() > 3600) return null;
+// Geçerli oturum doğrulandıktan SONRA çağrılır: ödev portalının kayan oturum anahtarını verir (gerekmiyorsa null).
+// Kurulum anahtarı yoksa eski davranış: karne anahtarı son 1 saatinde 2 saat uzatılır.
+function oturum_tazele($t, $ogr = null) {
+    $t = (string)$t;
+    $oid = (string)($ogr['oid'] ?? '');
+    $gizli = oturum_gizli();
+    if ($gizli !== '' && preg_match('/^[a-f0-9]{24}$/', $oid)) {
+        if (preg_match('/^o\.[a-f0-9]{24}\.(\d{10})\./', $t, $m) && (int)$m[1] - time() > ODEV_OTURUM_SURE - 600) return null;   // 10 dk'da bir yenile
+        $b = time() + ODEV_OTURUM_SURE;
+        return 'o.' . $oid . '.' . $b . '.' . hash_hmac('sha256', $oid . '|' . $b, $gizli);
+    }
+    if (!preg_match('/^([a-f0-9]{64})\.(\d{10})\./', $t, $m) || (int)$m[2] - time() > 3600) return null;
     $veri = portal_verisi();
-    if (!is_array($veri)) return null;
+    if (!is_array($veri) || empty($veri['tuz'])) return null;
     $b = time() + 7200;
-    return $a . '.' . $b . '.' . hash_hmac('sha256', $a . '|' . $b, $veri['tuz'] . '|karne');
+    return $m[1] . '.' . $b . '.' . hash_hmac('sha256', $m[1] . '|' . $b, $veri['tuz'] . '|karne');
 }
 
 // Haftalık program (grup ya da kişiye özel) bu öğrencinin mi? Hafta bittiyse yalnız o hafta listede olanlar.

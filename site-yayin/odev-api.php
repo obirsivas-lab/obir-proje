@@ -5,7 +5,7 @@ require __DIR__ . '/_odev-ortak.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') cevap(['ok' => false, 'mesaj' => 'Geçersiz istek.'], 405);
 $ogr = oturum_ogrenci($_POST['oturum'] ?? '');
-$yeniOturum = oturum_tazele($_POST['oturum']);     // öğrenci testteyken oturum süresi dolmasın
+$yeniOturum = oturum_tazele($_POST['oturum'], $ogr);   // kayan oturum: portal paketi yüklense de, test uzun sürse de düşmez
 $oid  = (string)($ogr['oid'] ?? '');
 $grup = (string)($ogr['grup'] ?? '');
 if (!preg_match('/^[a-f0-9]{24}$/', $oid)) cevap(['ok' => true, 'acik' => false]);
