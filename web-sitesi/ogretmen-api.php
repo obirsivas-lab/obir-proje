@@ -875,6 +875,59 @@ if ($islem === 'yildiz_liste') {
     cevap(['ok' => true, 'bugun' => date('Y-m-d'), 'gruplar' => $gruplar, 'ogrenciler' => $l]);
 }
 
+// ---------------- bursluluk sınavı kapı kontrolü (yönetim) ----------------
+// Öğrenciler obir-veri/burs-belgeler.json'dan (burs_belge.py üretir; anahtar = belgedeki kare koddaki k=).
+// Girişler obir-odev/burs-giris.json'a yazılır (portal paketi yüklenince silinmez). Telefon/veli bilgisi yoktur.
+if (strncmp($islem, 'burs_', 5) === 0) {
+    if (!rol($ben, 'yonetim')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    $bl = json_oku(odev_kok() . '/obir-veri/burs-belgeler.json', null);
+    if (!is_array($bl)) pdur('Bursluluk listesi sunucuda yok. burs-belgeler.json obir-veri klasörüne yüklenmeli.', 503);
+    $noya = [];
+    foreach ($bl as $k => $b) $noya[(string)$b['no']] = (string)$k;
+    $gy = odev_klasor() . '/burs-giris.json';
+    $liste = function ($gr) use ($bl) {
+        $l = [];
+        foreach ($bl as $b) {
+            $x = $gr[$b['no']] ?? null;
+            $l[] = ['no' => $b['no'], 'ad' => $b['ad'], 'sinif' => (int)$b['sinif'], 'saat' => $b['saat'],
+                    'giris' => $x ? $x['z'] : null, 'kim' => $x ? $x['kim'] : '', 'farkli' => $x ? ($x['oturum'] !== $b['saat']) : false];
+        }
+        usort($l, function ($a, $b) { return strcmp($a['saat'], $b['saat']) ?: strcmp($a['ad'], $b['ad']); });
+        return $l;
+    };
+    if ($islem === 'burs_durum') {
+        $gr = json_oku($gy, []);
+        if (!is_array($gr)) pdur('Giriş kayıtları şu an okunamıyor.', 503);
+        cevap(['ok' => true, 'saat' => date('H:i'), 'ogrenciler' => $liste($gr)]);
+    }
+    if ($islem === 'burs_okut' || $islem === 'burs_geri') {
+        // kod: kare koddan okunan link, 10 harflik anahtar ya da başvuru no (BS27-XXXXX)
+        $kod = metni($g['kod'] ?? '', 300);
+        $oturum = metni($g['oturum'] ?? '', 5);
+        $k = preg_match('/[?&]k=([A-Za-z0-9]{10})\b/', $kod, $m) ? $m[1] : (preg_match('/^[A-Za-z0-9]{10}$/', $kod) ? $kod : ($noya[strtoupper($kod)] ?? ''));
+        $b = $bl[$k] ?? null;
+        if (!$b) cevap(['ok' => true, 'durum' => 'yok']);
+        $kilit = kilitle();
+        if (!$kilit) pdur('Şu an kaydedilemiyor, tekrar deneyin.', 503);
+        $gr = json_oku($gy, []);
+        if (!is_array($gr)) { kilit_ac($kilit); pdur('Giriş kayıtları şu an okunamıyor.', 503); }
+        $ogr = ['no' => $b['no'], 'ad' => $b['ad'], 'sinif' => (int)$b['sinif'], 'saat' => $b['saat']];
+        if ($islem === 'burs_geri') {
+            unset($gr[$b['no']]);
+            dosya_yaz('burs-giris.json', $gr);
+            kilit_ac($kilit);
+            cevap(['ok' => true, 'durum' => 'geri', 'ogrenci' => $ogr]);
+        }
+        if (isset($gr[$b['no']])) { kilit_ac($kilit); cevap(['ok' => true, 'durum' => 'tekrar', 'ogrenci' => $ogr, 'giris' => $gr[$b['no']]]); }
+        if ($oturum !== '' && $oturum !== $b['saat'] && empty($g['zorla'])) { kilit_ac($kilit); cevap(['ok' => true, 'durum' => 'oturum', 'ogrenci' => $ogr]); }
+        $gr[$b['no']] = ['z' => date('H:i'), 't' => date('c'), 'kim' => $ben['ad'], 'oturum' => $oturum !== '' ? $oturum : $b['saat']];
+        dosya_yaz('burs-giris.json', $gr);
+        kilit_ac($kilit);
+        cevap(['ok' => true, 'durum' => 'tamam', 'ogrenci' => $ogr]);
+    }
+    pdur('Geçersiz istek.');
+}
+
 // ---------------- devamsızlık ----------------
 if (strncmp($islem, 'devam_', 6) === 0) {
     if (!rol($ben, 'devamsizlik')) pdur('Bu bölüm için yetkiniz yok.', 403);

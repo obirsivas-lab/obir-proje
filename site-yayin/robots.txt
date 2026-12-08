@@ -16,4 +16,5 @@ Disallow: /burs-durum.php
 Disallow: /_form-ortak.php
 Disallow: /sonuc-api.php
 Disallow: /sonuc-karne.php
+Disallow: /belge.php
 Sitemap: https://obirkurs.com.tr/sitemap.xml

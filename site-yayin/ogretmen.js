@@ -82,6 +82,7 @@
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
     if (r.includes('yonetim')) s.push(['yildiz', 'Yıldızlar']);
+    if (r.includes('yonetim')) s.push(['burs', 'Bursluluk']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
     kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/logo-obir.png" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
@@ -110,7 +111,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -1309,6 +1310,124 @@
       ciz();
       ic().onclick = e => { if (e.target.closest('#ylYaz')) return window.print(); const b = e.target.closest('[data-yg]'); if (b) { ySecim = b.dataset.yg; ciz(); } };
     } catch (h) { hataCiz(g, h); }
+  }
+
+  // ---------------- bursluluk sınavı: kapıda okutma ve mevcut (yönetim) ----------------
+  const BS_OTURUM = ['10:00', '13:30', '16:30'];
+  let bsOturum = '', bsSekme = 'gelmeyen';
+  function bsVarsayilan() {
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    return m < 11 * 60 + 45 ? '10:00' : m < 15 * 60 + 15 ? '13:30' : '16:30';
+  }
+  function jsqrYukle() {
+    if (window.jsQR) return Promise.resolve();
+    return new Promise((coz, red) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; sc.onload = coz; sc.onerror = () => red(new Error('Kod okuyucu yüklenemedi. İnterneti kontrol edin.')); document.head.append(sc); });
+  }
+  async function bursCiz() {
+    const g = bekle();
+    if (!bsOturum) bsOturum = bsVarsayilan();
+    let veri = null, akis = null, son = {t: '', z: 0}, bekliyor = false, aramaMetni = '';
+    const dur = () => { if (akis) { akis.getTracks().forEach(t => t.stop()); akis = null; } };
+    const canli = () => g === gecerli && ben;
+    async function yenile() {
+      try { veri = await iste('burs_durum'); } catch (h) { if (!veri) return hataCiz(g, h); }
+      if (canli()) listeCiz();
+    }
+    function sonucGoster(c, kalici) {
+      const k = el('bsSonuc'); if (!k) return;
+      const o = c.ogrenci, ad = o ? `<b>${esc(o.ad)}</b><span>${o.sinif}. sınıf · ${esc(o.no)} · oturum ${esc(o.saat)}</span>` : '';
+      const T = {
+        tamam: ['iyi', '✓ GİRİŞ TAMAM', ad],
+        geri: ['', 'Giriş geri alındı', ad],
+        tekrar: ['kotu', '⚠ DAHA ÖNCE GİRİŞ YAPTI', ad + (c.giris ? `<span>Giriş: ${esc(c.giris.z)} · ${esc(c.giris.kim)}</span>` : '')],
+        oturum: ['orta', `⚠ BU ÖĞRENCİNİN OTURUMU ${o ? esc(o.saat) : ''}`, ad + `<div class="dugmeler"><button class="btn kucuk" data-zorla="${o ? esc(o.no) : ''}">Yine de ${esc(bsOturum)} oturumuna al</button><button class="btn sade kucuk" data-kapat="1">Vazgeç</button></div>`],
+        yok: ['kotu', '✕ GEÇERSİZ KOD', '<span>Bu kod bursluluk listemizde yok.</span>'],
+      }[c.durum] || ['', 'Bilinmeyen yanıt', ''];
+      k.className = 'bs-sonuc ' + T[0]; k.innerHTML = `<h3>${T[1]}</h3>${T[2]}`; k.hidden = false;
+      if (navigator.vibrate) navigator.vibrate(c.durum === 'tamam' ? 120 : [80, 60, 80]);
+      clearTimeout(k._z);
+      if (!kalici) k._z = setTimeout(() => { if (el('bsSonuc')) el('bsSonuc').hidden = true; }, 3500);
+    }
+    async function gonder(kod, zorla) {
+      if (bekliyor) return; bekliyor = true;
+      try {
+        const c = await iste('burs_okut', {kod, oturum: bsOturum, zorla: zorla ? 1 : 0});
+        if (!canli()) return;
+        sonucGoster(c, c.durum === 'oturum');
+        if (c.durum === 'tamam') await yenile();
+      } catch (h) { bildir(h.message, true); } finally { bekliyor = false; }
+    }
+    async function kamera() {
+      const b = el('bsKam');
+      if (akis) { dur(); b.textContent = '📷 Kamerayı aç'; el('bsVideo').hidden = true; return; }
+      try {
+        akis = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
+      } catch (_) { return bildir('Kamera açılamadı. Tarayıcıda kamera iznini verin ya da adla arayın.', true); }
+      const v = el('bsVideo'); v.srcObject = akis; v.hidden = false; await v.play().catch(() => {});
+      b.textContent = 'Kamerayı kapat';
+      const det = 'BarcodeDetector' in window ? new BarcodeDetector({formats: ['qr_code']}) : null;
+      if (!det) { try { await jsqrYukle(); } catch (h) { bildir(h.message, true); dur(); return; } }
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
+      const tur = async () => {
+        if (!canli() || !akis) return dur();
+        const kutu = el('bsSonuc'), oturumSorusu = kutu && !kutu.hidden && kutu.classList.contains('orta');
+        if (v.readyState >= 2 && !bekliyor && !oturumSorusu) {
+          let metin = '';
+          try {
+            if (det) { const r = await det.detect(v); metin = r[0] ? r[0].rawValue : ''; }
+            else { cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0); const r = jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, {inversionAttempts: 'dontInvert'}); metin = r ? r.data : ''; }
+          } catch (_) {}
+          if (metin && !(metin === son.t && Date.now() - son.z < 5000)) { son = {t: metin, z: Date.now()}; await gonder(metin); }
+        }
+        setTimeout(tur, 220);
+      };
+      tur();
+    }
+    function listeCiz() {
+      const l = veri.ogrenciler, bu = l.filter(o => o.saat === bsOturum);
+      const gelen = bu.filter(o => o.giris), gelmeyen = bu.filter(o => !o.giris);
+      const tumGelen = l.filter(o => o.giris).length;
+      el('bsSayi').innerHTML = `<div><b>${gelen.length}<small> / ${bu.length}</small></b><span>${esc(bsOturum)} oturumunda geldi</span></div><div><b>${tumGelen}<small> / ${l.length}</small></b><span>gün boyunca toplam</span></div>`;
+      const sat = o => `<div class="bs-s"><div><b>${esc(o.ad)}</b><small>${o.sinif}. sınıf · ${esc(o.no)}${o.giris ? ` · ${esc(o.giris)} · ${esc(o.kim)}` : ''}${o.farkli ? ' · başka oturumda alındı' : ''}</small></div>${o.giris
+        ? `<button class="btn sade kucuk" data-geri="${esc(o.no)}">Geri al</button>` : `<button class="btn kucuk" data-al="${esc(o.no)}">Giriş yap</button>`}</div>`;
+      const gs = bsSekme === 'gelen' ? gelen : gelmeyen;
+      el('bsListe').innerHTML = `<div class="secim" role="group" aria-label="Liste"><button type="button" data-bl="gelmeyen" aria-pressed="${bsSekme === 'gelmeyen'}">Gelmeyenler (${gelmeyen.length})</button><button type="button" data-bl="gelen" aria-pressed="${bsSekme === 'gelen'}">Gelenler (${gelen.length})</button></div>
+        <div class="kart">${gs.map(sat).join('') || `<div class="bos">${bsSekme === 'gelen' ? 'Henüz giriş yok.' : 'Bu oturumdaki herkes geldi. 🎉'}</div>`}</div>`;
+      aramaCiz();
+    }
+    function aramaCiz() {
+      const q = aramaMetni.toLocaleLowerCase('tr').trim(), k = el('bsBul');
+      if (!k) return;
+      if (q.length < 2) { k.innerHTML = ''; return; }
+      const m = veri.ogrenciler.filter(o => o.ad.toLocaleLowerCase('tr').includes(q) || o.no.toLowerCase().includes(q)).slice(0, 8);
+      k.innerHTML = `<div class="kart">${m.map(o => `<div class="bs-s"><div><b>${esc(o.ad)}</b><small>${o.sinif}. sınıf · ${esc(o.no)} · oturum ${esc(o.saat)}${o.giris ? ` · geldi ${esc(o.giris)}` : ''}</small></div>${o.giris ? `<button class="btn sade kucuk" data-geri="${esc(o.no)}">Geri al</button>` : `<button class="btn kucuk" data-al="${esc(o.no)}">Giriş yap</button>`}</div>`).join('') || '<div class="bos">Eşleşen başvuru yok.</div>'}</div>`;
+    }
+    ic().innerHTML = `<h2 class="bas">Bursluluk Sınavı · Giriş</h2>
+      <div class="secim" role="group" aria-label="Oturum">${BS_OTURUM.map(x => `<button type="button" data-bo="${x}" aria-pressed="${x === bsOturum}">${x} oturumu</button>`).join('')}</div>
+      <div class="kart bs-sayi" id="bsSayi"></div>
+      <div class="kart bs-okut"><button class="btn sari tam" id="bsKam">📷 Kamerayı aç</button><video id="bsVideo" playsinline muted hidden></video>
+        <div id="bsSonuc" class="bs-sonuc" hidden aria-live="assertive"></div>
+        <label for="bsAra" class="bs-ara-et">Telefonu olmayan veli için ad ya da başvuru no</label><input id="bsAra" class="bs-ara" autocomplete="off" spellcheck="false" placeholder="ör. Kaya ya da BS27-0976A"><div id="bsBul"></div></div>
+      <div id="bsListe"></div>`;
+    try { veri = await iste('burs_durum'); } catch (h) { return hataCiz(g, h); }
+    if (!canli()) return;
+    listeCiz();
+    el('bsKam').onclick = kamera;
+    el('bsAra').oninput = e => { aramaMetni = e.target.value; aramaCiz(); };
+    ic().onclick = async e => {
+      const t = e.target.closest('[data-bo],[data-bl],[data-al],[data-geri],[data-zorla],[data-kapat]'); if (!t) return;
+      if (t.dataset.bo) { bsOturum = t.dataset.bo; ic().querySelectorAll('[data-bo]').forEach(x => x.setAttribute('aria-pressed', x === t)); return listeCiz(); }
+      if (t.dataset.bl) { bsSekme = t.dataset.bl; return listeCiz(); }
+      if (t.dataset.kapat) { el('bsSonuc').hidden = true; return; }
+      if (t.dataset.zorla) return gonder(t.dataset.zorla, true);
+      if (t.dataset.al) return gonder(t.dataset.al);
+      if (t.dataset.geri) {
+        if (!await sor('Girişi geri al', 'Bu öğrencinin giriş kaydı silinsin mi?', 'Geri al')) return;
+        try { const c = await iste('burs_geri', {kod: t.dataset.geri}); sonucGoster(c); await yenile(); } catch (h) { bildir(h.message, true); }
+      }
+    };
+    const dongu = () => setTimeout(async () => { if (!canli()) return dur(); await yenile(); dongu(); }, 15000);
+    dongu();
   }
 
   // ---------------- soru havuzu ----------------
