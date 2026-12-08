@@ -689,6 +689,8 @@
       if (benim !== nesil || !veri) return;
       await programDusBildir();                        // portalda çözülen sorular programdan düştüyse
       if (benim !== nesil || !veri) return;
+      await duyuruBildir();                            // bir kerelik duyuru (programdan düşme kuralı)
+      if (benim !== nesil || !veri) return;
       if (uyar && (bekleyenOnline().length || bekleyenKitap().length || yeniProgram().length)) uyariAc();
     } catch (h) {
       if (!h.message) return;
@@ -698,6 +700,21 @@
   }
 
   // ---- pencereler ----
+  // Bir kerelik duyuru: aynı haftada başka günden düşme (2026-12-08). Yalnız günlük programı olana, her cihazda bir kez, 20 Aralık'a kadar.
+  function duyuruBildir() {
+    const an = 'obir-duyuru-programdus';
+    if (!veri || veri.bugun > '2026-12-20' || !gunlukProgram()) return;
+    try { if (localStorage.getItem(an)) return; localStorage.setItem(an, '1'); } catch (_) { return; }
+    pencere.innerHTML = `<h2>📌 Programında yenilik</h2><p>Online testte ve soru havuzunda çözdüğün sorular programından düşer.</p>
+      <p>Artık o gün programında o ders yoksa, sorular <b>aynı haftada o dersin olduğu başka bir günden</b> düşer. Örneğin bugün programında matematik yoksa, çözdüğün matematik soruları haftanın matematik olan gününden düşer. Hiçbir sorun boşa gitmez!</p>
+      <div class="od-dugmeler"><button class="od-btn sari" type="button" data-p="git">Programımı gör</button><button class="od-btn sade" type="button" data-p="kapat">Tamam</button></div>`;
+    return new Promise(coz => {
+      pencere.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; if (b.dataset.p === 'git') git = true; pencere.close(); };
+      let git = false;
+      pencere.addEventListener('close', () => { if (git) sekme('program'); coz(); }, {once: true});
+      pencere.showModal();
+    });
+  }
   function uyariAc() {
     const o = bekleyenOnline(), k = bekleyenKitap(), pr = yeniProgram(), n = o.length + k.length;
     const hedef = o.length ? 'test' : k.length ? 'kitap' : 'program';
