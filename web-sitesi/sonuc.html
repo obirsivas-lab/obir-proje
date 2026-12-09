@@ -506,7 +506,7 @@ $('girisForm').addEventListener('submit', async e => {
     if(window.obirSay) obirSay('sonuc-giris');
     veriyiHazirla(c);
     $('tc').value = ''; $('dt').value = '';
-    paneliAc(c.ogrenci.ad, c.ogrenci.sube);
+    paneliAc(c.ogrenci.ad, c.ogrenci.sube, c.ogrenci.dis);
     window.dispatchEvent(new CustomEvent('obir-giris', {detail: OTURUM}));
   } catch(err) {
     hataGoster(err.message || 'Bağlantı hatası. Lütfen tekrar deneyin.', 'alanTc');
@@ -562,7 +562,9 @@ $('cikis').addEventListener('click', () => {
 });
 
 /* ---------- PANEL ---------- */
-function paneliAc(ad, sube){
+function paneliAc(ad, sube, dis){
+  // dışarıdan denemeye katılanlara rehberlik randevusu bölümü gösterilmez
+  document.querySelector('.destek').style.display = dis ? 'none' : '';
   $('giris').style.display='none';
   $('ornekBant').style.display = ornekMod ? 'block' : 'none';
   $('panel').classList.add('acik');

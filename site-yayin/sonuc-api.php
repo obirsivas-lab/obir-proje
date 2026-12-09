@@ -92,7 +92,8 @@ $bitis = time() + 7200;
 $oturum = $anahtar . '.' . $bitis . '.' . hash_hmac('sha256', $anahtar . '|' . $bitis, $veri['tuz'] . '|karne');
 cevap([
     'ok'        => true,
-    'ogrenci'   => ['ad' => $ogr['ad'], 'sube' => $ogr['sube']],
+    // dışarıdan denemeye katılan (kurs öğrencisi değil): grubu yoktur; sonuç ekranında rehberlik randevusu gösterilmez
+    'ogrenci'   => ['ad' => $ogr['ad'], 'sube' => $ogr['sube'], 'dis' => !empty($ogr['dis']) || ($ogr['grup'] ?? '') === ''],
     'sonuclar'  => $sonuclar,
     'sinavlar'  => $sinavlar,
     'oturum'    => $oturum,
