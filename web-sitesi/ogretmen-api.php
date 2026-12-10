@@ -339,7 +339,7 @@ function havuz_gorunen($ben) {
         if (!$y) continue;
         $ss = havuz_sorulari($h, dosya_json('havuz/' . $id . '.onay.json'));
         $d = array_count_values(array_map(function ($s) { return $s['d'] ?? 'bekliyor'; }, $ss));
-        $l[] = ['id' => $id, 'ad' => $h['ad'], 'yetki' => $y, 'soru' => count($ss), 'bekliyor' => $d['bekliyor'] ?? 0, 'onay' => $d['onay'] ?? 0, 'duzelt' => $d['duzelt'] ?? 0];
+        $l[] = ['id' => $id, 'ad' => $h['ad'], 'sinif' => (int)($h['sinif'] ?? 0), 'ders' => (string)($h['ders'] ?? ''), 'yetki' => $y, 'soru' => count($ss), 'bekliyor' => $d['bekliyor'] ?? 0, 'onay' => $d['onay'] ?? 0, 'duzelt' => $d['duzelt'] ?? 0];
     }
     return $l;
 }
@@ -615,14 +615,17 @@ if ($islem === 'onay_karar') {                  // {id, karar: 'onay' | 'duzelt'
     cevap(['ok' => true, 'durum' => 'onaylandi', 'ogrenci' => count($o['uyeler']), 'verildi' => $o['verildi']]);
 }
 if ($islem === 'test_liste') {
-    $l = [];
+    $l = []; $adlar = [];
+    foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = [$x['ad'], $x['grup'] ?? ''];
     foreach (dosya_json('odevler.json', ['odevler' => []])['odevler'] as $id => $o) {
         if ($o['tur'] !== 'online' || !odev_yetkisi($ben, $o) || substr($o['bitis'], 0, 10) < date('Y-m-d', strtotime('-60 days'))) continue;
         $t = dosya_json('test/' . $id . '.json', ['sorular' => []]);
         $yn = test_yanitlari($id);
         $bt = array_filter($yn, function ($y) { return !empty($y['gonderildi']); });
         $yz = array_filter(array_map(function ($y) { return $y['yuzde'] ?? null; }, $bt), 'is_int');
-        $l[] = ['id' => (string)$id, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'baslik' => $o['baslik'], 'soru' => $o['soru'], 'bitis' => $o['bitis'],
+        $og = [];      // öğrenci durumları: kartta "yapmayanlar", özet tabloda ✓/✗ (b: bitti, y: yarım, n: hiç başlamadı)
+        foreach ($o['uyeler'] ?? [] as $oid) if (isset($adlar[$oid])) $og[] = [$adlar[$oid][0], $adlar[$oid][1], !isset($yn[$oid]) ? 'n' : (empty($yn[$oid]['gonderildi']) ? 'y' : 'b')];
+        $l[] = ['id' => (string)$id, 'grup' => $o['grup'], 'ogr' => $og, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'baslik' => $o['baslik'], 'soru' => $o['soru'], 'bitis' => $o['bitis'],
                 'ogrenci' => count($o['uyeler'] ?? []), 'bitiren' => count($bt), 'ortalama' => $yz ? (int)round(array_sum($yz) / count($yz)) : null, 'supheli' => count(supheli_sorular($t, $yn)),
                 'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $ben['pid'], 'bitti' => time() >= strtotime($o['bitis'])];
     }

@@ -46,6 +46,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .sekmeler>div{max-width:900px;margin:0 auto;padding:0 10px;display:flex;overflow-x:auto;scrollbar-width:none}
 .sekme{color:#b9b6ab;font-weight:800;font-size:15px;padding:13px 12px 10px;border-bottom:3px solid transparent;white-space:nowrap}
 .sekme.aktif{color:#fff;border-bottom-color:var(--sari)}
+/* fareli ekranda yana kaydırma yok: sekmeler alt satıra geçer, hepsi görünür (telefonda kaydırma kalır) */
+@media (hover:hover) and (pointer:fine){.sekmeler>div{flex-wrap:wrap;overflow:visible}.sekme{padding:11px 11px 9px}}
 main{max-width:900px;margin:0 auto;padding:18px 16px 90px}
 h2.bas{font-size:22px;font-weight:900;letter-spacing:-.3px;margin-bottom:12px}
 h3.ara{font-size:17px;font-weight:900;margin:22px 0 10px}
@@ -312,3 +314,42 @@ dialog p{font-weight:700;color:#55555d;line-height:1.5}
 .bs-s{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px dashed var(--cizgi)}
 .bs-s:first-child{border-top:0}.bs-s b{font-weight:900}.bs-s small{display:block;color:var(--soluk);font-weight:700;font-size:13px}
 .bs-s .btn{white-space:nowrap;flex:none}
+
+/* ödev listeleri: sınıf filtresi, yapmayanlar, eski ödevler, özet tablo */
+.filtre{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.filtre .secim button{min-height:40px;padding:7px 14px}
+.filtre .sag{margin-left:auto}
+.yapmayan{margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--kirmizi-soft);font-size:14px;font-weight:700;color:#7d2a21;line-height:1.5}
+.yapmayan.tamam{background:var(--yesil-soft);color:#14724c}
+.yapmayan b{font-weight:900}
+details.eski{margin-top:20px}
+details.eski>summary{cursor:pointer;font-weight:900;font-size:17px;padding:14px 16px;background:#e9e6dd;border-radius:14px;list-style:none;display:flex;justify-content:space-between;gap:10px}
+details.eski>summary::-webkit-details-marker{display:none}
+details.eski>summary::after{content:'▾'}
+details.eski[open]>summary::after{content:'▴'}
+.hafta{font-size:13.5px;font-weight:900;color:var(--soluk);text-transform:uppercase;letter-spacing:.4px;margin:16px 4px 8px}
+.kart.kucuk{padding:12px 14px}
+.kart.kucuk h4{font-size:15.5px}
+.ozet-kap{overflow-x:auto;margin-bottom:6px}
+table.ozet{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--cizgi);border-radius:14px;font-size:14px;font-weight:700}
+table.ozet th,table.ozet td{border-bottom:1px solid var(--cizgi);padding:8px 10px;text-align:center}
+table.ozet th{background:#f1eee6;font-weight:900;font-size:12.5px;line-height:1.3;vertical-align:bottom}
+table.ozet th small{display:block;font-weight:700;color:var(--soluk)}
+table.ozet td:first-child,table.ozet th:first-child{text-align:left;white-space:nowrap}
+table.ozet .b{color:#14724c;font-weight:900}.ozet .n{color:#a8352a;font-weight:900;background:#fdf3f1}.ozet .y{color:#8a7400;font-weight:900;background:#fffbe3}.ozet .hic{color:#c5c1b5}
+
+/* soru havuzu: sınıf başlıkları */
+.hvsinif{margin-bottom:10px}
+.hvsinif>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--cizgi);border-radius:14px;padding:13px 16px;font-weight:900;font-size:16.5px}
+.hvsinif>summary::-webkit-details-marker{display:none}
+.hvsinif>summary::after{content:'▾';margin-left:4px}
+.hvsinif[open]>summary::after{content:'▴'}
+.hvsinif>summary .k{font-size:13.5px;font-weight:700;color:var(--soluk);margin-left:auto}
+.hvsinif[open]>summary{border-radius:14px 14px 0 0}
+.hvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;background:#fff;border:1px solid var(--cizgi);border-top:0;border-radius:0 0 14px 14px;padding:10px}
+.hvd{border:1px solid var(--cizgi);border-radius:12px;padding:10px 12px;background:#faf9f5}
+.hvd>b{display:block;font-size:15px;font-weight:900;margin-bottom:6px}
+.hvd button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:#fff;border:1px solid var(--cizgi);border-radius:10px;padding:8px 10px;margin-top:5px;font-size:13.5px;font-weight:800;min-height:42px}
+.hvd button:hover{border-color:#bdb8aa}
+.hvd button .rozet{font-size:11.5px;padding:3px 8px}
+.hvd button.lgs{background:#fbf3f5;border-color:#ecd3d9}
