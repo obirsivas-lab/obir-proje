@@ -377,7 +377,11 @@ function kitap_gorunum($id, $o, $k) {
     if (!is_array($s)) $s = [];
     $n = count($o['uyeler'] ?? []);
     $say = array_count_values(array_intersect_key($s, array_flip($o['uyeler'] ?? [])));
-    return ['id' => (string)$id, 'grup' => $o['grup'], 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'kitap' => $o['kitap'], 'bolum' => $o['bolum'], 'not' => $o['not'] ?? '',
+    static $adlar = null;      // kartta "yapmayanlar" adları (yapmadı / yarım)
+    if ($adlar === null) { $adlar = []; foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = $x['ad']; }
+    $ad = ['yapmadi' => [], 'yarim' => []];
+    foreach ($o['uyeler'] ?? [] as $oid) if (isset($ad[$s[$oid] ?? '']) && isset($adlar[$oid])) $ad[$s[$oid]][] = $adlar[$oid];
+    return ['id' => (string)$id, 'grup' => $o['grup'], 'adlar' => $ad, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'kitap' => $o['kitap'], 'bolum' => $o['bolum'], 'not' => $o['not'] ?? '',
             'verildi' => $o['verildi'], 'kontrol' => $o['kontrol'], 'ogrenci' => $n, 'isaretli' => array_sum($say), 'say' => (object)$say,
             'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $k['pid']];
 }

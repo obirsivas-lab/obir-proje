@@ -127,6 +127,10 @@
     const l = [['hepsi', 'Tümü'], ...['5', '6', '7', '8'].filter(x => var_.has(x)).map(x => [x, x + '. sınıf']), ...(var_.has('kulup') ? [['kulup', 'Kulüpler']] : [])];
     return l.length > 2 ? `<div class="secim">${l.map(x => `<button type="button" data-filtre="${x[0]}" aria-pressed="${x[0] === f}">${x[1]}</button>`).join('')}</div>` : '';
   }
+  // PDF / yazdır: ekranda seçili sınıf ve görünüm basılır; eski bölümler açılır (tarayıcıda "PDF olarak kaydet")
+  const filtreAd = f => f === 'hepsi' ? 'Tüm sınıflar' : f === 'kulup' ? 'Kulüpler' : f + '. sınıf';
+  const baskiBas = m => `<p class="yl-baski">${esc(m)} · ${ben.bugun.split('-').reverse().join('.')}</p>`;
+  function yazdir() { const k = [...document.querySelectorAll('#ic details.eski:not([open])')]; k.forEach(d => d.open = true); window.print(); k.forEach(d => d.open = false); }
   const haftaBas = s => { const d = gn(s.slice(0, 10)); d.setDate(d.getDate() - no(d) + 1); return iso(d); };
   const haftaAd = p => { const a = gn(p), b = gn(p); b.setDate(b.getDate() + 6); return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${AY[b.getMonth()]}` : `${a.getDate()} ${AY[a.getMonth()]} – ${b.getDate()} ${AY[b.getMonth()]}`; };
   // eski ödevler: hafta başlıklarıyla, katlanır bölüm (en yeni hafta üstte)
@@ -488,7 +492,7 @@
       if (g !== gecerli) return;
       const kart = o => { const tamam = o.isaretli >= o.ogrenci;
         return `<div class="kart"><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.kitap)}</h4><p><b>${esc(o.bolum)}</b></p></div><span class="rozet ${tamam ? 'iyi' : o.kontrol < c.bugun ? 'kotu' : 'orta'}">${tamam ? 'Kontrol tamam' : o.isaretli ? `${o.isaretli}/${o.ogrenci} işaretli` : o.kontrol < c.bugun ? 'Kontrol bekliyor' : 'Verildi'}</span></div>
-          <p>Kontrol: ${tarih(o.kontrol)}${o.kim ? ` · Veren: ${esc(o.kim)}` : ''}</p>${o.isaretli ? `<p>${[['yapti', 'yaptı'], ['yarim', 'yarım'], ['yapmadi', 'yapmadı'], ['gelmedi', 'gelmedi']].filter(x => o.say[x[0]]).map(x => `${o.say[x[0]]} ${x[1]}`).join(' · ')}</p>` : ''}
+          <p>Kontrol: ${tarih(o.kontrol)}${o.kim ? ` · Veren: ${esc(o.kim)}` : ''}</p>${o.isaretli ? `<p>${[['yapti', 'yaptı'], ['yarim', 'yarım'], ['yapmadi', 'yapmadı'], ['gelmedi', 'gelmedi']].filter(x => o.say[x[0]]).map(x => `${o.say[x[0]]} ${x[1]}`).join(' · ')}</p>` : ''}${o.adlar && (o.adlar.yapmadi.length || o.adlar.yarim.length) ? `<div class="yapmayan">${o.adlar.yapmadi.length ? `<b>Yapmayanlar (${o.adlar.yapmadi.length}):</b> ${o.adlar.yapmadi.map(esc).join(', ')}` : ''}${o.adlar.yarim.length ? `${o.adlar.yapmadi.length ? '<br>' : ''}<b>Yarım (${o.adlar.yarim.length}):</b> ${o.adlar.yarim.map(esc).join(', ')}` : ''}</div>` : ''}
           <div class="dugmeler"><button class="btn ${tamam ? 'sade' : 'sari'}" data-kontrol="${esc(o.id)}">${tamam ? 'Kontrolü gör' : 'Kontrol et'}</button><button class="btn sade" data-kopya="${esc(o.id)}">Yenisini ver</button>${!o.isaretli && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`; };
       const yok = (c.yok || []).filter(y => y.tur !== 'test').map(yokKart).join('');
       // eski: kontrol günü geçmiş VE kontrolü tamamlanmış; geçmiş ama işaretlenmemiş ödev üstte kalır
@@ -496,11 +500,12 @@
       let f = filtreAl();
       const ciz = () => {
         const l = c.odevler.filter(o => filtreUyar(o.grup, f)), acik = l.filter(o => !eskiMi(o)).reverse(), eski = l.filter(eskiMi);
-        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f))}${acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda kontrolü bekleyen ödev yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')}${eskiBolum(eski, o => o.kontrol, kart, 'Eski ödevler')}`;
+        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="pdfYaz">PDF / Yazdır</button><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${baskiBas('Kitap ödevleri · ' + filtreAd(f))}${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f))}${acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda kontrolü bekleyen ödev yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')}${eskiBolum(eski, o => o.kontrol, kart, 'Eski ödevler')}`;
       };
       ciz();
       ic().onclick = async e => {
         const fb = e.target.closest('[data-filtre]'); if (fb) { f = fb.dataset.filtre; filtreYaz(f); return ciz(); }
+        if (e.target.closest('#pdfYaz')) return yazdir();
         const k = e.target.closest('[data-kontrol]'), y = e.target.closest('[data-kopya]'), s = e.target.closest('[data-sil]'), yg = e.target.closest('[data-yokgeri]');
         if (yg) return yokGeri(yg.dataset.yokgeri, 'kitap');
         if (e.target.closest('#yokver')) yokFormu(c, 'kitap');
@@ -956,15 +961,15 @@
         return '<p style="font-weight:700;color:#55555d;margin:-4px 0 12px">✓ çözdü · yarım: başladı, göndermedi · ✗ hiç açmadı. Bu hafta ve geçen haftanın testleri.</p>' + gruplar.map(g => {
           const tg = t.filter(o => o.ogr.some(x => x[1] === g));
           const adlar = [...new Set(tg.flatMap(o => o.ogr.filter(x => x[1] === g).map(x => x[0])))].sort((a, b) => a.localeCompare(b, 'tr'));
-          return `<h3 class="ara">${esc(gAd[g] || g)}</h3><div class="ozet-kap"><table class="ozet"><thead><tr><th>Öğrenci</th>${tg.map(o => `<th>${esc(o.ders)}<small>${esc(o.baslik)}</small><small>${o.bitti ? 'bitti' : 'açık'} · ${esc(tarih(o.bitis.slice(0, 10)).split(' ').slice(0, 2).join(' '))}</small></th>`).join('')}<th>Toplam</th></tr></thead><tbody>${adlar.map(a => {
+          return `<div class="ozet-sinif"><h3 class="ara">${esc(gAd[g] || g)}</h3><div class="ozet-kap"><table class="ozet"><thead><tr><th>Öğrenci</th>${tg.map(o => `<th>${esc(o.ders)}<small>${esc(o.baslik)}</small><small>${o.bitti ? 'bitti' : 'açık'} · ${esc(tarih(o.bitis.slice(0, 10)).split(' ').slice(0, 2).join(' '))}</small></th>`).join('')}<th>Toplam</th></tr></thead><tbody>${adlar.map(a => {
             const d = tg.map(o => (o.ogr.find(x => x[1] === g && x[0] === a) || [])[2]);
-            return `<tr><td>${esc(a)}</td>${d.map(x => x ? `<td class="${x}">${SY[x]}</td>` : '<td class="hic">–</td>').join('')}<td>${d.filter(x => x === 'b').length}/${d.filter(Boolean).length}</td></tr>`; }).join('')}</tbody></table></div>`; }).join('');
+            return `<tr><td>${esc(a)}</td>${d.map(x => x ? `<td class="${x}">${SY[x]}</td>` : '<td class="hic">–</td>').join('')}<td>${d.filter(x => x === 'b').length}/${d.filter(Boolean).length}</td></tr>`; }).join('')}</tbody></table></div></div>`; }).join('');
       };
       let f = filtreAl(), gor = 'kart';
       const ciz = () => {
         const l = c.testler.filter(o => filtreUyar(o.grup, f)), acik = l.filter(o => !o.bitti).reverse(), eski = l.filter(o => o.bitti);
         const fs = filtreSecenek(c.testler, f), gs = c.testler.length ? `<div class="secim sag">${[['kart', 'Kartlar'], ['tablo', 'Özet tablo']].map(x => `<button type="button" data-gor="${x[0]}" aria-pressed="${x[0] === gor}">${x[1]}</button>`).join('')}</div>` : '';
-        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Online testler</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="yokver">Bu hafta test yok</button>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div></div>${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${yl.yok.filter(y => y.tur === 'test').map(yokKart).join('')}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${fs || gs ? `<div class="filtre">${fs}${gs}</div>` : ''}${
+        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Online testler</h2><div class="dugmeler" style="margin:0">${c.testler.length ? '<button class="btn sade" id="pdfYaz">PDF / Yazdır</button>' : ''}<button class="btn sade" id="yokver">Bu hafta test yok</button>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div></div>${baskiBas('Online testler · ' + filtreAd(f) + (gor === 'tablo' ? ' · Özet tablo' : ''))}${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${yl.yok.filter(y => y.tur === 'test').map(yokKart).join('')}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${fs || gs ? `<div class="filtre">${fs}${gs}</div>` : ''}${
           !c.testler.length ? '<div class="bos">Henüz test yok.</div>' : gor === 'tablo' ? ozet(l)
           : (acik.map(kart).join('') || '<div class="bos">Bu sınıflarda açık test yok.</div>') + eskiBolum(eski, o => o.bitis, kart, 'Eski testler')}`;
       };
@@ -973,6 +978,7 @@
         const fb = e.target.closest('[data-filtre]'), gb = e.target.closest('[data-gor]');
         if (fb) { f = fb.dataset.filtre; filtreYaz(f); return ciz(); }
         if (gb) { gor = gb.dataset.gor; return ciz(); }
+        if (e.target.closest('#pdfYaz')) return yazdir();
         const r = e.target.closest('[data-rapor]'), s = e.target.closest('[data-sil]'), n = e.target.closest('[data-incele]'), oc = e.target.closest('[data-onay]');
         if (oc) return onayCiz(oc.dataset.onay);
         const yg = e.target.closest('[data-yokgeri]'); if (yg) return yokGeri(yg.dataset.yokgeri, 'test');

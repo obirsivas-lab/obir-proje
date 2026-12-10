@@ -353,3 +353,13 @@ table.ozet .b{color:#14724c;font-weight:900}.ozet .n{color:#a8352a;font-weight:9
 .hvd button:hover{border-color:#bdb8aa}
 .hvd button .rozet{font-size:11.5px;padding:3px 8px}
 .hvd button.lgs{background:#fbf3f5;border-color:#ecd3d9}
+/* ödev listelerinin baskısı / PDF: yalnız başlık, kartlar ve yapmayanlar */
+@media print{
+  #ic .dugmeler,#ic .filtre,#ic>p:not(.yl-baski),details.eski>summary::after{display:none!important}
+  details.eski>summary{background:none;padding:6px 0;font-size:18px}
+  .kart{padding:10px 12px;margin-bottom:8px}
+  .ozet-kap{overflow:visible}
+  .ozet-sinif+.ozet-sinif{break-before:page}
+  table.ozet tr{break-inside:avoid}
+  h3.ara,.hafta{break-after:avoid}
+}
