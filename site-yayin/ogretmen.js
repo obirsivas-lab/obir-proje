@@ -132,6 +132,7 @@
   const baskiBas = m => `<p class="yl-baski">${esc(m)} · ${ben.bugun.split('-').reverse().join('.')}</p>`;
   function yazdir() { const k = [...document.querySelectorAll('#ic details.eski:not([open])')]; k.forEach(d => d.open = true); window.print(); k.forEach(d => d.open = false); }
   const haftaBas = s => { const d = gn(s.slice(0, 10)); d.setDate(d.getDate() - no(d) + 1); return iso(d); };
+  const haftaEt = h => { const b = haftaBas(ben.bugun), g = (d => { d.setDate(d.getDate() - 7); return iso(d); })(gn(b)); return h === b ? `Bu hafta (${haftaAd(h)})` : h === g ? `Geçen hafta (${haftaAd(h)})` : h > b ? `Gelecek hafta (${haftaAd(h)})` : haftaAd(h); };
   const haftaAd = p => { const a = gn(p), b = gn(p); b.setDate(b.getDate() + 6); return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${AY[b.getMonth()]}` : `${a.getDate()} ${AY[a.getMonth()]} – ${b.getDate()} ${AY[b.getMonth()]}`; };
   // eski ödevler: hafta başlıklarıyla, katlanır bölüm (en yeni hafta üstte)
   function eskiBolum(l, tarihi, kart, ad) {
@@ -497,14 +498,23 @@
       const yok = (c.yok || []).filter(y => y.tur !== 'test').map(yokKart).join('');
       // eski: kontrol günü geçmiş VE kontrolü tamamlanmış; geçmiş ama işaretlenmemiş ödev üstte kalır
       const eskiMi = o => o.kontrol < c.bugun && o.isaretli >= o.ogrenci;
-      let f = filtreAl();
+      let f = filtreAl(), kh = '', ky = false;      // kh: seçilen hafta (boş = güncel görünüm), ky: yalnız yapmayanlar
       const ciz = () => {
         const l = c.odevler.filter(o => filtreUyar(o.grup, f)), acik = l.filter(o => !eskiMi(o)).reverse(), eski = l.filter(eskiMi);
-        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="pdfYaz">PDF / Yazdır</button><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${baskiBas('Kitap ödevleri · ' + filtreAd(f))}${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f))}${acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda kontrolü bekleyen ödev yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')}${eskiBolum(eski, o => o.kontrol, kart, 'Eski ödevler')}`;
+        const hs = [...new Set(l.map(o => haftaBas(o.kontrol)))].sort().reverse().slice(0, 8);
+        if (kh && !hs.includes(kh)) kh = '';
+        const eksik = o => o.adlar && (o.adlar.yapmadi.length || o.adlar.yarim.length);
+        const hsec = hs.length ? `<div class="filtre"><div class="secim">${[['', 'Güncel'], ...hs.map(h => [h, haftaEt(h)])].map(x => `<button type="button" data-kh="${x[0]}" aria-pressed="${x[0] === kh}">${esc(x[1])}</button>`).join('')}</div><div class="secim sag"><button type="button" data-ky="1" aria-pressed="${ky}">Yalnız yapmayanlar</button></div></div>` : '';
+        const govde = kh || ky
+          ? (l.filter(o => (!kh || haftaBas(o.kontrol) === kh) && (!ky || eksik(o))).sort((a, b) => a.kontrol < b.kontrol ? -1 : 1).map(kart).join('') || `<div class="bos">${ky ? 'Yapmayan öğrenci yok (ya da kontrol henüz işaretlenmedi).' : 'Bu hafta bu sınıflarda ödev yok.'}</div>`)
+          : (acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda kontrolü bekleyen ödev yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')) + eskiBolum(eski, o => o.kontrol, kart, 'Eski ödevler');
+        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="pdfYaz">PDF / Yazdır</button><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${baskiBas('Kitap ödevleri · ' + filtreAd(f) + (kh ? ' · ' + haftaEt(kh) : '') + (ky ? ' · Ödevi yapmayanlar' : ''))}${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f))}${hsec}${govde}`;
       };
       ciz();
       ic().onclick = async e => {
         const fb = e.target.closest('[data-filtre]'); if (fb) { f = fb.dataset.filtre; filtreYaz(f); return ciz(); }
+        const khb = e.target.closest('[data-kh]'); if (khb) { kh = khb.dataset.kh; return ciz(); }
+        if (e.target.closest('[data-ky]')) { ky = !ky; return ciz(); }
         if (e.target.closest('#pdfYaz')) return yazdir();
         const k = e.target.closest('[data-kontrol]'), y = e.target.closest('[data-kopya]'), s = e.target.closest('[data-sil]'), yg = e.target.closest('[data-yokgeri]');
         if (yg) return yokGeri(yg.dataset.yokgeri, 'kitap');
