@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Öğrenci Portalı – Obir Kurs Merkezi</title>
-<link rel="icon" href="assets/logo-obir.png">
+<link rel="icon" href="assets/obir-ikon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -233,7 +233,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 .kz-sayi{font-size:13px;font-weight:900;text-align:right}
 @media (max-width:560px){.kz-satir{grid-template-columns:1fr 54px 34px;gap:8px}.tum-kz{padding:2px 14px}}
 </style>
-<link rel="stylesheet" href="program-sablon.css?v=1">
+<link rel="stylesheet" href="program-sablon.css?v=2">
 <link rel="stylesheet" href="yildiz.css?v=2">
 <link rel="stylesheet" href="odev.css?v=12">
 </head>
@@ -244,7 +244,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 <section id="giris">
   <div class="kavis k1"></div><div class="kavis k2"></div>
   <div class="giris-kart">
-    <a href="index.html" class="logo-a" aria-label="Ana sayfaya dön"><img class="logo" src="assets/logo-obir.png" alt="Obir Kurs Merkezi"></a>
+    <a href="index.html" class="logo-a" aria-label="Ana sayfaya dön"><img class="logo" src="assets/obir-logo.svg" alt="Obir Kurs Merkezi"></a>
     <form class="giris-kutu" id="girisForm" novalidate>
       <h1>Öğrenci Portalı</h1>
       <p class="alt">Veli ve öğrenci girişi. Deneme sonuçları, ödevler, çalışma programı ve soru havuzu için öğrencinin bilgilerini girin.</p>
@@ -271,7 +271,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 <!-- ============ PANEL ============ -->
 <section id="panel">
   <header class="ust"><div class="ust-ic">
-    <a href="sonuc.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img src="assets/logo-obir.png" alt="Obir Kurs Merkezi"></a>
+    <a href="sonuc.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img src="assets/obir-logo-kucuk.svg" alt="Obir Kurs Merkezi"></a>
     <div class="bosluk"></div>
     <div class="ogr-chip"><div class="avatar" id="avatar">ED</div><div class="ad-metin"><span id="ogrAd">Ela Demirtaş</span><small id="ogrSube">6-A</small></div></div>
     <button class="cikis" id="cikis">Çıkış</button>
@@ -801,9 +801,9 @@ function pdfIndir(e){ e.preventDefault(); alert('Örnek ekran: gerçek portalda 
 // ?ornek ile gelindiyse (reklam / ana sayfa bağlantısı) örnek ekranı doğrudan aç
 if(new URLSearchParams(location.search).has('ornek')) $('ornekGiris').click();
 </script>
-<script defer src="program-sablon.js?v=1"></script>
+<script defer src="program-sablon.js?v=2"></script>
 <script defer src="yildiz.js?v=6"></script>
-<script defer src="odev.js?v=27"></script>
+<script defer src="odev.js?v=28"></script>
 <script defer src="sayac.js?v=1"></script>
 </body>
 </html>

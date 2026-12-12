@@ -6,7 +6,7 @@
 .ps-kap .ps-a4{width:100%;height:auto;aspect-ratio:297/210;font-size:.94cqw;border-radius:6px;box-shadow:0 24px 50px -24px rgba(0,0,0,.4)}
 .ps-bas{background:linear-gradient(120deg,#1D1D20 0%,#2E2E33 70%,#3a3a41 100%);color:#fff;padding:1.6em 2.6em 1.4em;display:flex;align-items:center;gap:2em;position:relative;overflow:hidden}
 .ps-bas::after{content:'';position:absolute;right:-6em;top:-9em;width:24em;height:24em;border:.5em solid var(--sari);border-radius:50%;opacity:.35}
-.ps-bas img{height:3.6em}
+.ps-bas img{height:4.6em}
 .ps-bo{flex:1}
 .ps-bas h3{font-size:2.3em;font-weight:900;letter-spacing:-.02em;line-height:1.05}
 .ps-bas h3 span{color:var(--sari)}

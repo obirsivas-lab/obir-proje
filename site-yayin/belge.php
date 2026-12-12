@@ -47,7 +47,7 @@ $HARITA = 'https://www.google.com/maps/search/?api=1&query=Obir+Kurs+Merkezi+Siv
 <!-- WhatsApp link önizlemesi: öğrenci adı bilerek yazılmaz (link başkasına iletilirse bilgi sızmasın) -->
 <meta property="og:title" content="2027 Bursluluk Sınavı · Giriş Belgesi">
 <meta property="og:description" content="Belgenizi görüntüleyin, telefonunuza kaydedin. Obir Kurs Merkezi">
-<meta property="og:image" content="https://obirkurs.com.tr/assets/logo-obir.png">
+<meta property="og:image" content="https://obirkurs.com.tr/assets/obir-paylasim.png">
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -60,7 +60,7 @@ body{font-family:Nunito,system-ui,sans-serif;background:var(--bg);color:var(--me
 a{color:inherit;text-decoration:none}
 button{font-family:inherit;border:0;background:none;cursor:pointer;color:inherit}
 .ust{background:var(--ink);padding:14px 16px;display:flex;justify-content:center}
-.ust img{height:34px}
+.ust img{height:50px}
 .hero{background:linear-gradient(170deg,var(--ink2),var(--ink));color:var(--krem);padding:26px 16px 110px;text-align:center;position:relative;overflow:hidden}
 .hero::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;border:3px solid var(--sari);border-color:var(--sari) transparent transparent transparent;left:-220px;top:-120px;transform:rotate(-30deg);opacity:.5}
 .hero .rozet{display:inline-flex;align-items:center;gap:8px;background:rgba(31,157,106,.18);color:#5fe0a8;font-weight:900;font-size:13px;padding:6px 12px;border-radius:999px}
@@ -182,7 +182,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
 </head>
 <body>
 <?php if (!$b): ?>
-<div class="ust"><img src="assets/logo-obir.png" alt="Obir Kurs Merkezi"></div>
+<div class="ust"><img src="assets/obir-logo.svg" alt="Obir Kurs Merkezi"></div>
 <div class="yok">
   <h1>Belge bulunamadı</h1>
   <p>Bağlantı eksik kopyalanmış olabilir. WhatsApp mesajındaki bağlantıya doğrudan dokunun ya da bize yazın, belgenizi yeniden gönderelim.</p>
@@ -193,7 +193,7 @@ footer{text-align:center;color:var(--soluk);font-size:12.5px;font-weight:700;pad
   $sonraki = $sinif + 1;
 ?>
 <section id="belge">
-  <div class="ust"><img src="assets/logo-obir.png" alt="Obir Kurs Merkezi"></div>
+  <div class="ust"><img src="assets/obir-logo.svg" alt="Obir Kurs Merkezi"></div>
   <div class="hero">
     <span class="rozet"><i></i>Başvurunuz onaylandı</span>
     <h1><?= h(ek_al($ilk, 'in')) ?> giriş belgesi <span>hazır</span></h1>

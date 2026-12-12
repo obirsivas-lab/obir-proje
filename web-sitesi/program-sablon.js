@@ -63,7 +63,7 @@
     const oz = gunler.map(g => ozet(g.v)).filter(o => o.t), sayac = {};
     oz.forEach(o => { sayac[o.t] = (sayac[o.t] || 0) + 1; });
     const t0 = oz.find(o => sayac[o.t] === Math.max(0, ...Object.values(sayac))) || {t: 0};
-    return `<section class="ps-a4"><div class="ps-bas"><img src="assets/logo-obir.png" alt="Obir"><div class="ps-bo"><h3>${esc(m.baslik || '')} <span>Çalışma Programı</span></h3><p>${esc(m.hafta || '')}</p></div>
+    return `<section class="ps-a4"><div class="ps-bas"><img src="assets/obir-logo.svg" alt="Obir"><div class="ps-bo"><h3>${esc(m.baslik || '')} <span>Çalışma Programı</span></h3><p>${esc(m.hafta || '')}</p></div>
       ${m.ad ? `<div class="ps-kim"><b>${esc(m.ad)}</b><small>${esc(m.sinif || '')}${m.sinif ? ' · ' : ''}Rehberlik Servisi</small></div>` : ''}</div>
       <div class="ps-gr">${gunler.map(g => gunKart(g.t, g.v)).join('')}
       <div class="ps-g ps-not">${SVG.yildiz}${t0.t ? `<b>Günde ${t0.t} soru</b><div class="ps-dag"><span>${t0.p} paragraf</span><span>${t0.s} sayısal</span><span>${t0.z} sözel</span></div>` : '<b>Haftan hazır!</b>'}
