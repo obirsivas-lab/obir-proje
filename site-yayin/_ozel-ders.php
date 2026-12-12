@@ -7,6 +7,7 @@
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_response_code(404); exit; }
 
 const OZEL_DK = 45, OZEL_GERI = 14, OZEL_GERI_YON = 60;        // bir ders (dk); öğretmenin / yönetimin geriye dönük gördüğü işaretlenmemiş gün
+const OZEL_ILERI = 92;                                         // ders tablosunda gösterilen gelecek gün (yaklaşık 3 ay)
 const OZEL_TOLERANS = 10;                                      // 45 dk'lık ders teneffüse taşabilir; bu kadar çakışma sayılmaz
 const OZEL_HOCA_UCRET = ['ufuk-tunc' => 500, 'fatmanur-bal' => 500];       // ders başı ücretli öğretmenler (kullanıcı 2026-12-12); diğerleri maaşlı
 const OZEL_ODEME = ['donem' => '4 haftada bir', 'pesin' => '4 haftalık peşin', 'ay' => 'Ay sonunda', 'ders' => 'Her dersten sonra'];
@@ -94,6 +95,70 @@ function ozel_hesap(array $v, $id) {
     else $vade = $b > 0;
     return ['ders' => $ders, 'tutar' => $tutar, 'odenen' => $od, 'borc' => $b, 'vade' => $vade, 'dort' => 4 * $hafta, 'son' => $son];
 }
+// Öğrencinin ders tablosu: işaretlenen dersler + haftalık saatten gelen işaretlenmemiş ve gelecek dersler (saklanmaz, her seferinde hesaplanır).
+// Hangi ödemenin hangi dersi karşıladığı da burada çıkar: para önce eski borca, sonra tarih sırasıyla ücretli işaretlenmiş derslere, kalanı sıradaki derslere yazılır.
+// Gelmeyen / olmayan dersin parası böylece kendiliğinden sonraki derse geçer. Toplam her zaman ozel_hesap ile aynıdır.
+// satır: h = yapildi | gelmedi | olmadi | bekliyor (saati geçti, işaretlenmedi) | planli ; tutar, odendi, od: [{t, tutar}] (t '' = önceden peşin)
+function ozel_tablo(array $v, $id) {
+    $id = (string)$id; $o = $v['ogr'][$id]; $bugun = date('Y-m-d'); $simdi = date('H:i'); $alt = date('Y-m-d', strtotime('-400 days')); $ust = date('Y-m-d', strtotime('+' . OZEL_ILERI . ' days'));
+    $l = []; $var = [];
+    foreach ($v['kayit'] as $kid => $k) if ($k['o'] === $id) {
+        if ($k['slot'] !== '') $var[$k['plan'] . $k['tarih'] . $k['slot']] = 1;
+        $l[] = ['id' => (string)$kid, 'plan' => $k['plan'], 'hoca' => $k['hoca'], 'tarih' => $k['tarih'], 'slot' => $k['slot'], 'saat' => $k['saat'], 'adet' => $k['adet'], 'h' => $k['d'], 'telafi' => $k['telafi'], 'not' => $k['not'], 'tutar' => ozel_tutar($v, $k)];
+    }
+    foreach ($o['planlar'] as $pl => $p) foreach ($p['saatler'] as $s) {
+        $t = max($alt, $s['ilk']); $t = date('Y-m-d', strtotime($t . ' 12:00 +' . (((int)$s['g'] - (int)date('N', strtotime($t . ' 12:00')) + 7) % 7) . ' days'));
+        for (; $t <= $ust; $t = date('Y-m-d', strtotime($t . ' 12:00 +7 days'))) {
+            if (!ozel_saat_gecerli($o, $s, $t) || isset($var[$pl . $t . $s['saat']])) continue;
+            $var[$pl . $t . $s['saat']] = 1;
+            $l[] = ['id' => '', 'plan' => (string)$pl, 'hoca' => $p['hoca'], 'tarih' => $t, 'slot' => $s['saat'], 'saat' => $s['saat'], 'adet' => $s['adet'], 'h' => $t < $bugun || ($t === $bugun && $s['saat'] <= $simdi) ? 'bekliyor' : 'planli', 'telafi' => false, 'not' => '',
+                    'tutar' => $s['adet'] * ozel_ucret($p['ucretler'], $t)];
+        }
+    }
+    usort($l, function ($a, $b) { return strcmp($a['tarih'] . $a['saat'] . $a['plan'], $b['tarih'] . $b['saat'] . $b['plan']); });
+    $od = [];
+    foreach ($v['odeme'] as $i => $k) if ($k['o'] === $id) $od[] = ['id' => (string)$i, 't' => $k['tarih'], 'z' => $k['z'], 'kalan' => $k['tutar']];
+    usort($od, function ($a, $b) { return strcmp($a['t'] . $a['z'], $b['t'] . $b['z']); });
+    $devir = (int)($o['devir'] ?? 0);
+    if ($devir < 0) array_unshift($od, ['id' => '', 't' => '', 'z' => '', 'kalan' => -$devir]);
+    foreach ($od as &$x) $x += ['devir' => 0, 'ders' => ['once' => 0, 'sonra' => 0, 'duran' => 0, 'bos' => 0], 'ilk' => '', 'son' => ''];
+    unset($x);
+    $devirKalan = max(0, $devir); $i = 0;
+    while ($devirKalan > 0 && $i < count($od)) { $a = min($devirKalan, $od[$i]['kalan']); $od[$i]['kalan'] -= $a; $od[$i]['devir'] += $a; $devirKalan -= $a; if (!$od[$i]['kalan']) $i++; }
+    $acik = ['bekliyor', 'planli'];
+    foreach ([false, true] as $tur) foreach ($l as &$r) if (in_array($r['h'], $acik, true) === $tur) {
+        $r['odendi'] = 0; $r['od'] = [];
+        while ($r['odendi'] < $r['tutar'] && $i < count($od)) {
+            $a = min($r['tutar'] - $r['odendi'], $od[$i]['kalan']);
+            if ($a > 0) {
+                $r['odendi'] += $a; $r['od'][] = ['t' => $od[$i]['t'], 'tutar' => $a]; $od[$i]['kalan'] -= $a;
+                $od[$i]['ders'][$tur ? 'duran' : ($r['h'] !== 'yapildi' ? 'bos' : ($od[$i]['t'] !== '' && $r['tarih'] <= $od[$i]['t'] ? 'once' : 'sonra'))] += $a / $r['tutar'] * $r['adet'];
+                if ($od[$i]['ilk'] === '' || $r['tarih'] < $od[$i]['ilk']) $od[$i]['ilk'] = $r['tarih'];
+                $od[$i]['son'] = max($od[$i]['son'], $r['tarih']);
+            }
+            if (!$od[$i]['kalan']) $i++;
+        }
+    }
+    unset($r);
+    // bugüne kadar: plan = haftalık saatten gelen ders sayısı; telafi ve ek dersler ayrı
+    $z = ['plan' => 0, 'yapildi' => 0, 'ek' => 0, 'gelmedi' => 0, 'ucretliBos' => 0, 'olmadi' => 0, 'bekliyor' => 0, 'alinan' => 0, 'alinmayan' => 0, 'alinmayanTl' => $devirKalan, 'devirTl' => $devirKalan, 'bosTl' => 0, 'bosKalan' => 0, 'pesin' => 0, 'pesinTl' => 0];
+    foreach ($l as $r) {
+        $oran = $r['tutar'] ? $r['odendi'] / $r['tutar'] * $r['adet'] : 0;
+        if ($r['tutar'] && ($r['h'] === 'gelmedi' || $r['h'] === 'olmadi')) $z['ucretliBos'] += $r['adet'];
+        if ($r['h'] !== 'planli') { $z[$r['h']] += $r['adet']; if ($r['slot'] !== '') $z['plan'] += $r['adet']; elseif ($r['h'] === 'yapildi') $z['ek'] += $r['adet']; }
+        if (in_array($r['h'], $acik, true)) { $z['pesin'] += $oran; $z['pesinTl'] += $r['odendi']; }
+        elseif ($r['tutar']) {
+            $z['alinmayanTl'] += $r['tutar'] - $r['odendi'];
+            if ($r['h'] === 'yapildi') { $z['alinan'] += $oran; $z['alinmayan'] += $r['adet'] - $oran; }
+            else { $z['bosTl'] += $r['odendi']; $z['bosKalan'] += $r['tutar'] - $r['odendi']; }        // gelmedi ama ücretli: yapılan dersle karışmaz
+        }
+    }
+    foreach ($od as $x) $z['pesinTl'] += $x['kalan'];
+    foreach (['alinan', 'alinmayan', 'pesin'] as $a) $z[$a] = round($z[$a], 1);
+    $ks = [];
+    foreach ($od as $x) $ks[$x['id']] = ['devir' => $x['devir'], 'fazla' => $x['kalan'], 'ilk' => $x['ilk'], 'son' => $x['son']] + array_map(function ($n) { return round($n, 1); }, $x['ders']);
+    return ['satirlar' => $l, 'ozet' => $z, 'kapsam' => $ks];
+}
 function ozel_tc($t) {
     if (!preg_match('/^[1-9]\d{10}$/', $t)) return false;
     $h = array_map('intval', str_split($t));
@@ -109,7 +174,7 @@ function ozel_para($x, $enCok = 1000000) { return is_int($x) && $x > 0 && $x <= 
 
 function ozel_islem($islem, array $g, array $ben) {
     $bugun = date('Y-m-d'); $yon = rol($ben, 'yonetim');
-    $yazar = !in_array($islem, ['ozd_liste', 'ozd_ogr', 'ozd_aktar'], true);
+    $yazar = !in_array($islem, ['ozd_liste', 'ozd_ogr', 'ozd_aktar', 'ozd_hatirlat', 'ozd_durum'], true);
     $kilit = $yazar ? kilitle() : true;
     if (!$kilit) pdur('Kaydedilemedi.', 503);
     $v = ozel_oku();
@@ -128,6 +193,10 @@ function ozel_islem($islem, array $g, array $ben) {
     };
     $yeniUstte = function ($a, $b) { return strcmp($b['tarih'] . ($b['saat'] ?? ''), $a['tarih'] . ($a['saat'] ?? '')); };
 
+    if ($islem === 'ozd_hatirlat') {                // ekran açıkken aralıklarla sorulur: saati gelen ve bugün gelecek, işaretlenmemiş dersler
+        cevap(['ok' => true, 'bugun' => $bugun, 'simdi' => date('H:i'), 'bekleyen' => array_map(function ($x) use ($ad) { return ['ad' => $x['ad'], 'ders' => $x['ders'], 'hocaAd' => $ad($x['hoca']), 'tarih' => $x['tarih'], 'slot' => $x['slot']]; },
+            ozel_bekleyen($v, $yon ? null : $ben['pid'], $yon ? OZEL_GERI_YON : OZEL_GERI))]);
+    }
     if ($islem === 'ozd_liste') {
         $og = []; $ky = [];
         $alt = date('Y-m-01', strtotime('first day of last month'));
@@ -207,6 +276,22 @@ function ozel_islem($islem, array $g, array $ben) {
 
     if (!$yon) pdur('Bu işlemi yönetim yapar.', 403);
 
+    $tablo = function ($id) use ($v, $ad) {
+        $t = ozel_tablo($v, $id);
+        foreach ($t['satirlar'] as &$r) { $r['ders'] = $v['ogr'][$id]['planlar'][$r['plan']]['ders']; $r['hocaAd'] = $ad($r['hoca']); }
+        unset($r);
+        return $t;
+    };
+    if ($islem === 'ozd_durum') {                   // bütün öğrenciler, bugüne kadar: dersler ve parası
+        $l = [];
+        foreach ($v['ogr'] as $id => $o) {
+            $t = $tablo((string)$id); $h = ozel_hesap($v, $id);
+            if (!empty($o['bitti']) && $h['borc'] === 0) continue;
+            $t['satirlar'] = array_values(array_filter($t['satirlar'], function ($r) { return $r['h'] !== 'planli' || $r['odendi']; }));
+            $l[] = ['id' => (string)$id, 'ad' => $o['ad'], 'sinif' => $o['sinif'], 'bitti' => $o['bitti'] ?? '', 'hesap' => $h] + $t;
+        }
+        cevap(['ok' => true, 'ogrenciler' => $l]);
+    }
     if ($islem === 'ozd_ogr') {
         $o = $v['ogr'][$gid] ?? null;
         if (!$o) pdur('Öğrenci bulunamadı.', 404);
@@ -217,7 +302,7 @@ function ozel_islem($islem, array $g, array $ben) {
         $pl = [];
         foreach ($o['planlar'] as $p => $x) $pl[] = $x + ['id' => (string)$p, 'hocaAd' => $ad($x['hoca']), 'ucret' => ozel_ucret($x['ucretler'], '9999-12-31')];
         $o['planlar'] = $pl;
-        cevap(['ok' => true, 'ogr' => ['id' => $gid] + $o, 'hesap' => ozel_hesap($v, $gid), 'kayitlar' => $ky, 'odemeler' => $od]);
+        cevap(['ok' => true, 'ogr' => ['id' => $gid] + $o, 'hesap' => ozel_hesap($v, $gid), 'kayitlar' => $ky, 'odemeler' => $od] + $tablo($gid));
     }
     if ($islem === 'ozd_ogr_yaz') {                 // {id?, kimlik alanları, veliler[], odeme, devir, bas, planlar: [{id?, ders, hoca, ucret, ucretBas?, saatler: [{g, saat, adet}]}], onay?}
         $id = $gid; $e = $id !== '' ? ($v['ogr'][$id] ?? null) : null;
@@ -268,7 +353,7 @@ function ozel_islem($islem, array $g, array $ben) {
             // değişen / kalkan saat silinmez, dünle biter: o güne kadarki işaretlenmemiş dersler görünmeye devam eder
             foreach ($pe['saatler'] ?? [] as $s) {
                 $a = $s['g'] . '|' . $s['saat'];
-                if (!empty($s['son'])) { if ($s['son'] >= $gunOnce(OZEL_GERI_YON)) $st[] = $s; continue; }
+                if (!empty($s['son'])) { $st[] = $s; continue; }            // eski saatler durur: ders tablosu geçmişi bunlardan çizer
                 if (isset($gel[$a]) && $gel[$a]['adet'] === $s['adet']) { $st[] = $s; unset($gel[$a]); continue; }
                 if ($s['ilk'] <= $dun) { $s['son'] = $dun; $st[] = $s; }
             }
