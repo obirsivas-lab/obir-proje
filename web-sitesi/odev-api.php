@@ -97,9 +97,13 @@ if ($islem === 'oneri') {
         if (!in_array($oid, $o['ogrenciler'] ?? [], true)) continue;
         $ad = $kadro[$o['kim']]['ad'] ?? '';
         if ($o['tur'] === 'havuz') $hoca[$o['ders'] . '|' . $o['konu']] = $ad;
-        if (in_array($o['tur'], ['etut', 'tekrar'], true) && ($o['tarih'] ?? '') >= date('Y-m-d'))
+        if (in_array($o['tur'], ['etut', 'tekrar'], true) && empty($o['etut']) && ($o['tarih'] ?? '') >= date('Y-m-d'))
             $etut[] = ['tur' => $o['tur'], 'tarih' => $o['tarih'], 'saat' => $o['saat'] ?? '', 'ders' => $o['ders'], 'konu' => $o['konu'] ?: ($o['kazanim'] ?? ''), 'hoca' => $ad, 'not' => $o['not'] ?? ''];
     }
+    // planlanmış etütler (etut.json); kurum içi not ve isteyen öğrenciye gönderilmez
+    $ep = json_oku($k . '/etut.json', []);
+    foreach (is_array($ep) ? $ep : [] as $o) if ($o['durum'] === 'planli' && isset($o['ogr'][$oid]) && ($o['tarih'] > date('Y-m-d') || ($o['tarih'] === date('Y-m-d') && $o['bit'] > date('H:i'))))
+        $etut[] = ['tur' => 'etut', 'tarih' => $o['tarih'], 'saat' => $o['bas'], 'bit' => $o['bit'], 'ders' => $o['ders'], 'konu' => $o['konu'], 'hoca' => $kadro[$o['hoca']]['ad'] ?? '', 'not' => ''];
     usort($etut, function ($a, $b) { return strcmp($a['tarih'] . $a['saat'], $b['tarih'] . $b['saat']); });
     $l = [];
     foreach ($eksik as $e) {

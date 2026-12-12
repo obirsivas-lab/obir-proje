@@ -361,9 +361,11 @@ if ($islem === 'onlem_yaz') {                     // {kart, tur, tarih?, saat?, 
     $sinavS = ''; foreach ($K[$kk]['son'] as $s) if ($s['ad'] === $kart['sinav']) $sinavS = $s['s'];
     $onlem = dosya_json('onlem.json');
     $a = $kk . '|' . $sinavS;                         // kart + son deneme başına bir önlem (yeniden kaydetmek düzeltir)
+    $eskiEtut = $onlem[$a]['etut'] ?? null;
     $onlem[$a] = ['kart' => $kk, 'grup' => $kart['grup'], 'ders' => $kart['ders'], 'konu' => $kart['havuzlu'] ? $kart['konu'] : null, 'kazanim' => $kart['havuzlu'] ? '' : $kart['konu'],
                   'tur' => $tur, 'tarih' => tarih_mi($tarih) ? $tarih : '', 'saat' => $saat, 'not' => metni($g['not'] ?? '', 300), 'kim' => $ben['pid'], 'z' => date('c'),
-                  'ogrenciler' => $ogr, 'sinav' => $sinavS, 'sinavTarih' => $kart['sinavTarih'], 'once' => $once ? (int)round(array_sum($once) / count($once)) : null];
+                  'ogrenciler' => $ogr, 'sinav' => $sinavS, 'sinavTarih' => $kart['sinavTarih'], 'once' => $once ? (int)round(array_sum($once) / count($once)) : null] + ($eskiEtut ? ['etut' => $eskiEtut] : []);
+    if ($tur === 'etut' || $eskiEtut) etut_onlemden($a, $onlem);
     dosya_yaz('onlem.json', $onlem);
     cevap(['ok' => true]);
 }
@@ -374,8 +376,221 @@ if ($islem === 'onlem_sil') {
     $a = (string)($g['anahtar'] ?? '');
     if (!isset($onlem[$a])) pdur('Bulunamadı.', 404);
     if ($onlem[$a]['kim'] !== $ben['pid'] && !rol($ben, 'yonetim')) pdur('Yalnız önlemi alan öğretmen ya da yönetim silebilir.', 403);
+    if (!empty($onlem[$a]['etut'])) etut_onlemden($a, $onlem, true);
     unset($onlem[$a]);
     dosya_yaz('onlem.json', $onlem);
+    cevap(['ok' => true]);
+}
+
+// ---------------- etütler ----------------
+// obir-odev/etut.json {id: {durum: bekliyor|planli, ogr: {oid: {d?: geldi|gelmedi, haber?: {kim,z}, tekrar?: id}}, ders, konu, sebep (yalnız kurum içi),
+//   isteyen: ogretmen|ogrenci|veli|rehberlik|idare, talepler: [oid] (grup etüdünde talep eden öğrenciler),
+//   hoca (pid|''), tarih, bas, bit, istek: {tarih, saat} (öğretmenin önerdiği gün), kim (isteyen/planlayan), z, onlem? (Deneme Analizi önlemi)}}
+// Günü ve saati yalnız yönetim verir (öğretmen isteği beklemeden de planlar); ders öğretmeni istek bırakır, kendi etüdünün yoklamasını alır.
+const DERS_DK = 40, ETUT_EN_AZ = 20;                       // ders süresi; gösterilen en kısa boşluk (dakika)
+const ETUT_ACIK = ['hafta' => ['15:30', '20:00'], 'sonu' => ['09:00', '18:30']];      // boşluk aranan saatler; ders daha erken/geçse genişler
+// Etüdü isteyen: kurum içinde görünür; veli mesajının başlangıcını belirler
+const ETUT_ISTEYEN = ['ogretmen' => 'Öğretmen', 'ogrenci' => 'Öğrenci', 'veli' => 'Veli', 'rehberlik' => 'Rehber öğretmen', 'idare' => 'İdare'];
+const ETUT_GIRIS = ['ogretmen' => 'öğretmenimizin talebi üzerine ', 'ogrenci' => 'öğrencimizin talebi üzerine ', 'veli' => 'talebiniz üzerine ', 'rehberlik' => 'rehber öğretmenimizin önerisi üzerine ', 'idare' => 'kurum idaremizin planlamasıyla '];
+function saat_dk($s) { return (int)substr($s, 0, 2) * 60 + (int)substr($s, 3, 2); }
+function dk_saat($n) { return sprintf('%02d:%02d', intdiv($n, 60), $n % 60); }
+function saat_gecerli($s) { return is_string($s) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $s) ? $s : ''; }
+// [bas, bit] aralığından dolu aralıkları çıkarır
+function bosluklar($bas, $bit, array $dolu, $enAz = ETUT_EN_AZ) {
+    usort($dolu, function ($a, $b) { return $a[0] <=> $b[0]; });
+    $l = []; $t = $bas;
+    foreach ($dolu as $d) { if ($d[0] - $t >= $enAz) $l[] = [$t, min($d[0], $bit)]; $t = max($t, $d[1]); }
+    if ($bit - $t >= $enAz) $l[] = [$t, $bit];
+    return $l;
+}
+// O günün dolu saatleri: öğretmenin dersleri + özel dersleri + etütleri ya da öğrencinin sınıf dersleri + etütleri. [[bas, bit, ad], …]
+function etut_dolu($t, $pid, $oid, $grup, array $etut, $haric) {
+    $g = (int)date('N', strtotime($t)); $dp = ders_programi(); $l = [];
+    foreach ($dp['dersler'] ?? [] as $x) if ($x['g'] === $g && ($pid !== null ? ($x['pid'] ?? '') === $pid : ($grup !== '' && $x['grup'] === $grup)))
+        $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + DERS_DK, $pid !== null ? grup_adi($x['grup']) : $x['ders']];
+    if ($pid !== null) foreach ($dp['ozel'] ?? [] as $x) if ($x['g'] === $g && $x['pid'] === $pid) $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + DERS_DK, 'Özel ders'];
+    $dersVar = (bool)$l;
+    foreach ($etut as $id => $e) if ((string)$id !== $haric && $e['durum'] === 'planli' && $e['tarih'] === $t && ($pid !== null ? $e['hoca'] === $pid : isset($e['ogr'][$oid])))
+        $l[] = [saat_dk($e['bas']), saat_dk($e['bit']), 'Etüt'];
+    usort($l, function ($a, $b) { return $a[0] <=> $b[0]; });
+    return [$l, $dersVar];
+}
+function etut_ogrenciler() { $l = []; foreach (portal_ogrenciler() as $o) if (!empty($o['oid'])) $l[$o['oid']] = ['ad' => $o['ad'], 'grup' => (string)($o['grup'] ?? '')]; return $l; }
+// Grup etüdünde talep yalnız bir öğrenciden / veliden geldiyse ötekilerin velisine talepsiz mesaj gider (e.talepler)
+function etut_mesaji($oid, $ad, $e, $hoca) {
+    $i = $e['isteyen'] ?? '';
+    $giris = in_array($i, ['ogrenci', 'veli'], true) && count($e['ogr']) > 1 && !in_array((string)$oid, $e['talepler'] ?? [], true) ? '' : (ETUT_GIRIS[$i] ?? '');
+    return 'Sayın Velimiz, ' . $giris . ($giris !== '' && $i === 'ogrenci' ? '' : 'öğrencimiz ') . $ad . ' için ' . $e['ders'] . ' etüdü planlanmıştır.' . "\n" . tr_tarih($e['tarih']) . ', saat ' . str_replace(':', '.', $e['bas'] . ' – ' . $e['bit'])
+         . ($e['konu'] !== '' ? "\nKonu: " . $e['konu'] : '') . ($hoca !== '' ? "\nÖğretmen: " . $hoca : '') . "\nBilginize sunarız. Obir Kurs Merkezi";
+}
+// Deneme Analizi'nde alınan "etüt" önlemi etüt listesine istek olarak düşer. Planlanmış etüde dokunulmaz.
+function etut_onlemden($anahtar, array &$onlem, $sil = false) {
+    $et = dosya_json('etut.json'); $o = $onlem[$anahtar]; $id = $o['etut'] ?? '';
+    $var = $id !== '' && isset($et[$id]);
+    if ($var && $et[$id]['durum'] === 'planli') { if ($sil) { unset($et[$id]['onlem']); dosya_yaz('etut.json', $et); } return; }
+    if ($sil || $o['tur'] !== 'etut') { if ($var) { unset($et[$id]); dosya_yaz('etut.json', $et); } unset($onlem[$anahtar]['etut']); return; }
+    if (!$var) $id = 'et-' . bin2hex(random_bytes(5));
+    $et[$id] = ['durum' => 'bekliyor', 'ogr' => array_fill_keys($o['ogrenciler'], []), 'ders' => $o['ders'], 'konu' => $o['konu'] ?: ($o['kazanim'] ?? ''), 'sebep' => trim('Deneme analizi. ' . ($o['not'] ?? '')),
+                'hoca' => etut_hocasi($o['kim'], $o['ders']) ? $o['kim'] : '', 'tarih' => '', 'bas' => '', 'bit' => '', 'istek' => ['tarih' => $o['tarih'], 'saat' => $o['saat']], 'kim' => $o['kim'], 'z' => date('c'), 'onlem' => $anahtar, 'isteyen' => 'ogretmen'];
+    dosya_yaz('etut.json', $et);
+    $onlem[$anahtar]['etut'] = $id;
+}
+function etut_hocasi($pid, $ders) { foreach (ders_programi()['dersler'] ?? [] as $x) if (($x['pid'] ?? '') === $pid && ders_kok($x['ders']) === ders_kok($ders)) return true; return false; }
+
+if (strncmp($islem, 'etut_', 5) === 0) {
+    $yon = rol($ben, 'yonetim'); $veliGor = rol($ben, 'devamsizlik');          // veli telefonunu yalnız devamsızlık yetkisi görür
+    $yg = yetkili_gruplar($ben);
+    if (!$yon && !rol($ben, 'rehberlik') && !$yg) pdur('Bu bölüm için yetkiniz yok.', 403);
+    $ogrler = etut_ogrenciler();
+    $kadro = kadro();
+    $hocaAd = function ($p) use ($kadro) { return $kadro[$p]['ad'] ?? ''; };
+    $yazar = !in_array($islem, ['etut_liste', 'etut_bosluk', 'etut_veli'], true);
+    $kilit = $yazar ? kilitle() : true;
+    if (!$kilit) pdur('Kaydedilemedi.', 503);
+    $et = dosya_json('etut.json');
+    $gor = function ($e) use ($yon, $ben) { return $yon || $e['hoca'] === $ben['pid'] || $e['kim'] === $ben['pid']; };
+    $bul = function () use ($g, &$et, $gor) { $id = (string)($g['id'] ?? ''); if (!isset($et[$id]) || !$gor($et[$id])) pdur('Etüt bulunamadı; sayfayı yenileyin.', 404); return $id; };
+
+    if ($islem === 'etut_liste') {
+        // eski "etüt" önlemleri (gün ve saati belli, öğrencinin zaten gördüğü) bir kez listeye alınır
+        $onlem = dosya_json('onlem.json');
+        $eski = function ($o) use ($bugun) { return $o['tur'] === 'etut' && empty($o['etut']) && ($o['tarih'] ?? '') >= $bugun && saat_gecerli($o['saat'] ?? ''); };
+        if (array_filter($onlem, $eski) && ($kilit = kilitle())) {
+            $onlem = dosya_json('onlem.json'); $et = dosya_json('etut.json');
+            foreach ($onlem as $a => &$o) if ($eski($o)) {
+                $o['etut'] = $id = 'et-' . bin2hex(random_bytes(5));
+                $et[$id] = ['durum' => 'planli', 'ogr' => array_fill_keys($o['ogrenciler'], []), 'ders' => $o['ders'], 'konu' => $o['konu'] ?: ($o['kazanim'] ?? ''), 'sebep' => trim('Deneme analizi. ' . ($o['not'] ?? '')), 'hoca' => $o['kim'],
+                            'tarih' => $o['tarih'], 'bas' => $o['saat'], 'bit' => dk_saat(min(1439, saat_dk($o['saat']) + DERS_DK)), 'istek' => null, 'kim' => $o['kim'], 'z' => date('c'), 'onlem' => $a, 'isteyen' => 'ogretmen'];
+            }
+            unset($o);
+            dosya_yaz('etut.json', $et); dosya_yaz('onlem.json', $onlem);
+            kilit_ac($kilit);
+            $et = dosya_json('etut.json');
+        }
+        $alt = date('Y-m-d', strtotime('-60 days')); $l = [];
+        foreach ($et as $id => $e) {
+            if (!$gor($e) || ($e['durum'] === 'planli' && $e['tarih'] < $alt)) continue;
+            $og = [];
+            foreach ($e['ogr'] as $oid => $x) if (isset($ogrler[$oid])) $og[] = ['oid' => (string)$oid, 'ad' => $ogrler[$oid]['ad'], 'grupAd' => $ogrler[$oid]['grup'] !== '' ? grup_adi($ogrler[$oid]['grup']) : '', 'd' => $x['d'] ?? null, 'haber' => isset($x['haber']), 'tekrar' => isset($x['tekrar'])];
+            $l[] = ['id' => (string)$id, 'ogr' => $og, 'hocaAd' => $hocaAd($e['hoca']), 'kimAd' => $hocaAd($e['kim']), 'benim' => $e['hoca'] === $ben['pid'], 'istegim' => $e['kim'] === $ben['pid'], 'onlem' => isset($e['onlem'])]
+                 + array_intersect_key($e, array_flip(['isteyen', 'talepler', 'durum', 'ders', 'konu', 'sebep', 'hoca', 'tarih', 'bas', 'bit', 'istek']));
+        }
+        usort($l, function ($a, $b) { return strcmp($a['tarih'] . $a['bas'], $b['tarih'] . $b['bas']); });
+        $og = [];
+        foreach ($ogrler as $oid => $o) if ($yon || rol($ben, 'rehberlik') || isset($yg[$o['grup']])) $og[] = ['oid' => (string)$oid, 'ad' => $o['ad'], 'grup' => $o['grup'], 'grupAd' => $o['grup'] !== '' ? grup_adi($o['grup']) : 'Sınıfsız'];
+        usort($og, function ($a, $b) { return strnatcmp($a['grupAd'], $b['grupAd']) ?: strcasecmp($a['ad'], $b['ad']); });
+        $hl = []; $dl = [];
+        foreach (ders_programi()['dersler'] ?? [] as $x) if (!empty($kadro[$x['pid']]['aktif']) && ($yon || $x['pid'] === $ben['pid'])) {
+            $dl[$x['ders']] = 1;
+            if (!isset($hl[$x['pid']])) $hl[$x['pid']] = ['pid' => $x['pid'], 'ad' => $kadro[$x['pid']]['ad'], 'dersler' => [], 'gruplar' => []];
+            $hl[$x['pid']]['dersler'][$x['ders']] = 1; $hl[$x['pid']]['gruplar'][$x['grup'] . '|' . $x['ders']] = 1;
+        }
+        if (rol($ben, 'rehberlik')) foreach (ders_programi()['dersler'] ?? [] as $x) $dl[$x['ders']] = 1;
+        foreach ($hl as &$h) { $h['dersler'] = array_keys($h['dersler']); $h['gruplar'] = array_keys($h['gruplar']); }
+        unset($h);
+        cevap(['ok' => true, 'bugun' => $bugun, 'planlar' => $yon, 'veli' => $veliGor, 'etutler' => $l, 'ogrenciler' => $og, 'hocalar' => array_values($hl), 'dersler' => array_keys($dl), 'isteyenler' => ETUT_ISTEYEN]);
+    }
+    if ($islem === 'etut_bosluk') {                                 // {hoca, hafta (Pazartesi), ogrenciler[], haric?} : öğretmenin 7 günü, boşlukları ve öğrencilerle ortak boşluklar
+        if (!$yon) pdur('Planlamayı yönetim yapar.', 403);
+        $h = (string)($g['hoca'] ?? ''); $bas = (string)($g['hafta'] ?? '');
+        if (empty($kadro[$h]) || !tarih_mi($bas)) pdur('Geçersiz istek.');
+        $bas = pazartesi($bas); $haric = (string)($g['haric'] ?? '');
+        $og = array_filter(is_array($g['ogrenciler'] ?? null) ? array_slice($g['ogrenciler'], 0, 40) : [], function ($x) use ($ogrler) { return is_string($x) && isset($ogrler[$x]); });
+        $yaz = function ($l) { return array_map(function ($x) { return ['bas' => dk_saat($x[0]), 'bit' => dk_saat($x[1])] + (isset($x[2]) ? ['ad' => $x[2]] : []); }, $l); };
+        $gunler = [];
+        for ($i = 0; $i < 7; $i++) {
+            $t = date('Y-m-d', strtotime("$bas +$i days"));
+            [$hd, $hv] = etut_dolu($t, $h, null, '', $et, $haric);
+            $od = []; $ov = (bool)$og; $tek = [];
+            foreach ($og as $oid) {
+                [$d, $v] = etut_dolu($t, null, $oid, $ogrler[$oid]['grup'], $et, $haric);
+                $ov = $ov && $v;
+                foreach ($d as $x) { $od[] = $x; $k = $x[0] . '|' . $x[1]; $tek[$k] = $tek[$k] ?? [$x[0], $x[1], $ogrler[$oid]['grup'] !== '' && $x[2] !== 'Etüt' ? grup_adi($ogrler[$oid]['grup']) : $ogrler[$oid]['ad']]; }
+            }
+            [$a, $b] = array_map('saat_dk', ETUT_ACIK[$i > 4 ? 'sonu' : 'hafta']);
+            foreach ($hd as $x) { $a = min($a, $x[0]); $b = max($b, $x[1]); }
+            if ($t === $bugun) $a = max($a, (int)ceil(((int)date('G') * 60 + (int)date('i')) / 10) * 10);
+            ksort($tek, SORT_NATURAL);
+            $gunler[] = ['t' => $t, 'gecti' => $t < $bugun, 'dolu' => $yaz($hd), 'hocaVar' => $hv, 'ogrVar' => $ov, 'ogrDolu' => $yaz(array_values($tek)),
+                         'bos' => $t < $bugun ? [] : $yaz(bosluklar($a, $b, $hd)), 'ortak' => $t < $bugun ? [] : $yaz(bosluklar($a, $b, array_merge($hd, $od)))];
+        }
+        cevap(['ok' => true, 'hafta' => $bas, 'gunler' => $gunler]);
+    }
+    if ($islem === 'etut_yaz') {                                    // {id?, ogrenciler[], ders, konu, isteyen, talepler[], sebep, hoca, tarih?, bas?, bit?, onay?} ; günü verilmeyen kayıt bekleyenlere girer
+        $id = (string)($g['id'] ?? ''); $e = null;
+        if ($id !== '') { $id = $bul(); $e = $et[$id]; if (!$yon && ($e['durum'] !== 'bekliyor' || $e['kim'] !== $ben['pid'])) pdur('Planlanmış etüdü yalnız yönetim değiştirir.', 403); }
+        $og = array_values(array_unique(array_filter(is_array($g['ogrenciler'] ?? null) ? $g['ogrenciler'] : [], function ($x) use ($ogrler, $yon, $yg, $ben) {
+            return is_string($x) && isset($ogrler[$x]) && ($yon || rol($ben, 'rehberlik') || isset($yg[$ogrler[$x]['grup']])); })));
+        if (!$og || count($og) > 40) pdur('Öğrenci seçin.');
+        $ders = metni($g['ders'] ?? '', 40); $konu = metni($g['konu'] ?? '', 160);
+        if ($ders === '') pdur('Ders seçin.');
+        $ist = (string)($g['isteyen'] ?? '');
+        if (!isset(ETUT_ISTEYEN[$ist])) pdur('Etüdü kimin istediğini seçin.');
+        $tl = in_array($ist, ['ogrenci', 'veli'], true) && count($og) > 1 ? array_values(array_intersect($og, is_array($g['talepler'] ?? null) ? array_filter($g['talepler'], 'is_string') : [])) : [];
+        if (count($og) > 1 && in_array($ist, ['ogrenci', 'veli'], true) && !$tl) pdur('Talebin hangi öğrenciden geldiğini seçin.');
+        $h = (string)($g['hoca'] ?? '');
+        if ($h !== '' && empty($kadro[$h]['aktif'])) pdur('Öğretmen bulunamadı.');
+        if (!$yon) $h = $yg && etut_hocasi($ben['pid'], $ders) ? $ben['pid'] : '';
+        $t = (string)($g['tarih'] ?? ''); $bas = saat_gecerli($g['bas'] ?? ''); $bit = saat_gecerli($g['bit'] ?? '');
+        $yeni = ['durum' => 'bekliyor', 'ogr' => [], 'ders' => $ders, 'konu' => $konu, 'isteyen' => $ist, 'talepler' => $tl, 'sebep' => metni($g['sebep'] ?? '', 300), 'hoca' => $h, 'tarih' => '', 'bas' => '', 'bit' => '',
+                 'istek' => $yon ? ($e['istek'] ?? null) : (tarih_mi($t) ? ['tarih' => $t, 'saat' => $bas] : null), 'kim' => $e['kim'] ?? $ben['pid'], 'z' => date('c')] + (isset($e['onlem']) ? ['onlem' => $e['onlem']] : []);
+        if ($yon && $t !== '') {
+            if (!tarih_mi($t) || $t < date('Y-m-d', strtotime('-60 days')) || $t > date('Y-m-d', strtotime('+120 days'))) pdur('Günü kontrol edin.');
+            if ($h === '') pdur('Öğretmen seçin.');
+            if ($bas === '' || $bit === '' || saat_dk($bit) - saat_dk($bas) < 10) pdur('Başlangıç ve bitiş saatini kontrol edin.');
+            $yeni = array_merge($yeni, ['durum' => 'planli', 'tarih' => $t, 'bas' => $bas, 'bit' => $bit]);
+            $a = saat_dk($bas); $b = saat_dk($bit); $ck = [];
+            $bak = function ($kim, $dolu) use ($a, $b, &$ck) { foreach ($dolu as $x) if ($x[0] < $b && $x[1] > $a) $ck[] = $kim . ': ' . $x[2] . ' ' . str_replace(':', '.', dk_saat($x[0]) . '–' . dk_saat($x[1])); };
+            $bak($hocaAd($h), etut_dolu($t, $h, null, '', $et, $id)[0]);
+            foreach ($og as $oid) $bak($ogrler[$oid]['ad'], etut_dolu($t, null, $oid, $ogrler[$oid]['grup'], $et, $id)[0]);
+            if ($ck && empty($g['onay'])) cevap(['ok' => true, 'cakisma' => array_slice($ck, 0, 8)]);
+        }
+        $ayni = $e && $e['tarih'] === $yeni['tarih'] && $e['bas'] === $yeni['bas'] && $e['bit'] === $yeni['bit'] && $e['hoca'] === $yeni['hoca'];      // gün/saat/öğretmen değiştiyse yoklama ve "veliye haber" baştan
+        foreach ($og as $oid) $yeni['ogr'][$oid] = $ayni && !empty($e['ogr'][$oid]) ? $e['ogr'][$oid] : [];
+        if ($id === '') $id = 'et-' . bin2hex(random_bytes(5));
+        $et[$id] = $yeni;
+        dosya_yaz('etut.json', $et);
+        cevap(['ok' => true, 'id' => $id, 'durum' => $yeni['durum']]);
+    }
+    if ($islem === 'etut_sil') {
+        $id = $bul(); $e = $et[$id];
+        if (!$yon && ($e['durum'] !== 'bekliyor' || $e['kim'] !== $ben['pid'])) pdur('Planlanmış etüdü yalnız yönetim silebilir.', 403);
+        unset($et[$id]);
+        dosya_yaz('etut.json', $et);
+        cevap(['ok' => true]);
+    }
+    $id = $bul(); $oid = (string)($g['oid'] ?? '');
+    if ($et[$id]['durum'] !== 'planli') pdur('Etüt henüz planlanmadı.', 409);
+    if ($islem === 'etut_veli') {                                   // telefon yalnız haber verilecek etüt açılınca gönderilir
+        if (!$veliGor) pdur('Bu bölüm için yetkiniz yok.', 403);
+        $veli = dosya_json('veli.json'); $l = [];
+        foreach ($et[$id]['ogr'] as $o => $x) if (isset($ogrler[$o])) $l[] = ['oid' => (string)$o, 'ad' => $ogrler[$o]['ad'], 'haber' => isset($x['haber']) ? $hocaAd($x['haber']['kim']) : '',
+            'veli' => array_map(function ($v) use ($ogrler, $o, $et, $id, $hocaAd) { return ['ad' => $v['ad'], 'wa' => 'https://wa.me/' . $v['tel'] . '?text=' . rawurlencode(etut_mesaji($o, $ogrler[$o]['ad'], $et[$id], $hocaAd($et[$id]['hoca'])))]; }, $veli[$o] ?? [])];
+        cevap(['ok' => true, 'ogrenciler' => $l, 'mesaj' => $l ? etut_mesaji($l[0]['oid'], $l[0]['ad'], $et[$id], $hocaAd($et[$id]['hoca'])) : '']);
+    }
+    if (!isset($et[$id]['ogr'][$oid])) pdur('Öğrenci bu etütte değil.', 404);
+    if ($islem === 'etut_yoklama') {                                // {id, oid, d: geldi|gelmedi|null} ; etüdü yapan öğretmen ya da yönetim
+        if (!$yon && $et[$id]['hoca'] !== $ben['pid']) pdur('Yoklamayı etüdü yapan öğretmen alır.', 403);
+        $d = $g['d'] ?? null;
+        if (!in_array($d, ['geldi', 'gelmedi', null], true)) pdur('Geçersiz istek.');
+        if ($et[$id]['tarih'] > $bugun) pdur('Yoklama etüt günü alınır.', 409);
+        if ($d === null) unset($et[$id]['ogr'][$oid]['d']); else $et[$id]['ogr'][$oid]['d'] = $d;
+        if (!$et[$id]['ogr'][$oid]) $et[$id]['ogr'][$oid] = [];
+    } elseif ($islem === 'etut_haber') {
+        if (!$veliGor) pdur('Bu bölüm için yetkiniz yok.', 403);
+        if (!empty($g['geri'])) unset($et[$id]['ogr'][$oid]['haber']); else $et[$id]['ogr'][$oid]['haber'] = ['kim' => $ben['pid'], 'z' => date('c')];
+        if (!$et[$id]['ogr'][$oid]) $et[$id]['ogr'][$oid] = [];
+    } elseif ($islem === 'etut_tekrar') {                           // gelmeyen öğrenci yeniden bekleyenlere
+        $x = $et[$id]['ogr'][$oid];
+        if (($x['d'] ?? '') !== 'gelmedi') pdur('Yalnız gelmeyen öğrenci yeniden bekleyenlere alınır.', 409);
+        if (!isset($x['tekrar'])) {
+            $y = 'et-' . bin2hex(random_bytes(5));
+            $et[$y] = ['durum' => 'bekliyor', 'ogr' => [$oid => []], 'ders' => $et[$id]['ders'], 'konu' => $et[$id]['konu'], 'isteyen' => $et[$id]['isteyen'] ?? 'ogretmen', 'talepler' => [$oid], 'sebep' => tr_tarih($et[$id]['tarih']) . ' etüdüne gelmedi', 'hoca' => $et[$id]['hoca'],
+                       'tarih' => '', 'bas' => '', 'bit' => '', 'istek' => null, 'kim' => $ben['pid'], 'z' => date('c')];
+            $et[$id]['ogr'][$oid]['tekrar'] = $y;
+        }
+    } else pdur('Geçersiz istek.');
+    dosya_yaz('etut.json', $et);
     cevap(['ok' => true]);
 }
 

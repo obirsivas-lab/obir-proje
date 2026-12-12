@@ -78,6 +78,7 @@
     if (ben.siniflar.length) s.push(['test', 'Online Test']);
     if (r.includes('yonetim')) s.push(['eksik', 'Eksik Ödevler']);
     if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['analiz', 'Deneme Analizi']);
+    if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['etut', 'Etütler']);
     if (r.includes('rehberlik') || r.includes('yonetim')) s.push(['prg', 'Çalışma Programı']);
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
@@ -111,7 +112,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -154,13 +155,17 @@
       const oy = ben.siniflar.length || ben.kisi.roller.includes('yonetim') ? (await iste('onay_liste').catch(() => ({testler: []}))).testler.filter(x => x.benim || !ben.kisi.roller.includes('yonetim') || x.durum === 'bekliyor') : [];
       const hv = ben.havuz ? (await iste('havuz_liste')).havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
       const an = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('analiz').catch(() => null) : null;
+      const et = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('etut_liste').catch(() => null) : null;
       if (g !== gecerli) return;
+      const etB = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih === ben.bugun && (x.benim || et.planlar)) : [], etBek = et && et.planlar ? et.etutler.filter(x => x.durum === 'bekliyor').length : 0;
+      const etY = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih < ben.bugun && x.tarih >= gunEk(ben.bugun, -14) && x.benim && x.ogr.some(o => !o.d)).length : 0;
       const bek = k.odevler.filter(o => o.kontrol <= k.bugun && o.isaretli < o.ogrenci && (o.benim || !ben.kisi.roller.includes('yonetim')));
       const eksik = dv ? dv.gunler.flatMap(x => x.siniflar.filter(s => !s.bitti).map(s => ({...s, t: x.t, gun: x.ad}))) : [];
       const mesaj = dv ? dv.gunler.reduce((a, x) => a + x.siniflar.reduce((b, s) => b + s.mesajsiz, 0), 0) : 0;
       ic().innerHTML = `<h2 class="bas">Merhaba, ${esc(ben.kisi.ad.split(' ')[0])}</h2>
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
+        ${etB.length || etBek || etY ? `<div class="kart"><h4>Etütler</h4>${etB.map(x => `<p><b>${nokta(x.bas)} – ${nokta(x.bit)}</b> · ${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''} · ${esc(x.ogr.map(o => o.ad).join(', '))}${x.benim ? '' : ` · ${esc(x.hocaAd)}`}</p>`).join('')}${etBek ? `<p>${etBek} etüt isteği gün bekliyor</p>` : ''}${etY ? `<p>${etY} etüdünüzün yoklaması bekliyor</p>` : ''}<div class="dugmeler"><button class="btn ${etBek || etY ? 'sari' : 'sade'}" data-git="etut">Etütlere git</button></div></div>` : ''}
         ${an && an.bekleyen ? `<div class="kart" style="border-color:#d2493c"><h4>Deneme analizi: ${an.bekleyen} konu önlem bekliyor</h4><p>${esc(an.kartlar.filter(k => !k.onlem && k.ogrenciler.length).slice(0, 3).map(k => `${k.grupAd} ${k.konu}`).join(' · '))}</p><div class="dugmeler"><button class="btn sari" data-git="analiz">Analize git</button></div></div>` : ''}
         ${oy.map(onayKart).join('')}
         ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
@@ -496,7 +501,7 @@
 
   // ---------------- deneme analizi ----------------
   // Son denemelerde %60 altında kalan konular (ortak eksik ya da ciddi düşüş). Önlem alınca kart işaretlenir; sonraki denemede sonuç görünür.
-  const ONLEM_ACIKLAMA = {etut: 'Etüt tarihi ve saati seçilen öğrencilerin portalında görünür.', tekrar: 'Sınıfta tekrar tarihi öğrencilerin portalında görünür.',
+  const ONLEM_ACIKLAMA = {etut: 'Etüt isteği yönetime gider. Günü kesinleşince seçilen öğrencilerin portalında görünür; buradaki tarih öneridir.', tekrar: 'Sınıfta tekrar tarihi öğrencilerin portalında görünür.',
     havuz: 'Seçilen öğrencilerin portalında bu konu en üstte “Hocanız önerdi” olarak görünür ve soru havuzundan çalışırlar.', kitap: 'Kitap ödevini “Kitap Ödevi” sekmesinden ayrıca verin; burada önlem olarak işaretlenir.',
     veli: 'Veliyle yapılan görüşme kayda geçer.'};
   async function analizCiz(sadece = false) {
@@ -556,6 +561,200 @@
     pencere.addEventListener('close', () => { pencere.onclick = null; }, {once: true});
     ciz();
     pencere.showModal();
+  }
+
+  // ---------------- etütler ----------------
+  // Bekleyenler (günü verilmemiş istekler) → Planlananlar → Geçmiş. Günü ve saati yönetim verir; öğretmen istek bırakır, kendi etüdünün yoklamasını alır.
+  let etBol = null, etHoca = '';
+  const nokta = s => String(s || '').replace(':', '.');
+  const sdk = s => +s.slice(0, 2) * 60 + +s.slice(3, 5), dks = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  const gunEk = (t, n) => { const d = gn(t); d.setDate(d.getDate() + n); return iso(d); };
+  const etIsteyen = (c, e) => e.isteyen ? `${c.isteyenler[e.isteyen] || ''}${(e.talepler || []).length ? ` (${e.ogr.filter(o => e.talepler.includes(o.oid)).map(o => o.ad).join(', ')})` : ''}` : '';
+  function etutKart(c, e, gecmis) {
+    const gunu = e.durum === 'planli' && e.tarih <= c.bugun, al = gunu && (c.planlar || e.benim);
+    const hb = e.ogr.filter(o => o.haber).length;
+    const og = al ? `<div class="et-yok">${e.ogr.map(o => `<div><span>${esc(o.ad)}<small>${esc(o.grupAd)}</small></span><span class="et-iki">${[['geldi', 'Geldi'], ['gelmedi', 'Gelmedi']].map(d => `<button class="s-${d[0]}" data-yok="${esc(e.id)}" data-o="${esc(o.oid)}" data-d="${d[0]}" aria-pressed="${o.d === d[0]}">${d[1]}</button>`).join('')}</span>${o.d === 'gelmedi' ? (o.tekrar ? '<em>Yeniden bekleyenlere alındı</em>' : `<button class="btn sade kucuk et-tek" data-tek="${esc(e.id)}" data-o="${esc(o.oid)}">Yeniden bekleyenlere al</button>`) : ''}</div>`).join('')}</div>`
+      : `<div class="an-ogr">${e.ogr.map(o => `<span class="${o.d === 'gelmedi' ? 'cok' : ''}">${esc(o.ad)} <b>${esc(o.grupAd)}</b>${o.d ? ` · ${o.d === 'geldi' ? 'geldi' : 'gelmedi'}` : ''}</span>`).join('')}</div>`;
+    const isaretsiz = gunu && e.ogr.some(o => !o.d);
+    const rz = e.durum === 'bekliyor' ? '<span class="rozet kotu">Gün bekliyor</span>' : isaretsiz ? '<span class="rozet orta">Yoklama bekliyor</span>' : gunu ? (e.ogr.some(o => o.d === 'geldi') ? '<span class="rozet iyi">Yapıldı</span>' : '<span class="rozet kotu">Gelmedi</span>') : '';
+    const d = [];
+    if (c.planlar) d.push(`<button class="btn ${e.durum === 'bekliyor' ? 'sari' : 'sade'}" data-duz="${esc(e.id)}">${e.durum === 'bekliyor' ? 'Planla' : 'Değiştir'}</button>`);
+    else if (e.durum === 'bekliyor' && e.istegim) d.push(`<button class="btn sade" data-duz="${esc(e.id)}">Düzenle</button>`);
+    if (c.veli && e.durum === 'planli' && !gecmis) d.push(`<button class="btn ${hb < e.ogr.length ? 'sari' : 'sade'}" data-vel="${esc(e.id)}">${hb < e.ogr.length ? `Veliye haber ver${hb ? ` (${hb}/${e.ogr.length})` : ''}` : 'Veliye haber verildi ✓'}</button>`);
+    if (c.planlar || (e.durum === 'bekliyor' && e.istegim)) d.push(`<button class="btn sade" data-esil="${esc(e.id)}">Sil</button>`);
+    return `<div class="kart et"><div class="satir"><div>${e.durum === 'planli' ? `<b class="et-saat">${nokta(e.bas)} – ${nokta(e.bit)}</b>` : ''}<h4>${esc(e.ders)}${e.konu ? ` · ${esc(e.konu)}` : ''}</h4>
+      <p>${e.hocaAd ? esc(e.hocaAd) : 'Öğretmen seçilmedi'}${etIsteyen(c, e) ? ` · İsteyen: ${esc(etIsteyen(c, e))}` : ''}</p></div>${rz}</div>${og}
+      ${e.sebep ? `<p class="an-not"><b>Kurum içi not:</b> ${esc(e.sebep)}</p>` : ''}${e.durum === 'bekliyor' && e.istek ? `<p class="an-not">Önerilen gün: ${tarih(e.istek.tarih)}${e.istek.saat ? ' ' + nokta(e.istek.saat) : ''}${e.kimAd ? ` · ${esc(e.kimAd)}` : ''}</p>` : ''}
+      ${d.length ? `<div class="dugmeler">${d.join('')}</div>` : ''}</div>`;
+  }
+  async function etutCiz() {
+    const g = bekle();
+    let c;
+    try { c = await iste('etut_liste'); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const ciz = () => {
+      const uy = e => !etHoca || e.hoca === etHoca;
+      const bek = c.etutler.filter(e => e.durum === 'bekliyor' && uy(e)), pl = c.etutler.filter(e => e.durum === 'planli' && uy(e));
+      // yoklaması eksik geçmiş etüt, işaretlenene kadar Planlananlar'ın başında durur
+      const acik = pl.filter(e => e.tarih >= c.bugun || (e.tarih >= gunEk(c.bugun, -14) && e.ogr.some(o => !o.d))), gec = pl.filter(e => !acik.includes(e)).reverse();
+      if (etBol === null) etBol = c.planlar && bek.length ? 'bek' : 'pl';
+      const gunler = l => { const b = []; l.forEach(e => { if (!b.length || b[b.length - 1][0] !== e.tarih) b.push([e.tarih, []]); b[b.length - 1][1].push(e); }); return b.map(([t, x]) => `<h3 class="ara">${tarih(t)}${t === c.bugun ? ' · Bugün' : ''}</h3>${x.map(e => etutKart(c, e, etBol === 'gec')).join('')}`).join(''); };
+      const hl = c.planlar ? c.hocalar.filter(h => c.etutler.some(e => e.hoca === h.pid)) : [];
+      const ad = {bek: 'Bekleyenler', pl: 'Planlananlar', gec: 'Geçmiş'};
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Etütler</h2><button class="btn sari" id="eyeni">${c.planlar ? 'Etüt planla' : 'Etüt iste'}</button></div>
+        ${baskiBas(`Etütler · ${ad[etBol]}${etHoca ? ' · ' + (hl.find(h => h.pid === etHoca) || {ad: ''}).ad : ''}`)}
+        <div class="filtre"><div class="secim">${[['bek', bek.length], ['pl', acik.length], ['gec', gec.length]].map(x => `<button type="button" data-bol="${x[0]}" aria-pressed="${x[0] === etBol}">${ad[x[0]]} (${x[1]})</button>`).join('')}</div>
+        ${hl.length > 1 ? `<select id="ehoca" aria-label="Öğretmen"><option value="">Tüm öğretmenler</option>${hl.map(h => `<option value="${esc(h.pid)}"${h.pid === etHoca ? ' selected' : ''}>${esc(h.ad)}</option>`).join('')}</select>` : ''}<button class="btn sade kucuk sag" id="eyaz">PDF / Yazdır</button></div>
+        ${etBol === 'bek' ? bek.map(e => etutKart(c, e)).join('') || '<div class="bos">Gün bekleyen etüt yok.</div>' : etBol === 'pl' ? gunler(acik) || '<div class="bos">Planlanmış etüt yok.</div>' : gunler(gec) || '<div class="bos">Son 60 günde geçmiş etüt yok.</div>'}`;
+      if (el('ehoca')) el('ehoca').onchange = () => { etHoca = el('ehoca').value; ciz(); };
+    };
+    const yenile = async m => { try { c = await iste('etut_liste'); } catch (h) { return bildir(h.message, true); } if (g === gecerli) { const y = window.scrollY; ciz(); window.scrollTo(0, y); if (m) bildir(m); } };
+    let mesgul = false;
+    ic().onclick = async e => {
+      const t = s => e.target.closest(s), bul = id => c.etutler.find(x => x.id === id);
+      let b;
+      if (t('#eyeni')) return etutForm(c, null);
+      if (t('#eyaz')) return yazdir();
+      if ((b = t('[data-bol]'))) { etBol = b.dataset.bol; return ciz(); }
+      if ((b = t('[data-duz]'))) return etutForm(c, bul(b.dataset.duz));
+      if ((b = t('[data-vel]'))) return etutVeli(b.dataset.vel, yenile);
+      if (mesgul) return;
+      const yap = async (islem, ek, m) => { mesgul = true; try { await iste(islem, ek); await yenile(m); } catch (h) { bildir(h.message, true); } mesgul = false; };
+      if ((b = t('[data-yok]'))) return yap('etut_yoklama', {id: b.dataset.yok, oid: b.dataset.o, d: b.getAttribute('aria-pressed') === 'true' ? null : b.dataset.d});
+      if ((b = t('[data-tek]'))) return yap('etut_tekrar', {id: b.dataset.tek, oid: b.dataset.o}, 'Yeniden bekleyenlere alındı');
+      if ((b = t('[data-esil]'))) { const x = bul(b.dataset.esil); if (await sor('Etüt silinsin mi?', `${x.ders}${x.konu ? ' · ' + x.konu : ''} · ${x.ogr.map(o => o.ad).join(', ')}. ${x.ogr.some(o => o.haber) ? 'Velisine haber verilmişti; iptali ayrıca bildirin.' : 'Geri alınamaz.'}`, 'Sil')) yap('etut_sil', {id: x.id}, 'Silindi'); }
+    };
+    ciz();
+  }
+  // veliye hazır WhatsApp mesajı: gönderen kişi basar, portal kendiliğinden mesaj göndermez
+  async function etutVeli(id, sonra) {
+    let c;
+    try { c = await iste('etut_veli', {id}); } catch (h) { return bildir(h.message, true); }
+    const ciz = () => { pencere.innerHTML = `<h2>Veliye haber ver</h2><p>WhatsApp hazır mesajla açılır; gönderdikten sonra işaretleyin.</p>${c.ogrenciler.map(o => `<div class="ogr" style="margin-top:10px"><div class="ad"><span>${esc(o.ad)}</span>${o.haber ? '<span class="rozet iyi">Haber verildi</span>' : ''}</div><div class="velis">${o.veli.map(v => `<div class="veli"><span>${esc(v.ad || 'Veli')}</span><a class="btn wa kucuk" href="${esc(v.wa)}" target="_blank" rel="noopener">WhatsApp</a></div>`).join('') || '<p class="kim">Kayıtlı veli telefonu yok.</p>'}<button class="btn sade kucuk" data-h="${esc(o.oid)}">${o.haber ? 'İşareti kaldır' : 'Haber verdim, işaretle'}</button></div></div>`).join('')}
+      ${c.mesaj ? `<p class="kim" style="white-space:pre-line;margin-top:12px"><b>Örnek mesaj:</b>\n${esc(c.mesaj)}</p>` : ''}<div class="dugmeler"><button class="btn sari" data-kapat="1">Tamam</button></div>`; };
+    pencere.onclick = async e => {
+      const b = e.target.closest('[data-h]');
+      if (e.target.closest('[data-kapat]')) return pencere.close();
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      const o = c.ogrenciler.find(x => x.oid === b.dataset.h);
+      try { await iste('etut_haber', {id, oid: o.oid, geri: !!o.haber}); o.haber = o.haber ? '' : ben.kisi.ad; } catch (h) { bildir(h.message, true); }
+      ciz();
+    };
+    pencere.addEventListener('close', () => { pencere.onclick = null; sonra(); }, {once: true});
+    ciz(); pencere.showModal();
+  }
+  function etutForm(c, e) {
+    const g = ++gecerli;
+    const ogr = new Map(c.ogrenciler.map(o => [o.oid, o]));
+    const r = ben.kisi.roller, i0 = e && e.istek && e.istek.tarih >= c.bugun ? e.istek : null;
+    const f = {og: new Set(e ? e.ogr.map(o => o.oid) : []), ders: e ? e.ders : c.dersler.length === 1 ? c.dersler[0] : '', isteyen: e ? e.isteyen || '' : c.planlar ? '' : r.includes('rehberlik') ? 'rehberlik' : 'ogretmen', tl: new Set(e ? e.talepler || [] : []),
+      hoca: e ? e.hoca : '', tum: false, tarih: e ? e.tarih : '', bas: e ? e.bas : '', bit: e ? e.bit : '', sure: e && e.bas ? sdk(e.bit) - sdk(e.bas) : 30, grup: '', aralik: null};
+    f.hafta = haftaBas(f.tarih || (i0 ? i0.tarih : c.bugun));
+    if (e && e.ogr.length) f.grup = (ogr.get(e.ogr[0].oid) || {}).grup || '';
+    const gruplar = [...new Map(c.ogrenciler.map(o => [o.grup, o.grupAd]))];
+    let bos = null, bosNo = 0;
+    const ac1 = (d, id, v, yer, n) => `<div class="alan"><label for="${id}">${d}</label><input type="text" id="${id}" maxlength="${n}" autocomplete="off" placeholder="${yer}" value="${esc(v)}"></div>`;
+    window.scrollTo(0, 0);
+    ic().innerHTML = `<button class="geri" id="egeri">‹ Etütler</button><h2 class="bas">${e && e.durum === 'planli' ? 'Etüdü değiştir' : c.planlar ? 'Etüt planla' : 'Etüt iste'}</h2>
+      <div class="kart"><div class="alan"><span class="et">Öğrenciler</span><select id="egr" aria-label="Sınıf"><option value="">Sınıf seçin</option>${gruplar.map(x => `<option value="${esc(x[0])}"${x[0] === f.grup ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select><div class="secim et-sec" id="eog"></div><p class="et-secili" id="esec"></p></div>
+        <div class="alan" style="margin-bottom:0"><span class="et">Ders</span><div class="secim" id="eds"></div></div></div>
+      <div class="kart">${ac1('Konu', 'ekonu', e ? e.konu : '', 'Örnek: Üslü ifadeler', 160)}
+        <div class="alan"><span class="et">Etüdü isteyen</span><div class="secim" id="eis"></div><div id="etl"></div></div>
+        ${ac1('Kurum içi not (veli ve öğrenci görmez)', 'eseb', e ? e.sebep : '', 'Örnek: Yazılısı düşük', 300)}</div>
+      ${c.planlar ? `<div class="kart"><div class="alan"><span class="et">Öğretmen</span><div class="secim" id="eho"></div></div><div id="ebos"></div></div>`
+        : `<div class="kart"><p style="margin-bottom:12px">Günü ve saati yönetim kesinleştirir. Uygun gördüğünüz günü önerebilirsiniz.</p><div class="alan"><label for="eit">Önerilen gün (isteğe bağlı)</label><input type="date" id="eit" min="${c.bugun}" value="${i0 ? i0.tarih : ''}"></div><div class="alan"><label for="eis2">Saat</label><input type="time" id="eis2" value="${i0 ? esc(i0.saat) : ''}"></div></div>`}
+      <p class="uyari" id="eu" role="alert"></p><div class="dugmeler"><button class="btn sari" id="ekay"></button>${c.planlar && !(e && e.durum === 'planli') ? '<button class="btn sade" id="ebek">Günü sonra ver</button>' : ''}</div>`;
+    const dg = (a, v, t, s, ek = '') => `<button type="button" data-${a}="${esc(v)}" aria-pressed="${s}"${ek}>${t}</button>`;
+    const ust = () => {
+      el('eog').innerHTML = c.ogrenciler.filter(o => f.grup && o.grup === f.grup).map(o => dg('o', o.oid, esc(o.ad), f.og.has(o.oid))).join('');
+      el('esec').textContent = f.og.size ? `Seçili (${f.og.size}): ${[...f.og].map(o => ogr.has(o) ? `${ogr.get(o).ad} (${ogr.get(o).grupAd})` : '').filter(Boolean).join(', ')}` : 'Henüz öğrenci seçilmedi.';
+      el('eds').innerHTML = [...new Set([...c.dersler, ...(f.ders ? [f.ders] : [])])].map(d => dg('ders', d, esc(d), d === f.ders)).join('');
+      el('eis').innerHTML = Object.entries(c.isteyenler).map(([k, a]) => dg('ist', k, esc(a), k === f.isteyen)).join('');
+      [...f.tl].forEach(o => { if (!f.og.has(o)) f.tl.delete(o); });
+      el('etl').innerHTML = ['ogrenci', 'veli'].includes(f.isteyen) && f.og.size > 1 ? `<p class="et-secili" style="margin:10px 0 6px">${f.isteyen === 'veli' ? 'Hangi öğrencinin velisi istedi?' : 'Hangi öğrenci istedi?'} “Talep üzerine” mesajı yalnız onların velisine gider.</p><div class="secim">${[...f.og].filter(o => ogr.has(o)).map(o => dg('tal', o, esc(ogr.get(o).ad), f.tl.has(o))).join('')}</div>` : '';
+      if (c.planlar) {
+        const uy = c.hocalar.filter(h => !f.ders || h.dersler.includes(f.ders)), l = f.tum || !uy.length ? c.hocalar : uy;
+        const ek = f.hoca && !l.some(h => h.pid === f.hoca) ? c.hocalar.filter(h => h.pid === f.hoca) : [];
+        el('eho').innerHTML = [...l, ...ek].map(h => dg('hoca', h.pid, esc(h.ad), h.pid === f.hoca)).join('') + (l.length < c.hocalar.length ? '<button type="button" id="etum" class="et-link">Tüm öğretmenler</button>' : '');
+      }
+      alt();
+    };
+    const ekay = () => { el('ekay').textContent = !c.planlar ? 'İsteği gönder' : f.tarih && f.bas ? `${tarih(f.tarih)} ${nokta(f.bas)} için kaydet` : 'Kaydet'; };
+    // öğretmenin haftası: yeşil = öğretmen de öğrenci de boş, sarı = öğretmen boş ama öğrencinin dersi var
+    const alt = () => {
+      ekay();
+      if (!c.planlar) return;
+      const k = el('ebos');
+      if (!f.hoca) { k.innerHTML = '<p>Öğretmeni seçince boş saatleri burada görünür.</p>'; return; }
+      if (!bos) { k.innerHTML = '<p>Boş saatler yükleniyor…</p>'; return; }
+      const had = (c.hocalar.find(h => h.pid === f.hoca) || {ad: ''}).ad;
+      const bl = []; if (f.aralik) { const a = sdk(f.aralik[0]), b = sdk(f.aralik[1]); for (let t = a; t + f.sure <= b; t += 30) bl.push(t); const son = b - f.sure; if (son > a && !bl.includes(son)) bl.push(son); }
+      // seçilen günün hemen altında açılır
+      const saatSec = () => `<div class="et-ayar"><span class="et">Süre</span><div class="secim">${[...new Set([20, 30, 40, 60, f.sure])].sort((a, b) => a - b).map(s => dg('sure', s, `${s} dk`, s === f.sure)).join('')}</div>
+        <span class="et">Başlangıç</span>${bl.length ? `<div class="secim">${bl.map(t => dg('sb', dks(t), nokta(dks(t)), dks(t) === f.bas)).join('')}</div>` : ''}<div class="et-saatler"><input type="time" id="ebas" aria-label="Başlangıç saati" value="${f.bas}"><span>–</span><input type="time" id="ebit" aria-label="Bitiş saati" value="${f.bit}"></div></div>`;
+      const gun = x => {
+        const ort = x.ortak, kis = f.og.size ? x.bos.filter(b => !ort.some(o => o.bas === b.bas && o.bit === b.bit)) : [];
+        const al = (b, s) => `<button type="button" class="et-bos ${s}" data-t="${x.t}" data-bas="${b.bas}" data-bit="${b.bit}" aria-pressed="${f.tarih === x.t && f.bas >= b.bas && f.bit <= b.bit && (s === 'ort' || !ort.some(o => f.bas >= o.bas && f.bit <= o.bit))}">${nokta(b.bas)} – ${nokta(b.bit)}</button>`;
+        return `<div class="et-gun${x.gecti ? ' gecti' : ''}${x.t === f.tarih ? ' secili' : ''}"><b>${tarih(x.t)}</b>${x.gecti ? '<small>Geçti</small>' : `<div class="et-bosluk">${[...ort.map(b => [b, 'ort']), ...kis.map(b => [b, 'kis'])].sort((a, b) => a[0].bas < b[0].bas ? -1 : 1).map(b => al(...b)).join('')}${!x.bos.length ? '<small>Boş saat yok</small>' : ''}</div>
+          <small>${x.hocaVar ? `Dolu: ${x.dolu.map(d => `${nokta(d.bas)} ${esc(d.ad)}`).join(' · ')}` : `O gün kurumda dersi yok${x.dolu.length ? ` · Dolu: ${x.dolu.map(d => `${nokta(d.bas)} ${esc(d.ad)}`).join(' · ')}` : ''}`}</small>${f.og.size && !x.ogrVar ? '<small class="u">Seçili öğrencinin o gün dersi yok; etüt için ayrıca gelmesi gerekir.</small>' : ''}${x.ogrDolu.length ? `<small>Öğrencinin dolu saatleri: ${x.ogrDolu.map(d => `${nokta(d.bas)} ${esc(d.ad)}`).join(' · ')}</small>` : ''}`}${x.t === f.tarih ? saatSec() : ''}</div>`;
+      };
+      k.innerHTML = `<div class="satir" style="align-items:center;margin-bottom:8px"><button type="button" class="btn sade kucuk" data-hf="-7" ${f.hafta <= haftaBas(c.bugun) ? 'disabled' : ''}>‹ Önceki</button><b>${haftaAd(f.hafta)}</b><button type="button" class="btn sade kucuk" data-hf="7">Sonraki ›</button></div>
+        <p class="et-aciklama"><b>${esc(had)}</b> boş saatleri. ${f.og.size ? '<i class="ort"></i> öğretmen de öğrenci de boş <i class="kis"></i> öğretmen boş, öğrencinin dersi ya da etüdü var' : 'Öğrenci seçince onun dersleri de hesaba katılır.'}</p>${bos.gunler.map(gun).join('')}`;
+      if (el('ebas')) {
+        el('ebas').onchange = () => { f.bas = el('ebas').value; if (f.bas) f.bit = dks(Math.min(1439, sdk(f.bas) + f.sure)); alt(); };
+        el('ebit').onchange = () => { f.bit = el('ebit').value; if (f.bas && f.bit > f.bas) f.sure = sdk(f.bit) - sdk(f.bas); alt(); };
+      }
+    };
+    const bosGetir = async () => {
+      if (!c.planlar || !f.hoca) return alt();
+      const n = ++bosNo;
+      try { const x = await iste('etut_bosluk', {hoca: f.hoca, hafta: f.hafta, ogrenciler: [...f.og], haric: e ? e.id : ''}); if (n === bosNo && g === gecerli) { bos = x; alt(); } }
+      catch (h) { if (n === bosNo && g === gecerli) el('ebos').innerHTML = `<p class="uyari">${esc(h.message)}</p>`; }
+    };
+    const kaydet = async (gunsuz, onay) => {
+      const u = m => { el('eu').textContent = m; };
+      u('');
+      if (!f.og.size) return u('Öğrenci seçin.');
+      if (!f.ders) return u('Ders seçin.');
+      if (!f.isteyen) return u('Etüdü kimin istediğini seçin.');
+      if (['ogrenci', 'veli'].includes(f.isteyen) && f.og.size > 1 && !f.tl.size) return u('Talebin hangi öğrenciden geldiğini seçin.');
+      const gunlu = c.planlar && !gunsuz;
+      if (gunlu && !f.hoca) return u('Öğretmen seçin ya da “Günü sonra ver”e basın.');
+      if (gunlu && (!f.tarih || !f.bas || !f.bit)) return u('Boş saatlerden birini seçin.');
+      const dugme = [el('ekay'), el('ebek')].filter(Boolean); dugme.forEach(b => b.disabled = true);
+      try {
+        const x = await iste('etut_yaz', {id: e ? e.id : '', ogrenciler: [...f.og], ders: f.ders, konu: el('ekonu').value.trim(), isteyen: f.isteyen, talepler: [...f.tl], sebep: el('eseb').value.trim(), hoca: f.hoca, onay: !!onay,
+          ...(c.planlar ? (gunlu ? {tarih: f.tarih, bas: f.bas, bit: f.bit} : {}) : {tarih: el('eit').value, bas: el('eis2').value})});
+        if (g !== gecerli) return;
+        if (x.cakisma) { dugme.forEach(b => b.disabled = false); if (await sor('Bu saat dolu görünüyor', x.cakisma.join(' · '), 'Yine de kaydet')) return kaydet(gunsuz, true); return; }
+        etBol = x.durum === 'planli' ? 'pl' : 'bek'; etHoca = '';
+        bildir(x.durum === 'planli' ? 'Etüt planlandı' : c.planlar ? 'Bekleyenlere eklendi' : 'İstek gönderildi');
+        etutCiz();
+      } catch (h) { if (g === gecerli) { u(h.message); dugme.forEach(b => b.disabled = false); } }
+    };
+    el('egr').onchange = () => { f.grup = el('egr').value; ust(); };
+    ic().onclick = x => {
+      const t = s => x.target.closest(s); let b;
+      if (t('#egeri')) return etutCiz();
+      if (t('#ekay')) return kaydet(false);
+      if (t('#ebek')) return kaydet(true);
+      if (t('#etum')) { f.tum = true; return ust(); }
+      if ((b = t('[data-o]'))) { const v = b.dataset.o; if (f.og.has(v)) f.og.delete(v); else f.og.add(v); ust(); return bosGetir(); }
+      if ((b = t('[data-tal]'))) { const v = b.dataset.tal; if (f.tl.has(v)) f.tl.delete(v); else f.tl.add(v); return ust(); }
+      if ((b = t('[data-ders]'))) { f.ders = b.dataset.ders; return ust(); }
+      if ((b = t('[data-ist]'))) { f.isteyen = b.dataset.ist; return ust(); }
+      if ((b = t('[data-hoca]'))) {
+        f.hoca = b.dataset.hoca; bos = null; f.tarih = f.bas = f.bit = ''; f.aralik = null;
+        const h = c.hocalar.find(y => y.pid === f.hoca); if (!f.ders && h.dersler.length === 1) f.ders = h.dersler[0];
+        ust(); return bosGetir();
+      }
+      if ((b = t('[data-hf]'))) { f.hafta = gunEk(f.hafta, +b.dataset.hf); bos = null; alt(); return bosGetir(); }
+      if ((b = t('[data-bas]'))) { f.tarih = b.dataset.t; f.aralik = [b.dataset.bas, b.dataset.bit]; f.sure = Math.min(f.sure, sdk(b.dataset.bit) - sdk(b.dataset.bas)); f.bas = b.dataset.bas; f.bit = dks(sdk(f.bas) + f.sure); return alt(); }
+      if ((b = t('[data-sure]'))) { f.sure = +b.dataset.sure; if (f.bas) f.bit = dks(Math.min(1439, sdk(f.bas) + f.sure)); return alt(); }
+      if ((b = t('[data-sb]'))) { f.bas = b.dataset.sb; f.bit = dks(sdk(f.bas) + f.sure); return alt(); }
+    };
+    ust(); bosGetir();
   }
 
   // ---------------- kitap ödevi ----------------
