@@ -373,7 +373,8 @@ switch ($g['islem'] ?? '') {
         $p = portal_verisi(); $yg = yazi($g['grup'] ?? '', 60); $eskiG = []; $var = false;
         if (!is_array($p)) hatali('portal.json okunamıyor; değiştirilmedi.', 500);
         foreach ($p['ogrenciler'] as $og) { if (($og['grup'] ?? '') === $yg && $yg !== '') $var = true; if (!empty($og['oid'])) $eskiG[$og['oid']] = (string)($og['grup'] ?? ''); }
-        if (!$var) hatali('Böyle bir sınıf yok.');
+        $ayrildi = $yg === '' && !empty($g['ayrildi']);   // gruptan ayrılan: sınıfsız kalır, yoklama ve ödev listelerinden düşer; sonuçları durur
+        if (!$var && !$ayrildi) hatali('Böyle bir sınıf yok.');
         $oidler = array_values(array_unique(array_filter(is_array($g['oidler'] ?? null) ? $g['oidler'] : [], 'is_string')));
         if (!$oidler) hatali('Öğrenci yok.');
         foreach ($oidler as $oid) if (!isset($eskiG[$oid])) hatali('Öğrenci bulunamadı; hiçbiri değiştirilmedi.', 404);
