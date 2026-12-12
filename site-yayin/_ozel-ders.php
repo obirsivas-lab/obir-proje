@@ -328,9 +328,28 @@ function ozel_islem($islem, array $g, array $ben) {
         $dv = $g['devir'] ?? 0;
         if (!is_int($dv) || abs($dv) > 1000000) pdur('Önceki borç tutarını kontrol edin.');
         $n['devir'] = $dv;
-        $bas = $e ? $e['bas'] : (string)($g['bas'] ?? $bugun);
-        if (!$e && (!tarih_mi($bas) || $bas < $gunOnce(400) || $bas > date('Y-m-d', strtotime('+365 days')))) pdur('Başlangıç gününü kontrol edin.');
+        $bas = (string)($g['bas'] ?? ($e ? $e['bas'] : $bugun));
+        if ((!$e || $bas !== $e['bas']) && (!tarih_mi($bas) || $bas < $gunOnce(400) || $bas > date('Y-m-d', strtotime('+365 days')))) pdur('Başlangıç gününü kontrol edin.');
         $n['planlar'] = []; $ck = []; $dun = $gunOnce(1);
+        // başlangıç günü değişti: ilk günden beri geçerli saatler yeni güne taşınır; sonradan eklenen saatin kendi başlangıcı durur
+        if ($e && $bas !== $e['bas']) {
+            $eb = $e['bas']; $ekd = 0;
+            foreach ($v['kayit'] as $k) if ($k['o'] === $id && $k['tarih'] < $bas && $bas > $eb) pdur('Başlangıç günü ileri alınamaz: ' . tr_tarih($k['tarih']) . ' günü işaretlenmiş ders var.', 409);
+            foreach ($e['planlar'] as &$p) {
+                foreach ($p['saatler'] as &$s) if ($s['ilk'] <= $eb || $s['ilk'] < $bas) $s['ilk'] = $bas;
+                unset($s);
+                $p['saatler'] = array_values(array_filter($p['saatler'], function ($s) { return empty($s['son']) || $s['son'] >= $s['ilk']; }));
+            }
+            unset($p);
+            // önceden "başka gün yapılan ders" diye girilmiş eski ders haftalık saate denk geliyorsa o dersin kendisi sayılır, iki kez görünmez
+            foreach ($v['kayit'] as &$k) if ($k['o'] === $id && $k['slot'] === '' && $k['tarih'] >= $bas && $k['tarih'] < $eb) {
+                if (array_filter($e['planlar'][$k['plan']]['saatler'] ?? [], function ($s) use ($e, $k) { return $s['saat'] === $k['saat'] && ozel_saat_gecerli($e, $s, $k['tarih']); })) { $k['slot'] = $k['saat']; $k['telafi'] = false; }
+                else $ekd++;
+            }
+            unset($k);
+            if ($bas < $eb && $dv > 0) $ck[] = 'Önceki borç olarak ' . number_format($dv, 0, ',', '.') . ' TL yazılı. Geriye alınan derslerin parası bu borcun içindeyse iki kez sayılır; öyleyse önceki borcu silin';
+            if ($ekd) $ck[] = $ekd . ' eski ders “başka gün yapılan ders” olarak zaten girilmiş; tabloda aynı ders iki kez görünürse birini kaldırın';
+        }
         foreach (is_array($g['planlar'] ?? null) ? array_slice($g['planlar'], 0, 8) : [] as $p) {
             if (!is_array($p)) continue;
             $pid = is_string($p['id'] ?? null) ? $p['id'] : ''; $pe = $pid !== '' ? ($e['planlar'][$pid] ?? null) : null;

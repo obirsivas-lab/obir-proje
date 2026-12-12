@@ -1090,7 +1090,7 @@
       <div id="ozpl"></div><div class="dugmeler" style="margin:0 0 14px"><button type="button" class="btn sade" id="ozpe">Başka ders ekle</button></div>
       <div class="kart"><h4 class="oz-bas">Ödeme</h4><div class="alan"><span class="et">Ödeme şekli</span><div class="secim" id="ozos">${Object.entries(c.odemeler).map(x => ozDg('odm', x[0], x[1], x[0] === f.odeme)).join('')}</div></div>
         ${ozKutu('Bu sisteme geçmeden önceki borcu (TL, yoksa boş)', 'ozdv', o && o.devir ? o.devir : '', 'inputmode="numeric" maxlength="10"')}
-        ${o ? '' : `<div class="alan"><label for="ozbs">Dersler hangi günden itibaren işaretlensin?</label><input type="date" id="ozbs" value="${c.bugun}"></div>`}${ozKutu('Not', 'oznt', o ? o.not : '', 'maxlength="400"')}</div>
+        <div class="alan"><label for="ozbs">Dersler hangi günden itibaren işaretlensin?</label><input type="date" id="ozbs" value="${o ? o.bas : c.bugun}">${o ? '<p class="oz-dip" style="margin-top:6px">Geriye alırsanız o günden beri haftalık günlere denk gelen dersler tabloya “İşaretle” diye gelir.</p>' : ''}</div>${ozKutu('Not', 'oznt', o ? o.not : '', 'maxlength="400"')}</div>
       <p class="uyari" id="ozu" role="alert"></p><div class="dugmeler"><button class="btn sari" id="ozkay">Kaydet</button></div>`;
     const ciz = () => {
       el('ozpl').innerHTML = f.pl.map((p, i) => `<div class="kart"><div class="satir"><h4 class="oz-bas">${f.pl.length > 1 ? `${i + 1}. ders` : 'Ders'}</h4>${f.pl.length > 1 ? `<button type="button" class="oz-link" data-psil="${i}">${p.id ? 'Bu dersi bitir' : 'Çıkar'}</button>` : ''}</div>
@@ -1122,7 +1122,7 @@
       const b = el('ozkay'); b.disabled = true;
       try {
         const x = await iste('ozd_ogr_yaz', {id: o ? o.id : '', oid: el('ozoid').value, ad: el('ozad').value.trim(), sinif: el('ozsn').value, tc: el('oztc').value.trim(), dt: el('ozdt').value, okul: el('ozok').value.trim(), adres: el('ozadr').value.trim(), not: el('oznt').value.trim(),
-          veliler: [...[0, 1].map(i => ({yakin: el('ozvy' + i).value, ad: el('ozva' + i).value.trim(), tel: el('ozvt' + i).value.trim()})), ...(o ? o.veliler.slice(2) : [])], odeme: f.odeme, devir: dv, ...(o ? {} : {bas: el('ozbs').value}),
+          veliler: [...[0, 1].map(i => ({yakin: el('ozvy' + i).value, ad: el('ozva' + i).value.trim(), tel: el('ozvt' + i).value.trim()})), ...(o ? o.veliler.slice(2) : [])], odeme: f.odeme, devir: dv, bas: el('ozbs').value,
           planlar: f.pl.map(p => ({...(p.id ? {id: p.id} : {}), ders: p.ders, hoca: p.hoca, ucret: ozSayi(p.ucret), ...(p.ucretBas ? {ucretBas: p.ucretBas} : {}), saatler: p.saatler})), onay: !!onay});
         if (g !== gecerli) return;
         if (x.cakisma) { b.disabled = false; if (await sor('Kontrol edin', x.cakisma.join(' · '), 'Yine de kaydet')) return kaydet(true); return; }
