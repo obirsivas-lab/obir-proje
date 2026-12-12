@@ -242,9 +242,20 @@ switch ($g['islem'] ?? '') {
         $yol = $k . '/program/' . $id . '.json';
         $eski = json_oku($yol, []);
         if (!is_array($eski)) hatali('Önceki sonuç okunamıyor; değiştirilmedi.', 500);
+        // online test + soru havuzu yüzdesi tabandır: daha düşük girilen sonuç tabana yükseltilir (öğretmen portalındaki kuralla aynı)
+        $pv = portal_verisi();
+        if (!is_array($pv) || !is_array($pv['ogrenciler'] ?? null)) hatali('portal.json okunamıyor; sonuç işlenmedi.', 500);
+        $gr = []; foreach ($pv['ogrenciler'] as $x) if (!empty($x['oid'])) $gr[$x['oid']] = $x['grup'] ?? '';
+        $onb = []; $iz = []; $yuk = [];
+        foreach ($s as $oid => $d) {
+            $pd = program_durumu((string)$oid, $gr[$oid] ?? '', $o['hafta'] ?? '', $depo['odevler'], $onb);
+            if ($pd && is_int($d) && $d < $pd['on']) { $yuk[$oid] = [$d, $pd['on']]; $s[$oid] = $d = $pd['on']; }
+            $iz[] = ['z' => date('c'), 'kim' => '', 'oid' => (string)$oid, 'd' => $d, 'on' => $pd['on'] ?? 0, 'oto' => $pd['oto'] ?? 0];
+        }
         $yeni = array_merge($eski, $s);
         if (!json_yaz($yol, $yeni)) hatali('Yazılamadı.', 500);
-        cevap(['ok' => true, 'islenen' => count($s), 'toplam' => count($yeni)]);
+        program_iz_yaz($id, $iz);
+        cevap(['ok' => true, 'islenen' => count($s), 'toplam' => count($yeni), 'yukseltilen' => (object)$yuk]);
 
     case 'odev_grup':                      // {id, ekle: [grup]} ; süresi dolmamış ödeve sınıf ekler, başka hiçbir şeye dokunmaz
         $id = kimlik($g);

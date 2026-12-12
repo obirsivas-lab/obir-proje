@@ -363,3 +363,19 @@ table.ozet .b{color:#14724c;font-weight:900}.ozet .n{color:#a8352a;font-weight:9
   table.ozet tr{break-inside:avoid}
   h3.ara,.hafta{break-after:avoid}
 }
+
+/* program kontrolü: kaydırmalı yüzde. Koyu = online taban (--t), sarı = öğretmenin verdiği yüzde (--v) */
+.pk .pk-y{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+.pk .pk-y.oneri{color:#77746a}
+.pk p{margin:3px 0 0;font-weight:700;font-size:13.5px;color:#55555d}
+.pk-acik{font-weight:700;color:#55555d;margin:-6px 0 14px}
+.pk-kaydir{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:6px 0 2px;padding:0;border:0;background:none;cursor:pointer;touch-action:pan-y}
+.pk-kaydir::-webkit-slider-runnable-track{height:14px;border-radius:99px;background:linear-gradient(90deg,#2b2b31 var(--t),#f2b705 var(--t),#f2b705 var(--v),#e6e2d6 var(--v))}
+.pk-kaydir::-moz-range-track{height:14px;border-radius:99px;background:linear-gradient(90deg,#2b2b31 var(--t),#f2b705 var(--t),#f2b705 var(--v),#e6e2d6 var(--v))}
+.pk-kaydir::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-8px;border-radius:50%;background:#fff;border:4px solid #2b2b31;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.pk-kaydir::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid #2b2b31}
+.pk-oneri{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff6d6;border-radius:12px;padding:10px 12px;margin-top:8px;font-weight:800;font-size:14px}
+.pk-oneri span{flex:1 1 200px}
+.pk-ders summary{cursor:pointer;font-weight:800;font-size:14px;padding:10px 0 4px}
+.pk-ders div{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:700;padding:4px 0;border-top:1px solid var(--cizgi)}
+.alan select{width:100%;font-size:17px;font-weight:700;padding:12px 14px;border:2px solid var(--cizgi);border-radius:13px;background:#faf9f5;min-height:50px}

@@ -246,17 +246,90 @@
           <h4>${esc(p.kime.join(', ') || '—')}</h4><p>${haftaAralik(p.hafta, iso((() => { const d = gn(p.hafta); d.setDate(d.getDate() + 6); return d; })()))} · ${esc(p.baslik)} · ${p.ogrenci} öğrenci</p></div>
           <span class="rozet ${p.sonuc ? 'iyi' : p.hafta > c.bugun ? 'orta' : ''}">${p.sonuc ? 'Kontrol edildi' : p.hafta > c.bugun ? 'Başlamadı' : 'Yayında'}</span></div>
           <div class="dugmeler">${p.gun ? `<button class="btn sari" data-pyaz="${esc(p.id)}">Yazdır</button><button class="btn sade" data-pkop="${esc(p.id)}">Kopyala</button>` : ''}${p.portal && !p.sonuc ? `<button class="btn sade" data-pduz="${esc(p.id)}">Düzenle</button>` : ''}${p.portal && !p.sonuc && (yon || p.kim === ben.kisi.ad) ? `<button class="btn sade" data-psil="${esc(p.id)}">Sil</button>` : ''}</div></div>`;
-      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Çalışma programları</h2><button class="btn sari" id="pyeni">Yeni program</button></div>
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Çalışma programları</h2><div class="dugmeler" style="margin:0"><button class="btn sari" id="pkon">Program kontrolü</button><button class="btn sade" id="pyeni">Yeni program</button></div></div>
         ${c.programlar.map(kart).join('') || '<div class="bos">Henüz program yok.</div>'}`;
       ic().onclick = async e => {
         const y = e.target.closest('[data-pyaz]'), k = e.target.closest('[data-pkop]'), d = e.target.closest('[data-pduz]'), s = e.target.closest('[data-psil]');
-        if (e.target.closest('#pyeni')) pbAc(c, null);
+        if (e.target.closest('#pkon')) pkCiz();
+        else if (e.target.closest('#pyeni')) pbAc(c, null);
         else if (y) pbYazdir([y.dataset.pyaz], y);
         else if (k) pbAc(c, {kopya: k.dataset.pkop});
         else if (d) pbAc(c, {duzenle: d.dataset.pduz});
         else if (s && await sor('Program silinsin mi?', 'Öğrenciler bu haftanın programını artık görmez.', 'Sil')) { try { await iste('prg_sil', {id: s.dataset.psil}); bildir('Silindi'); prgCiz(); } catch (h) { bildir(h.message, true); } }
       };
     } catch (h) { hataCiz(g, h); }
+  }
+  // ---- program kontrolü ----
+  // Koyu kısım = online test + soru havuzu (taban; sunucu da altına inmez). Öğretmen kitaplara bakıp sağa kaydırır; bırakınca kaydedilir.
+  const pkSecim = {hafta: '', grup: '', kalan: false};
+  async function pkCiz() {
+    gecerli++; window.scrollTo(0, 0);
+    const g = bekle();
+    let c;
+    try { c = await iste('prg_kontrol', {hafta: pkSecim.hafta}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const L = c.ogrenciler, bul = o => L.find(x => x.oid === o), gl = [...new Map(L.map(x => [x.grup, x.grupAd])).entries()];
+    if (!gl.some(x => x[0] === pkSecim.grup)) pkSecim.grup = '';
+    const sinif = () => L.filter(x => !pkSecim.grup || x.grup === pkSecim.grup);
+    const boya = (x, v) => `--t:${x.on}%;--v:${Math.max(v, x.on)}%`;
+    const satir = x => {
+      const v = typeof x.d === 'number' ? x.d : x.oto, bitti = x.d !== null, gel = x.d === 'gelmedi';
+      return `<div class="ogr pk${bitti ? '' : ' isaretsiz'}" id="pk-${x.oid}"><div class="ad"><span>${esc(x.ad)}</span><output class="pk-y${bitti ? '' : ' oneri'}">${gel ? 'Gelmedi' : '%' + v}</output></div>
+        <p>${esc(x.grupAd)}${x.bireysel ? ' · kişiye özel program' : ''} · ${bitti ? `Kontrol edildi${x.kim ? ` (${esc(x.kim)})` : ''}` : 'Kontrol edilmedi'}</p>
+        ${x.hedef ? `<p><b>Online %${x.on}</b> (${x.test + x.havuz}/${x.hedef} soru: testte ${x.test}, havuzda ${x.havuz})${x.kitap ? ` · <b>Kitap ödevi yaklaşık %${x.oto - x.on}</b> (~${x.kitap} soru)` : ''}</p>`
+          : '<p>Bu programda günlük soru sayısı yok; online yüzdesi hesaplanamaz.</p>'}
+        ${gel ? '' : `<input class="pk-kaydir" type="range" min="0" max="100" step="1" value="${v}" data-pk="${x.oid}" style="${boya(x, v)}" aria-label="${esc(x.ad)}: program yapma yüzdesi, en az ${x.on}">`}
+        ${x.oneri ? `<div class="pk-oneri"><span>Kontrolden sonra yeni kitap ödevi ya da online çalışma işlendi (yaklaşık +%${x.oneri - x.d}). Kontrolde saymadıysanız ekleyin.</span><button class="btn sari kucuk" data-pko="${x.oid}" data-v="${x.oneri}">%${x.oneri} yap</button>${x.d < x.on ? '' : `<button class="btn sade kucuk" data-pko="${x.oid}" data-v="${x.d}">%${x.d} kalsın</button>`}</div>` : ''}
+        ${x.dersler.length ? `<details class="pk-ders"><summary>Ders ders</summary>${x.dersler.map(d => `<div><b>${esc(d.ad)}</b><span>${d.online}${d.kitap ? ` + ~${d.kitap} kitap` : ''} / ${d.hedef}</span></div>`).join('')}</details>` : ''}
+        <div class="dugmeler">${bitti ? `<button class="btn sade kucuk" data-pkd="${x.oid}" data-v="geri">Geri al</button>` : `<button class="btn sari kucuk" data-pkd="${x.oid}" data-v="onay"><span>%${v}</span> onayla</button><button class="btn sade kucuk" data-pkd="${x.oid}" data-v="gelmedi">Gelmedi</button>`}</div></div>`;
+    };
+    const sayac = () => { const s = sinif(); el('pks').textContent = `${s.filter(x => x.d !== null).length}/${s.length} öğrenci kontrol edildi`; };
+    const liste = () => {
+      const s = sinif(), l = s.filter(x => !pkSecim.kalan || x.d === null || x.oneri);
+      sayac();
+      el('pkg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === pkSecim.grup));
+      el('pkk').setAttribute('aria-pressed', pkSecim.kalan);
+      el('pkl').innerHTML = l.map(satir).join('') || `<div class="bos">${s.length ? 'Kontrol bekleyen öğrenci kalmadı.' : 'Bu hafta programı olan öğrenci yok.'}</div>`;
+    };
+    ic().innerHTML = `<button class="geri" id="geri">‹ Çalışma programları</button><h2 class="bas">Program kontrolü</h2>
+      <p class="pk-acik">Online test ve soru havuzu programdan kendiliğinden düşer: çubuğun koyu kısmı, altına inilemez. Öğrencinin kitaplarına bakıp çubuğu sağa kaydırın; bırakınca kaydedilir.</p>
+      ${c.haftalar.length ? `<div class="alan"><label for="pkh">Hafta</label><select id="pkh">${c.haftalar.map(h => `<option value="${h.t}"${h.t === c.hafta ? ' selected' : ''}>${haftaAralik(h.t, h.son)}</option>`).join('')}</select></div>` : ''}
+      <div class="secim" id="pkg"><button type="button" data-g="">Hepsi</button>${gl.map(x => `<button type="button" data-g="${esc(x[0])}">${esc(x[1])}</button>`).join('')}</div>
+      <div class="satir" style="align-items:center;margin:14px 0"><b id="pks" aria-live="polite"></b><div class="secim"><button type="button" id="pkk">Yalnız kalanlar</button></div></div><div id="pkl"></div>`;
+    liste();
+    const yenile = x => {
+      const e = el('pk-' + x.oid); if (!e) return sayac();
+      const acik = !!e.querySelector('details[open]');
+      e.outerHTML = satir(x);
+      const d = el('pk-' + x.oid).querySelector('details'); if (d) d.open = acik;
+      sayac();
+    };
+    let sira = Promise.resolve();
+    const kaydet = (oid, d) => { sira = sira.then(async () => {
+      try {
+        const r = await iste('prg_kontrol_yaz', {hafta: c.hafta, oid, d});
+        if (g !== gecerli) return;
+        Object.assign(bul(oid), r.ogrenci);
+        bildir(r.yukseltildi ? `Online yüzdesi %${r.ogrenci.on}; altına inilemez` : d === null ? 'Geri alındı' : 'Kaydedildi');
+      } catch (h) { if (g !== gecerli) return; bildir(h.message, true); }
+      yenile(bul(oid));
+    }); };
+    if (el('pkh')) el('pkh').onchange = e => { pkSecim.hafta = e.target.value; pkCiz(); };
+    el('pkl').oninput = e => {
+      const r = e.target.closest('[data-pk]'); if (!r) return;
+      const x = bul(r.dataset.pk), k = r.closest('.pk'), y = k.querySelector('.pk-y'), o = k.querySelector('[data-v=onay] span');
+      if (+r.value < x.on) r.value = x.on;
+      r.style.cssText = boya(x, +r.value); y.textContent = '%' + r.value; y.classList.remove('oneri'); if (o) o.textContent = '%' + r.value;
+    };
+    el('pkl').onchange = e => { const r = e.target.closest('[data-pk]'); if (r) kaydet(r.dataset.pk, Math.max(+r.value, bul(r.dataset.pk).on)); };
+    ic().onclick = e => {
+      const s = e.target.closest('[data-g]'), o = e.target.closest('[data-pko]'), d = e.target.closest('[data-pkd]');
+      if (e.target.closest('#geri')) return prgCiz();
+      if (e.target.closest('#pkk')) { pkSecim.kalan = !pkSecim.kalan; liste(); }
+      else if (s) { pkSecim.grup = s.dataset.g; liste(); }
+      else if (o) kaydet(o.dataset.pko, +o.dataset.v);
+      else if (d) { const v = d.dataset.v; kaydet(d.dataset.pkd, v === 'geri' ? null : v === 'gelmedi' ? v : +el('pk-' + d.dataset.pkd).querySelector('[data-pk]').value); }
+    };
   }
   // yazdırma: her öğrenci için hafta hafta sayfa, hepsi tek belgede (tarayıcının "PDF olarak kaydet"i tek PDF yapar)
   async function pbYazdir(idler, dugme) {

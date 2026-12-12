@@ -129,7 +129,7 @@ function prg_gun_temizle($bas, $raw) {
     }
     return $gunler;
 }
-if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_sil', 'prg_yazdir'], true)) {
+if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_sil', 'prg_yazdir', 'prg_kontrol', 'prg_kontrol_yaz'], true)) {
     if (!rol($ben, 'rehberlik') && !rol($ben, 'yonetim')) pdur('Bu bölüm rehberlik içindir.', 403);
     $kd = odev_klasor();
     $ogrler = portal_ogrenciler();
@@ -152,6 +152,55 @@ if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_s
         foreach ($gruplar as $gr => $n) $gl[] = ['grup' => (string)$gr, 'ad' => grup_adi($gr), 'sayi' => $n, 'sinif' => grup_sinifi($gr)];
         usort($gl, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
         cevap(['ok' => true, 'programlar' => array_slice($l, 0, 80), 'gruplar' => $gl, 'bugun' => date('Y-m-d')]);
+    }
+    // Program kontrolü: hafta hafta, öğrenci öğrenci. Öğrencinin O HAFTAKİ geçerli programı (kişiye özel olan sınıfınkinin yerine geçer).
+    // Taban (on): online test + soru havuzu; sonuç bunun altına kaydedilemez. Kitap ödevi payı yalnız öneridir.
+    if ($islem === 'prg_kontrol' || $islem === 'prg_kontrol_yaz') {
+        $bugun = date('Y-m-d');
+        $yaz = $islem === 'prg_kontrol_yaz';
+        $kilit = $yaz ? kilitle() : true;
+        if (!$kilit) pdur('Kaydedilemedi.', 503);
+        $od = dosya_json('odevler.json')['odevler'] ?? [];
+        $hl = [];
+        foreach ($od as $o) if (($o['tur'] ?? '') === 'program' && tarih_mi($o['hafta'] ?? '') && $o['hafta'] <= $bugun) $hl[$o['hafta']] = 1;
+        $hl = array_map('strval', array_keys($hl)); rsort($hl); $hl = array_slice($hl, 0, 10);
+        $hf = (string)($g['hafta'] ?? '');
+        $onb = [];
+        $satir = function ($o) use ($od, &$hf, &$onb, $adlar) {
+            $d = program_durumu($o['oid'], $o['grup'] ?? '', $hf, $od, $onb);
+            if (!$d) return null;
+            $iz = program_iz_son($d['id'], $o['oid'], $onb);
+            unset($d['idler']);
+            return ['oid' => $o['oid'], 'ad' => $o['ad'], 'grup' => $o['grup'] ?? '', 'grupAd' => !empty($o['grup']) ? grup_adi($o['grup']) : 'Sınıfsız',
+                    'oneri' => program_oneri($d['d'], $iz, $d['on'], $d['oto']), 'kim' => $d['d'] !== null && $iz ? ($adlar[$iz['kim']] ?? '') : ''] + $d;
+        };
+        if ($yaz) {                                                    // {hafta, oid, d: 0..100 | "gelmedi" | null (geri al)}
+            $d = $g['d'] ?? null; $ogr = null;
+            foreach ($ogrler as $o) if (($o['oid'] ?? '') === ($g['oid'] ?? '-')) $ogr = $o;
+            if (!$ogr || !in_array($hf, $hl, true) || !($d === null || $d === 'gelmedi' || (is_int($d) && $d >= 0 && $d <= 100))) pdur('Geçersiz istek.');
+            $pd = program_durumu($ogr['oid'], $ogr['grup'] ?? '', $hf, $od, $onb);
+            if (!$pd) pdur('Bu öğrencinin o hafta programı yok.', 404);
+            $yuk = is_int($d) && $d < $pd['on'];
+            if ($yuk) $d = $pd['on'];
+            foreach ($d === null ? $pd['idler'] : [$pd['id']] as $id) {
+                $s = dosya_json('program/' . $id . '.json');
+                if ($d === null && !array_key_exists($ogr['oid'], $s)) continue;
+                if ($d === null) unset($s[$ogr['oid']]); else $s[$ogr['oid']] = $d;
+                if ($s) dosya_yaz('program/' . $id . '.json', $s); else @unlink($kd . '/program/' . $id . '.json');
+                program_iz_yaz($id, [['z' => date('c'), 'kim' => $ben['pid'], 'oid' => $ogr['oid'], 'd' => $d, 'on' => $pd['on'], 'oto' => $pd['oto']]]);
+            }
+            $onb = [];
+            cevap(['ok' => true, 'ogrenci' => $satir($ogr), 'yukseltildi' => $yuk]);
+        }
+        if (!in_array($hf, $hl, true)) {                               // varsayılan: kontrol zamanı gelmiş (en az 4 gündür süren ya da biten) en yeni hafta
+            $hf = $hl[0] ?? '';
+            foreach ($hl as $x) if ($x <= date('Y-m-d', strtotime('-4 days'))) { $hf = $x; break; }
+        }
+        $l = [];
+        if ($hf !== '') foreach ($ogrler as $o) if (!empty($o['oid']) && ($x = $satir($o))) $l[] = $x;
+        $sr = []; foreach ($gruplar as $gr => $_) foreach (array_keys(grup_listesi((string)$gr)) as $i => $oid) $sr[$oid] = $i;
+        usort($l, function ($a, $b) use ($sr) { return strnatcmp($a['grupAd'], $b['grupAd']) ?: (($sr[$a['oid']] ?? 0) <=> ($sr[$b['oid']] ?? 0)); });
+        cevap(['ok' => true, 'hafta' => $hf, 'haftalar' => array_map(function ($x) { return ['t' => $x, 'son' => hafta_sonu($x)]; }, $hl), 'ogrenciler' => $l, 'bugun' => $bugun]);
     }
     if ($islem === 'prg_ogrenci') {
         $gr = metni($g['grup'] ?? '', 60);

@@ -514,3 +514,169 @@ function ogrenci_yildizlari($oid, $grup, array $odevler, array &$onb = []) {
     $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
     return array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
 }
+
+// ---- çalışma programı hesabı (program kontrolü) ----
+// Öğrencinin havuzda cevapladığı sorular: gün + ders + konu olarak (eski kayıtta ders/konu yoksa havuzdan okunur)
+function havuz_calismasi(array $hy, $bas) {
+    static $hvBilgi = [];
+    $hk = [];
+    foreach ($hy as $a => $r) {
+        $t = substr((string)($r['z'] ?? ''), 0, 10);
+        if ($t < $bas) continue;
+        [$hid, $no] = array_pad(explode(':', (string)$a, 2), 2, '');
+        if (!isset($r['dr'])) {
+            if (!isset($hvBilgi[$hid])) { $hh = json_oku(odev_klasor() . '/havuz/' . $hid . '.json', null); $m = []; if (is_array($hh)) foreach ($hh['konular'] ?? [] as $kn) foreach ($kn['sorular'] as $s) $m[$s['no']] = $kn['ad']; $hvBilgi[$hid] = ['ders' => $hh['ders'] ?? '', 'konu' => $m]; }
+            $r['dr'] = $hvBilgi[$hid]['ders']; $r['kn'] = $hvBilgi[$hid]['konu'][$no] ?? '';
+        }
+        $kk = $t . '|' . $r['dr'] . '|' . ($r['kn'] ?? '');
+        $hk[$kk] = ($hk[$kk] ?? 0) + 1;
+    }
+    $l = [];
+    foreach ($hk as $kk => $n) { [$t, $dr, $kn] = explode('|', $kk, 3); $l[] = ['t' => $t, 'ders' => $dr, 'konu' => $kn, 'n' => $n, 'kaynak' => 'havuz']; }
+    return $l;
+}
+// Sunucuda mbstring yok: Türkçe küçültme elle
+function tr_kucuk($s) {
+    return strtolower(strtr((string)$s, ['İ' => 'i', 'I' => 'ı', 'Ç' => 'ç', 'Ğ' => 'ğ', 'Ö' => 'ö', 'Ş' => 'ş', 'Ü' => 'ü', "i\u{307}" => 'i']));
+}
+// odev.js dersKok / paragrafMi ile AYNI kural; biri değişirse diğeri de değişmeli
+function program_ders_kok($d) {
+    $d = tr_kucuk($d);
+    if (preg_match('/ink[ıi]lap|atatürk|^t\.?\s?c\b/u', $d)) return 'inkılap';
+    if (strpos($d, 'matematik') !== false) return 'matematik';
+    foreach (['paragraf', 'türkçe', 'fen', 'sosyal', 'ingilizce', 'din'] as $x) if (strpos($d, $x) === 0) return $x;
+    return '';
+}
+function paragraf_mi($d, $k) { return (bool)preg_match('/paragraf|okuduğunu anlama|okuma/u', tr_kucuk($d . ' ' . $k)); }
+
+// Çözülen soruları program günlerinin satırlarına yerleştirir; odev.js dusumTum() ile AYNI kural (öğrencinin gördüğü "kaldı" sayıları).
+// $programlar: [{hafta, gunler}] yeniden eskiye sıralı (aynı gün iki programdaysa ilki geçerli); $calisma: odev-api liste'deki biçim.
+// Dönen: [gün => ['h' => hafta, 'sat' => [['ad','kok','hedef','test','havuz','kitap'], …]]]
+function program_dusum(array $programlar, array $calisma, $bugun) {
+    $G = []; $hafta = [];
+    foreach ($programlar as $p) foreach ($p['gunler'] as $t => $v) {
+        if (isset($G[$t])) continue;
+        $sat = [];
+        foreach ($v['isler'] ?? [] as $x) if ((int)($x['soru'] ?? 0) > 0) $sat[] = ['ad' => $x['ders'], 'kok' => program_ders_kok($x['ders']), 'hedef' => (int)$x['soru'], 'test' => 0, 'havuz' => 0, 'kitap' => 0];
+        $G[$t] = ['h' => $p['hafta'], 'sat' => $sat];
+    }
+    foreach ($programlar as $p) {
+        $l = array_map('strval', array_keys($p['gunler'])); sort($l);
+        foreach ($l as $t) if (!isset($hafta[$t])) $hafta[$t] = $l;
+    }
+    $koy = function ($t, $c, $n) use (&$G) {                     // t gününde c'nin derslerine en çok n soru; yerleşeni döndürür
+        $kal = $n;
+        foreach (array_filter([paragraf_mi($c['ders'], $c['konu']) ? 'paragraf' : '', program_ders_kok($c['ders'])], 'strlen') as $kok) {
+            foreach ($G[$t]['sat'] as &$s) {
+                if ($s['kok'] !== $kok) continue;
+                $al = min($s['hedef'] - $s['test'] - $s['havuz'] - $s['kitap'], $kal);
+                if ($al > 0) { $s[$c['kaynak']] += $al; $kal -= $al; }
+            }
+            unset($s);
+            if ($kal <= 0) break;
+        }
+        return $n - $kal;
+    };
+    $kalan = [];
+    foreach ($calisma as $c) if ($c['kaynak'] !== 'kitap' && isset($G[$c['t']])) $kalan[] = [$c, $c['n'] - $koy($c['t'], $c, $c['n'])];
+    foreach ($kalan as [$c, $kal]) {
+        $l = $hafta[$c['t']] ?? [];
+        $once = array_reverse(array_filter($l, function ($t) use ($c) { return $t < $c['t']; }));
+        $sonra = array_filter($l, function ($t) use ($c) { return $t > $c['t']; });
+        foreach (array_merge($once, $sonra) as $t) { if ($kal <= 0) break; $kal -= $koy($t, $c, $kal); }
+    }
+    $tum = array_map('strval', array_keys($G)); sort($tum);
+    foreach ($calisma as $c) {
+        if ($c['kaynak'] !== 'kitap') continue;
+        $gunler = array_values(array_filter($tum, function ($t) use ($c, $bugun) { return $t >= $c['bas'] && $t < $c['bit'] && $t <= $bugun; }));
+        if (!$gunler) $gunler = array_values(array_filter($tum, function ($t) use ($c, $bugun) { return $t >= $c['bas'] && $t <= $c['bit'] && $t <= $bugun; }));
+        $kal = $c['n'];
+        foreach ($gunler as $j => $t) if ($kal > 0) $kal -= $koy($t, $c, (int)ceil($kal / (count($gunler) - $j)));
+        foreach ($gunler as $t) if ($kal > 0) $kal -= $koy($t, $c, $kal);
+    }
+    return $G;
+}
+
+// Öğrencinin $hafta'da başlayan programının durumu; programı yoksa null.
+//   id: geçerli program (kişiye özel olan grup programının yerine geçer) · idler: o haftanın bütün programları · d: kayıtlı sonuç
+//   on: yalnız online test + havuz yüzdesi (TABAN: sonuç bunun altına inemez) · oto: kontrol edilmiş kitap ödevleri de (tahmini) eklenince
+// $onb: çok öğrenci hesaplanırken ortak dosyalar bir kez okunsun.
+function program_durumu($oid, $grup, $hafta, array $odevler, array &$onb) {
+    $k = odev_klasor(); $bugun = date('Y-m-d');
+    $oku = function ($yol) use (&$onb) { if (!array_key_exists($yol, $onb)) $onb[$yol] = json_oku($yol, []); return is_array($onb[$yol]) ? $onb[$yol] : []; };
+    $pl = []; $haftaninki = [];
+    foreach ($odevler as $id => $o) {
+        $id = (string)$id;
+        if (($o['tur'] ?? '') !== 'program' || ($o['verildi'] ?? '') > $bugun) continue;
+        $d = $oku($k . '/program/' . $id . '.json')[$oid] ?? null;
+        if ($d === null && !program_sahibi($o, $oid, $grup)) continue;
+        $pl[] = ['id' => $id, 'hafta' => $o['hafta'] ?? '', 'bireysel' => !empty($o['bireysel']), 'baslik' => $o['baslik'] ?? '', 'd' => $d];
+        if (($o['hafta'] ?? '') === $hafta) $haftaninki[] = $id;
+    }
+    if (!$haftaninki) return null;
+    $ozel = [];
+    foreach ($pl as $i => $x) if ($x['bireysel']) $ozel[$x['hafta']] = $i;
+    foreach ($pl as $i => $x) {
+        if ($x['bireysel'] || !isset($ozel[$x['hafta']])) continue;
+        if ($pl[$ozel[$x['hafta']]]['d'] === null) $pl[$ozel[$x['hafta']]]['d'] = $x['d'];
+        unset($pl[$i]);
+    }
+    usort($pl, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
+    $bu = null;
+    foreach ($pl as &$p) { $p['gunler'] = $oku($k . '/programgun/' . $p['id'] . '.json'); if (!$bu && $p['hafta'] === $hafta) $bu = $p; }
+    unset($p);
+    // Önceki 3 hafta da okunur: iki haftaya yayılan kitap ödevinin payı önceki haftanın doluluğuna bağlı
+    $alt = date('Y-m-d', strtotime($hafta . ' -21 days')); $son = hafta_sonu($hafta);
+    $calisma = []; $kitap = [];
+    foreach ($odevler as $id => $o) {
+        $tur = $o['tur'] ?? '';
+        if ($tur === 'kitap') {
+            $d = $oku($k . '/kitap/' . $id . '.json')[$oid] ?? null;
+            if (($d !== 'yapti' && $d !== 'yarim') || !tarih_mi($o['verildi'] ?? '')) continue;
+            $n = kitap_soru_tahmini(($o['bolum'] ?? '') . ' ' . ($o['not'] ?? ''));
+            $kitap[] = ['kaynak' => 'kitap', 'bas' => $o['verildi'], 'bit' => $o['kontrol'] ?? '', 'ders' => $o['ders'] ?? '', 'konu' => ($o['bolum'] ?? '') . ' ' . ($o['kitap'] ?? ''), 'n' => $d === 'yarim' ? (int)ceil($n / 2) : $n];
+        } elseif ($tur === 'online') {
+            if (($o['verildi'] ?? '') > $son || substr((string)($o['bitis'] ?? ''), 0, 10) < $alt) continue;
+            $y = json_oku(yanit_yolu($id, $oid), []);
+            if (empty($y['gonderildi'])) continue;
+            $n = (int)($y['dogru'] ?? 0) + (int)($y['yarim'] ?? 0) + (int)($y['yanlis'] ?? 0) + (int)($y['bekliyor'] ?? 0);
+            if ($n) $calisma[] = ['t' => substr($y['gonderildi'], 0, 10), 'ders' => $o['ders'] ?? '', 'konu' => $o['baslik'] ?? '', 'n' => $n, 'kaynak' => 'test'];
+        }
+    }
+    $hy = json_oku(havuz_yanit_yolu($oid), []);
+    $calisma = array_merge($calisma, havuz_calismasi(is_array($hy) ? $hy : [], $alt), $kitap);
+    $top = ['hedef' => 0, 'test' => 0, 'havuz' => 0, 'kitap' => 0]; $ders = [];
+    foreach (program_dusum($pl, $calisma, $bugun) as $g) {
+        if ($g['h'] !== $hafta) continue;
+        foreach ($g['sat'] as $s) {
+            foreach ($top as $a => $_) $top[$a] += $s[$a];
+            $v = $ders[$s['ad']] ?? ['ad' => $s['ad'], 'hedef' => 0, 'online' => 0, 'kitap' => 0];
+            $v['hedef'] += $s['hedef']; $v['online'] += $s['test'] + $s['havuz']; $v['kitap'] += $s['kitap'];
+            $ders[$s['ad']] = $v;
+        }
+    }
+    $yz = function ($n) use ($top) { return $top['hedef'] ? (int)floor($n * 100 / $top['hedef']) : 0; };
+    return ['id' => $bu['id'], 'idler' => $haftaninki, 'bireysel' => $bu['bireysel'], 'baslik' => $bu['baslik'], 'd' => $bu['d']] + $top
+         + ['on' => $yz($top['test'] + $top['havuz']), 'oto' => $yz($top['test'] + $top['havuz'] + $top['kitap']), 'dersler' => array_values($ders)];
+}
+
+// Kontrol izi: program-iz/<program>.json [{z, kim, oid, d, on, oto}] ; öğrencinin son satırı, kontrol anındaki portal yüzdesini tutar.
+function program_iz_son($id, $oid, array &$onb) {
+    $yol = odev_klasor() . '/program-iz/' . $id . '.json';
+    if (!array_key_exists($yol, $onb)) $onb[$yol] = json_oku($yol, []);
+    $s = null;
+    foreach (is_array($onb[$yol]) ? $onb[$yol] : [] as $x) if (($x['oid'] ?? '') === $oid) $s = $x;
+    return $s;
+}
+function program_iz_yaz($id, array $satirlar) {
+    $yol = odev_klasor() . '/program-iz/' . $id . '.json';
+    $l = json_oku($yol, []);
+    return json_yaz($yol, array_slice(array_merge(is_array($l) ? $l : [], $satirlar), -600));
+}
+// Kontrolden SONRA işaretlenen kitap ödevi / çözülen soru varsa önerilen yeni yüzde (yoksa null). Kendiliğinden uygulanmaz.
+// Öğretmen o kitabı kontrolde zaten saymış olabilir; bunu yalnız o bilir: uyarıda "yap" ya da "kalsın"ı seçer, seçince uyarı kapanır.
+function program_oneri($d, $iz, $on, $oto) {
+    if (!is_int($d) || !$iz || !isset($iz['oto'])) return null;
+    $y = min(100, max($d, $on, $d + $oto - (int)$iz['oto']));
+    return $y > $d ? $y : null;
+}

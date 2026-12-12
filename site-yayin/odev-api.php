@@ -287,19 +287,7 @@ if ($islem === 'liste') {
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
     $hy = json_oku(havuz_yanit_yolu($oid), []);
     // soru havuzunda cevaplanan sorular gün + ders + konu olarak (eski kayıtta ders/konu yoksa havuzdan bir kez okunur)
-    $hk = []; $hvBilgi = [];
-    foreach (is_array($hy) ? $hy : [] as $a => $r) {
-        $t = substr((string)($r['z'] ?? ''), 0, 10);
-        if ($t < $calismaBas) continue;
-        [$hid, $no] = array_pad(explode(':', (string)$a, 2), 2, '');
-        if (!isset($r['dr'])) {
-            if (!isset($hvBilgi[$hid])) { $hh = json_oku($k . '/havuz/' . $hid . '.json', null); $m = []; if (is_array($hh)) foreach ($hh['konular'] ?? [] as $kn) foreach ($kn['sorular'] as $s) $m[$s['no']] = $kn['ad']; $hvBilgi[$hid] = ['ders' => $hh['ders'] ?? '', 'konu' => $m]; }
-            $r['dr'] = $hvBilgi[$hid]['ders']; $r['kn'] = $hvBilgi[$hid]['konu'][$no] ?? '';
-        }
-        $kk = $t . '|' . $r['dr'] . '|' . $r['kn'];
-        $hk[$kk] = ($hk[$kk] ?? 0) + 1;
-    }
-    foreach ($hk as $kk => $n) { [$t, $dr, $kn] = explode('|', $kk, 3); $calisma[] = ['t' => $t, 'ders' => $dr, 'konu' => $kn, 'n' => $n, 'kaynak' => 'havuz']; }
+    $calisma = array_merge($calisma, havuz_calismasi(is_array($hy) ? $hy : [], $calismaBas));
     $yildiz = ogrenci_yildizlari($oid, $grup, $odevler);     // _odev-ortak.php: yönetimin yıldız listesiyle aynı hesap
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
     tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
