@@ -79,6 +79,7 @@
     if (r.includes('yonetim')) s.push(['eksik', 'Eksik Ödevler']);
     if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['analiz', 'Deneme Analizi']);
     if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['etut', 'Etütler']);
+    if (ben.ozd) s.push(['ozel', 'Özel Dersler']);
     if (r.includes('rehberlik') || r.includes('yonetim')) s.push(['prg', 'Çalışma Programı']);
     if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
     if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
@@ -112,7 +113,7 @@
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
@@ -156,7 +157,9 @@
       const hv = ben.havuz ? (await iste('havuz_liste')).havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
       const an = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('analiz').catch(() => null) : null;
       const et = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('etut_liste').catch(() => null) : null;
+      const oz = ben.ozd ? await iste('ozd_liste').catch(() => null) : null;
       if (g !== gecerli) return;
+      const ozB = oz ? oz.bekleyen.filter(x => !x.sonra).length : 0, ozV = oz && oz.yonetim ? oz.ogrenciler.filter(o => o.hesap.vade).length : 0;
       const etB = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih === ben.bugun && (x.benim || et.planlar)) : [], etBek = et && et.planlar ? et.etutler.filter(x => x.durum === 'bekliyor').length : 0;
       const etY = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih < ben.bugun && x.tarih >= gunEk(ben.bugun, -14) && x.benim && x.ogr.some(o => !o.d)).length : 0;
       const bek = k.odevler.filter(o => o.kontrol <= k.bugun && o.isaretli < o.ogrenci && (o.benim || !ben.kisi.roller.includes('yonetim')));
@@ -166,6 +169,7 @@
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
         ${etB.length || etBek || etY ? `<div class="kart"><h4>Etütler</h4>${etB.map(x => `<p><b>${nokta(x.bas)} – ${nokta(x.bit)}</b> · ${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''} · ${esc(x.ogr.map(o => o.ad).join(', '))}${x.benim ? '' : ` · ${esc(x.hocaAd)}`}</p>`).join('')}${etBek ? `<p>${etBek} etüt isteği gün bekliyor</p>` : ''}${etY ? `<p>${etY} etüdünüzün yoklaması bekliyor</p>` : ''}<div class="dugmeler"><button class="btn ${etBek || etY ? 'sari' : 'sade'}" data-git="etut">Etütlere git</button></div></div>` : ''}
+        ${ozB || ozV ? `<div class="kart"><h4>Özel dersler</h4>${ozB ? `<p>${ozB} ders işaretlenmeyi bekliyor</p>` : ''}${ozV ? `<p>${ozV} öğrencinin ödeme zamanı geldi</p>` : ''}<div class="dugmeler"><button class="btn sari" data-git="ozel">Özel derslere git</button></div></div>` : ''}
         ${an && an.bekleyen ? `<div class="kart" style="border-color:#d2493c"><h4>Deneme analizi: ${an.bekleyen} konu önlem bekliyor</h4><p>${esc(an.kartlar.filter(k => !k.onlem && k.ogrenciler.length).slice(0, 3).map(k => `${k.grupAd} ${k.konu}`).join(' · '))}</p><div class="dugmeler"><button class="btn sari" data-git="analiz">Analize git</button></div></div>` : ''}
         ${oy.map(onayKart).join('')}
         ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
@@ -755,6 +759,263 @@
       if ((b = t('[data-sb]'))) { f.bas = b.dataset.sb; f.bit = dks(sdk(f.bas) + f.sure); return alt(); }
     };
     ust(); bosGetir();
+  }
+
+  // ---------------- özel dersler ----------------
+  // Öğretmen yalnız kendi derslerini işaretler; öğrenci kaydı, ödeme ve öğretmen hesabı yönetimindir.
+  const OZ_DERS = ['Matematik', 'Türkçe', 'Fen Bilimleri', 'Sosyal Bilgiler', 'İngilizce', 'Yeni Nesil Matematik', 'Türk Dili ve Edebiyatı', 'Geometri', 'Fizik', 'Kimya', 'Biyoloji'];
+  const OZ_SINIF = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'Mezun'];
+  const OZ_D = {yapildi: ['Yapıldı', 'iyi'], gelmedi: ['Gelmedi', 'kotu'], olmadi: ['Ders olmadı', 'orta']};
+  const tl = n => `${Math.abs(n).toLocaleString('tr-TR')} TL`;
+  const ozSinif = s => /^\d+$/.test(s) ? s + '. sınıf' : s;
+  const ozGun = t => `${gn(t).getDate()} ${AY[gn(t).getMonth()]}${t.slice(0, 4) !== ben.bugun.slice(0, 4) ? ' ' + t.slice(0, 4) : ''}`;
+  const ozTel = t => t ? `0${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6, 8)} ${t.slice(8)}` : '';
+  const ozSayi = s => { const r = String(s).replace(/[.\s]|TL/gi, ''); return /^-?\d+$/.test(r) ? +r : null; };
+  const ozSaatler = p => p.saatler.map(s => `${GUN[s.g]} ${nokta(s.saat)}${s.adet > 1 ? ` (${s.adet} ders)` : ''}`).join(', ') || 'Haftalık saati yok';
+  const ozBorc = h => h.borc > 0 ? `<span class="rozet ${h.vade ? 'kotu' : 'orta'}">Borç ${tl(h.borc)}</span>` : h.vade ? '<span class="rozet kotu">Yeni ödeme zamanı</span>' : h.borc < 0 ? `<span class="rozet iyi">Peşin ${tl(h.borc)}</span>` : '<span class="rozet iyi">Borcu yok</span>';
+  const ozKutu = (d, id, v, ek = '') => `<div class="alan"><label for="${id}">${d}</label><input type="text" id="${id}" autocomplete="off" value="${esc(v)}" ${ek}></div>`;
+  const ozDg = (a, v, t, s) => `<button type="button" data-${a}="${esc(v)}" aria-pressed="${s}">${t}</button>`;
+  let ozBol = 'ders', ozHoca = '';
+
+  // küçük form penceresi: kaydet() true dönerse kapanır
+  function ozPencere(html, dugme, kaydet, tik) {
+    pencere.innerHTML = `${html}<p class="uyari" id="ozu" role="alert"></p><div class="dugmeler"><button class="btn sari" id="ozk">${esc(dugme)}</button><button class="btn sade" id="ozv">Vazgeç</button></div>`;
+    pencere.onclick = async e => {
+      if (e.target.closest('#ozv')) return pencere.close();
+      if (tik && await tik(e)) return;
+      if (!e.target.closest('#ozk') || el('ozk').disabled) return;
+      el('ozu').textContent = ''; el('ozk').disabled = true;
+      try { if (await kaydet(m => { el('ozu').textContent = m; return false; })) return pencere.close(); } catch (h) { if (el('ozu')) el('ozu').textContent = h.message; }
+      if (el('ozk')) el('ozk').disabled = false;
+    };
+    pencere.addEventListener('close', () => { pencere.onclick = null; }, {once: true});
+    pencere.showModal();
+  }
+  const ozSec = (kap, anahtar) => e => { const b = e.target.closest(`[data-${anahtar}]`); if (!b) return false; kap[anahtar] = b.dataset[anahtar]; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); return true; };
+
+  // k: düzeltilecek kayıt ya da null (haftalık saat dışında yapılan ders)
+  function ozDersPencere(c, k, sonra) {
+    const f = {d: k ? k.d : 'yapildi', n: String(k ? k.adet : 1)};
+    const pl = c.ogrenciler.filter(o => !o.bitti).flatMap(o => o.planlar.map(p => ({o, p})));
+    if (!k && !pl.length) return bildir('Önce öğrenciyi kaydedin.', true);
+    ozPencere(`<h2>${k ? esc(k.ad) : 'Başka gün yapılan ders'}</h2><p>${k ? `${esc(k.ders)} · ${tarih(k.tarih)}` : 'Telafi ya da haftalık saat dışında yapılan dersi buradan ekleyin.'}</p>
+      <div class="oz-form">${k ? `<div class="alan"><span class="et">Durum</span><div class="secim">${Object.entries(OZ_D).map(x => ozDg('d', x[0], x[1][0], x[0] === f.d)).join('')}</div></div>`
+        : `<div class="alan"><label for="ozo">Öğrenci ve ders</label><select id="ozo"><option value="">Seçin</option>${pl.map((x, i) => `<option value="${i}">${esc(x.o.ad)} · ${esc(x.p.ders)}${c.yonetim ? ` · ${esc(x.p.hocaAd)}` : ''}</option>`).join('')}</select></div>`}
+      ${k && k.slot ? '' : `<div class="alan"><label for="ozt">Gün</label><input type="date" id="ozt" max="${c.bugun}" value="${k ? k.tarih : c.bugun}"></div>`}
+      <div class="alan"><label for="ozs">Başlama saati</label><input type="time" id="ozs" value="${k ? k.saat : ''}"></div>
+      <div class="alan"><span class="et">Kaç ders yapıldı? (1 ders ${c.dk} dk)</span><div class="secim">${['1', '2', '3', '4'].map(x => ozDg('n', x, x, x === f.n)).join('')}</div></div>
+      <label class="oz-onay"><input type="checkbox" id="oztl"${!k || k.telafi ? ' checked' : ''}> Telafi dersi</label>
+      ${c.yonetim && k ? `<label class="oz-onay"><input type="checkbox" id="ozuc"${k.ucretli ? ' checked' : ''}> Öğrenciden ücret alınsın</label>` : ''}
+      ${ozKutu('Not', 'oznt', k ? k.not : '', 'maxlength="200"')}</div>${k ? '<button type="button" class="oz-link" id="ozkal">İşareti kaldır</button>' : ''}`, 'Kaydet', async u => {
+      const x = k ? null : pl[+el('ozo').value];
+      if (!k && (el('ozo').value === '' || !x)) return u('Öğrenciyi seçin.');
+      if (!el('ozs').value) return u('Başlama saatini yazın.');
+      const uc = el('ozuc') ? el('ozuc').checked : null;
+      await iste('ozd_isaretle', {...(k ? {id: k.id} : {o: x.o.id, plan: x.p.id}), tarih: el('ozt') ? el('ozt').value : k.tarih, saat: el('ozs').value, adet: +f.n, d: f.d, telafi: el('oztl').checked, not: el('oznt').value.trim(), ...(uc === null ? {} : {ucretli: uc})});
+      sonra('Kaydedildi'); return true;
+    }, async e => {
+      if (e.target.closest('#ozkal')) { try { await iste('ozd_kayit_sil', {id: k.id}); pencere.close(); sonra('İşaret kaldırıldı'); } catch (h) { el('ozu').textContent = h.message; } return true; }
+      // durum değişince ücret kutusu da uygun hâle gelir (yönetim isterse değiştirir)
+      if (ozSec(f, 'd')(e)) { if (el('ozuc')) el('ozuc').checked = f.d === 'yapildi'; return true; }
+      return ozSec(f, 'n')(e);
+    });
+  }
+  function ozOdemePencere(c, o, sonra) {
+    const f = {y: ''}, h = o.hesap;
+    ozPencere(`<h2>Ödeme al</h2><p>${esc(o.ad)} · ${h.borc > 0 ? `Borç ${tl(h.borc)}` : h.borc < 0 ? `Peşin ${tl(h.borc)}` : 'Borcu yok'}${h.dort ? ` · 4 haftalık ${tl(h.dort)}` : ''}</p>
+      <div class="oz-form">${ozKutu('Tutar (TL)', 'ozpt', h.borc > 0 && o.odeme !== 'pesin' ? h.borc : h.dort || '', 'inputmode="numeric" maxlength="10"')}
+      <div class="alan"><span class="et">Nasıl ödendi?</span><div class="secim">${Object.entries(c.yollar).map(x => ozDg('y', x[0], x[1], false)).join('')}</div></div>
+      <div class="alan"><label for="ozt">Gün</label><input type="date" id="ozt" max="${c.bugun}" value="${c.bugun}"></div>${ozKutu('Not', 'oznt', '', 'maxlength="200"')}</div>`, 'Ödemeyi kaydet', async u => {
+      const t = ozSayi(el('ozpt').value), ayni = el('ozk').dataset.onay === '1';
+      if (!t || t < 0) return u('Tutarı yazın.');
+      if (!f.y) return u('Nasıl ödendiğini seçin.');
+      const x = await iste('ozd_odeme_yaz', {o: o.id, tarih: el('ozt').value, tutar: t, yol: f.y, not: el('oznt').value.trim(), onay: ayni});
+      if (x.ayni) { el('ozk').dataset.onay = '1'; el('ozk').textContent = 'Yine de kaydet'; return u('Aynı gün aynı tutarda bir ödeme zaten kayıtlı.'); }
+      sonra('Ödeme kaydedildi'); return true;
+    }, ozSec(f, 'y'));
+  }
+  const ozKayitKart = (k, yon, adli) => `<div class="oz-kayit"><div><b>${ozGun(k.tarih)} ${nokta(k.saat)}${adli ? ` · ${esc(k.ad)}` : ''}</b><span>${esc(k.ders)}${k.d === 'yapildi' ? ` · ${k.adet} ders` : ''}${yon && k.hocaAd ? ` · ${esc(k.hocaAd)}` : ''}${k.telafi ? ' · Telafi' : ''}${yon ? ` · ${k.ucretli ? tl(k.tutar) : 'ücretsiz'}` : ''}</span>${k.not ? `<span>${esc(k.not)}</span>` : ''}${k.kimAd ? `<span>İşaretleyen: ${esc(k.kimAd)}</span>` : ''}</div><em class="rozet ${OZ_D[k.d][1]}">${OZ_D[k.d][0]}</em>${k.duzenle ? `<button class="btn sade kucuk" data-kduz="${esc(k.id)}">Düzelt</button>` : ''}</div>`;
+
+  async function ozelCiz() {
+    const g = bekle();
+    let c;
+    try { c = await iste('ozd_liste'); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const y = c.yonetim;
+    if (!y) ozBol = 'ders';
+    const yenile = async m => { try { c = await iste('ozd_liste'); } catch (h) { return bildir(h.message, true); } if (g === gecerli) { const s = window.scrollY; ciz(); window.scrollTo(0, s); if (m) bildir(m); } };
+    const dersBol = () => {
+      const uy = x => !ozHoca || x.hoca === ozHoca, bk = c.bekleyen.filter(uy), ky = c.kayitlar.filter(uy), ay = c.bugun.slice(0, 7);
+      const hl = y ? [...new Map([...c.bekleyen, ...c.kayitlar].map(x => [x.hoca, x.hocaAd])).entries()] : [];
+      const kart = b => `<div class="kart et"><div class="satir"><div><b class="et-saat">${nokta(b.slot)} – ${nokta(b.bit)}</b><h4>${esc(b.ad)}</h4><p>${esc(b.ders)} · ${b.adet} ders${y ? ` · ${esc(b.hocaAd)}` : ''}</p></div>${b.sonra ? '<span class="rozet">Henüz başlamadı</span>' : ''}</div>
+        <div class="uc">${[['yapildi', 'Yapıldı'], ['gelmedi', 'Gelmedi'], ['olmadi', 'Ders olmadı']].map(d => `<button class="${d[0] === 'yapildi' ? 'oz-yap' : ''}" data-isr="${c.bekleyen.indexOf(b)}" data-d="${d[0]}"${b.sonra && d[0] === 'yapildi' ? ' disabled' : ''}>${d[1]}</button>`).join('')}</div></div>`;
+      const bug = bk.filter(b => b.tarih === c.bugun), esk = bk.filter(b => b.tarih !== c.bugun);
+      const gunlu = []; esk.forEach(b => { if (!gunlu.length || gunlu[gunlu.length - 1][0] !== b.tarih) gunlu.push([b.tarih, []]); gunlu[gunlu.length - 1][1].push(b); });
+      const top = ky.filter(k => k.d === 'yapildi' && k.tarih.startsWith(ay)).reduce((a, k) => a + k.adet, 0);
+      return `${hl.length > 1 ? `<div class="filtre"><select id="ozh" aria-label="Öğretmen"><option value="">Tüm öğretmenler</option>${hl.map(h => `<option value="${esc(h[0])}"${h[0] === ozHoca ? ' selected' : ''}>${esc(h[1])}</option>`).join('')}</select></div>` : ''}
+        ${gunlu.length ? `<h3 class="ara">İşaretlenmemiş dersler (${esk.length})</h3>${gunlu.map(x => `<p class="oz-gun">${tarih(x[0])}</p>${x[1].map(kart).join('')}`).join('')}` : ''}
+        <h3 class="ara">Bugün · ${tarih(c.bugun)}</h3>${bug.map(kart).join('') || '<div class="bos">İşaretlenecek özel ders yok.</div>'}
+        <div class="dugmeler"><button class="btn sade" id="ozek">Başka gün yapılan ders ekle</button></div>
+        <h3 class="ara">Son işaretlenenler · bu ay ${top} ders yapıldı</h3>${ky.length ? `<div class="kart oz-liste">${ky.slice(0, 40).map(k => ozKayitKart(k, y, true)).join('')}</div>` : '<div class="bos">Henüz işaretlenen ders yok.</div>'}`;
+    };
+    const ogrBol = () => {
+      const a = c.ogrenciler.filter(o => !o.bitti).sort((p, q) => (q.hesap.vade - p.hesap.vade) || p.ad.localeCompare(q.ad, 'tr')), b = c.ogrenciler.filter(o => o.bitti);
+      const borc = c.ogrenciler.reduce((t, o) => t + Math.max(0, o.hesap.borc), 0), vade = c.ogrenciler.filter(o => o.hesap.vade).length;
+      const kart = o => `<div class="kart"><div class="satir"><div><h4>${esc(o.ad)}</h4><p>${esc(ozSinif(o.sinif))} · Ödeme: ${esc(c.odemeler[o.odeme])}</p></div>${ozBorc(o.hesap)}</div>
+        ${o.planlar.map(p => `<p class="oz-plan"><b>${esc(p.ders)}</b> · ${esc(p.hocaAd)} · ${tl(p.ucret)}<br>${esc(ozSaatler(p))}</p>`).join('')}${o.eksik.length ? `<p class="oz-eksik">Eksik bilgi: ${esc(o.eksik.join(', '))}</p>` : ''}
+        <div class="dugmeler"><button class="btn ${o.hesap.vade ? 'sari' : 'sade'}" data-ode="${esc(o.id)}">Ödeme al</button><button class="btn sade" data-kart="${esc(o.id)}">Kartı aç</button></div></div>`;
+      return `<div class="oz-ozet"><div><b>${a.length}</b><span>öğrenci</span></div><div><b>${vade}</b><span>ödemesi gelen</span></div><div><b>${tl(borc)}</b><span>toplam borç</span></div></div>
+        ${a.map(kart).join('') || '<div class="bos">Henüz özel ders öğrencisi yok. “Yeni öğrenci” ile ilk kaydı yapın.</div>'}${b.length ? `<details class="eski"${b.some(o => o.hesap.vade) ? ' open' : ''}><summary>Özel dersi bitenler (${b.length})</summary>${b.map(kart).join('')}</details>` : ''}
+        ${c.ogrenciler.length ? '<div class="dugmeler"><button class="btn sade" id="ozakt">Excel’e aktar</button></div>' : ''}`;
+    };
+    const hocaBol = () => `${c.hocaHesap.map(h => `<div class="kart"><div class="satir"><div><h4>${esc(h.ad)}</h4><p>Ders başı ${tl(h.ucret)}</p></div><span class="rozet ${h.hak > h.odenen ? 'orta' : 'iyi'}">${h.hak > h.odenen ? `Ödenecek ${tl(h.hak - h.odenen)}` : h.hak < h.odenen ? `Fazla ödenen ${tl(h.odenen - h.hak)}` : 'Ödenecek yok'}</span></div>
+        ${h.aylar.slice(0, 12).map(a => `<div class="oz-kayit"><div><b>${AY[+a.ay.slice(5) - 1]} ${a.ay.slice(0, 4)}</b><span>${a.ders} ders</span></div><strong>${tl(a.tutar)}</strong></div>`).join('') || '<p>Henüz işaretlenen dersi yok.</p>'}
+        ${h.odemeler.length ? `<p class="oz-gun">Yapılan ödemeler</p>${h.odemeler.slice(0, 12).map(o => `<div class="oz-kayit"><div><b>${ozGun(o.tarih)}</b>${o.not ? `<span>${esc(o.not)}</span>` : ''}</div><strong>${tl(o.tutar)}</strong><button class="btn sade kucuk" data-hsil="${esc(o.id)}">Sil</button></div>`).join('')}` : ''}
+        <div class="dugmeler"><button class="btn sari" data-hode="${esc(h.pid)}">Ödeme yapıldı</button><button class="btn sade" data-huc="${esc(h.pid)}">Ücreti değiştir</button></div></div>`).join('')}<p class="oz-dip">Burada yalnız ders başı ücret alan öğretmenler görünür. Maaşlı öğretmenlerin dersleri hesaba katılmaz.</p>`;
+    const ciz = () => {
+      const bk = c.bekleyen.filter(b => !b.sonra).length, vd = y ? c.ogrenciler.filter(o => o.hesap.vade).length : 0;
+      ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">Özel dersler</h2>${y ? '<button class="btn sari" id="ozyeni">Yeni öğrenci</button>' : ''}</div>
+        ${y ? `<div class="filtre"><div class="secim">${[['ders', `Dersler${bk ? ` (${bk})` : ''}`], ['ogr', `Öğrenciler${vd ? ` (${vd})` : ''}`], ['hoca', 'Öğretmen ödemeleri']].map(x => `<button type="button" data-ob="${x[0]}" aria-pressed="${x[0] === ozBol}">${x[1]}</button>`).join('')}</div></div>` : ''}
+        ${ozBol === 'ders' ? dersBol() : ozBol === 'ogr' ? ogrBol() : hocaBol()}`;
+      if (el('ozh')) el('ozh').onchange = () => { ozHoca = el('ozh').value; ciz(); };
+    };
+    let mesgul = false;
+    ic().onclick = async e => {
+      const t = s => e.target.closest(s); let b;
+      if (t('#ozyeni')) return ozelForm(c, null);
+      if (t('#ozek')) return ozDersPencere(c, null, yenile);
+      if ((b = t('[data-ob]'))) { ozBol = b.dataset.ob; return ciz(); }
+      if ((b = t('[data-kduz]'))) return ozDersPencere(c, c.kayitlar.find(k => k.id === b.dataset.kduz), yenile);
+      if ((b = t('[data-kart]'))) return ozelKart(c, b.dataset.kart);
+      if ((b = t('[data-ode]'))) return ozOdemePencere(c, c.ogrenciler.find(o => o.id === b.dataset.ode), yenile);
+      if ((b = t('[data-hode]')) || (b = t('[data-huc]'))) return ozHocaPencere(c, c.hocaHesap.find(h => h.pid === (b.dataset.hode || b.dataset.huc)), !!b.dataset.huc, yenile);
+      if (mesgul) return;
+      const yap = async (f, m) => { mesgul = true; try { await f(); await yenile(m); } catch (h) { bildir(h.message, true); } mesgul = false; };
+      if ((b = t('[data-isr]'))) { const x = c.bekleyen[+b.dataset.isr]; return yap(() => iste('ozd_isaretle', {o: x.o, plan: x.plan, tarih: x.tarih, slot: x.slot, saat: x.slot, adet: x.adet, d: b.dataset.d}), `${x.ad}: ${OZ_D[b.dataset.d][0]}`); }
+      if ((b = t('[data-hsil]'))) { if (await sor('Ödeme silinsin mi?', 'Öğretmene yapılan bu ödeme kayıttan çıkar.', 'Sil')) yap(() => iste('ozd_hoca_odeme_sil', {id: b.dataset.hsil}), 'Silindi'); return; }
+      if (t('#ozakt')) {
+        try {
+          const x = await iste('ozd_aktar'), h = s => `"${String(s).replace(/^[=+@-](?!\d+$)/, "'$&").replace(/"/g, '""')}"`;
+          const s = [['Tarih', 'Öğrenci', 'İşlem', 'Ders', 'Öğretmen', 'Ders sayısı', 'Ücret', 'Ödenen', 'Not'], ...x.satirlar.map(r => [r[0].split('-').reverse().join('.'), ...r.slice(1)])].map(r => r.map(h).join(';')).join('\r\n');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], {type: 'text/csv'})); a.download = `ozel-dersler-${c.bugun}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        } catch (h) { bildir(h.message, true); }
+      }
+    };
+    ciz();
+  }
+  function ozHocaPencere(c, h, ucret, sonra) {
+    ozPencere(`<h2>${ucret ? 'Ders başı ücret' : 'Öğretmene ödeme'}</h2><p>${esc(h.ad)}${ucret ? '' : ` · Ödenecek ${tl(Math.max(0, h.hak - h.odenen))}`}</p><div class="oz-form">${ozKutu(ucret ? 'Yeni ücret (TL)' : 'Tutar (TL)', 'ozpt', ucret ? h.ucret : Math.max(0, h.hak - h.odenen) || '', 'inputmode="numeric" maxlength="10"')}
+      <div class="alan"><label for="ozt">${ucret ? 'Hangi günden itibaren?' : 'Gün'}</label><input type="date" id="ozt"${ucret ? '' : ` max="${c.bugun}"`} value="${c.bugun}"></div>${ucret ? '<p>O günden önceki dersler eski ücretle kalır.</p>' : ozKutu('Not', 'oznt', '', 'maxlength="200"')}</div>`, 'Kaydet', async u => {
+      const t = ozSayi(el('ozpt').value);
+      if (!t || t < 0) return u('Tutarı yazın.');
+      await iste(ucret ? 'ozd_hoca_ucret' : 'ozd_hoca_odeme', ucret ? {hoca: h.pid, ucret: t, bas: el('ozt').value} : {hoca: h.pid, tutar: t, tarih: el('ozt').value, not: el('oznt').value.trim()});
+      sonra('Kaydedildi'); return true;
+    });
+  }
+
+  // öğrenci kartı: kimlik, veli, hesap, bütün ders ve ödemeler
+  async function ozelKart(c, id) {
+    const g = bekle();
+    let x;
+    try { x = await iste('ozd_ogr', {id}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const o = x.ogr, h = x.hesap;
+    const yenile = async m => { await ozelKart(c, id); if (m) bildir(m); };
+    const bl = (a, b) => `<div><span>${a}</span><b>${b ? esc(b) : '—'}</b></div>`;
+    const silinir = !x.kayitlar.length && !x.odemeler.length;
+    window.scrollTo(0, 0);
+    ic().innerHTML = `<button class="geri" id="ozg">‹ Özel dersler</button><div class="satir" style="align-items:center;margin-bottom:12px"><h2 class="bas" style="margin:0">${esc(o.ad)}</h2>${ozBorc(h)}</div>
+      <div class="kart"><div class="oz-bilgi">${bl('Sınıf', ozSinif(o.sinif))}${bl('Okul', o.okul)}${bl('T.C. kimlik no', o.tc)}${bl('Doğum tarihi', o.dt.split('-').reverse().join('.'))}${o.adres ? bl('Adres', o.adres) : ''}${bl('Ödeme şekli', c.odemeler[o.odeme])}</div>
+        ${o.veliler.map(v => `<div class="veli" style="margin-top:8px"><span>${esc(v.ad || 'Veli')}${v.yakin ? ` · ${esc(v.yakin)}` : ''}</span>${v.tel ? `<a class="btn sade kucuk" href="tel:+90${esc(v.tel)}">${ozTel(v.tel)}</a>` : ''}</div>`).join('')}${o.not ? `<p class="an-not" style="margin-top:10px"><b>Not:</b> ${esc(o.not)}</p>` : ''}
+        <div class="dugmeler"><button class="btn sade" id="ozd">Bilgileri düzenle</button></div></div>
+      <div class="kart">${o.planlar.map(p => `<p class="oz-plan"><b>${esc(p.ders)}</b> · ${esc(p.hocaAd)} · ${tl(p.ucret)}${p.bitti ? ` · ${ozGun(p.bitti)} günü bitti` : `<br>${esc(ozSaatler({saatler: p.saatler.filter(s => !s.son)}))}`}</p>`).join('')}</div>
+      <div class="kart"><h4>Hesap</h4><div class="oz-bilgi">${o.devir ? bl(o.devir > 0 ? 'Önceki borç' : 'Önceden peşin', tl(o.devir)) : ''}${bl(`Yapılan ders: ${h.ders}`, tl(h.tutar))}${bl('Ödenen', tl(h.odenen))}${bl(h.borc < 0 ? 'Peşin kalan' : 'Kalan borç', tl(h.borc))}</div><div class="dugmeler"><button class="btn sari" id="ozo2">Ödeme al</button></div></div>
+      <h3 class="ara">Ödemeler</h3>${x.odemeler.length ? `<div class="kart oz-liste">${x.odemeler.map(k => `<div class="oz-kayit"><div><b>${ozGun(k.tarih)} · ${esc(c.yollar[k.yol])}</b><span>Alan: ${esc(k.kimAd)}${k.not ? ` · ${esc(k.not)}` : ''}</span></div><strong>${tl(k.tutar)}</strong><button class="btn sade kucuk" data-osil="${esc(k.id)}">Sil</button></div>`).join('')}</div>` : '<div class="bos">Ödeme kaydı yok.</div>'}
+      <h3 class="ara">Dersler</h3>${x.kayitlar.length ? `<div class="kart oz-liste">${x.kayitlar.map(k => ozKayitKart(k, true, false)).join('')}</div>` : '<div class="bos">İşaretlenmiş ders yok.</div>'}
+      <div class="dugmeler">${o.bitti ? '<button class="btn sade" id="ozgeri">Yeniden başlat</button>' : silinir ? '' : '<button class="btn sade" id="ozbit">Özel dersi bitti</button>'}${silinir ? '<button class="btn sade" id="ozsil">Kaydı sil</button>' : ''}</div>`;
+    ic().onclick = async e => {
+      const t = s => e.target.closest(s); let b;
+      const yap = async (islem, ek, m, geri) => { try { await iste(islem, ek); if (geri) { await ozelCiz(); bildir(m); } else await yenile(m); } catch (y) { bildir(y.message, true); } };
+      if (t('#ozg')) return ozelCiz();
+      if (t('#ozd')) return ozelForm(c, o);
+      if (t('#ozo2')) return ozOdemePencere(c, {...o, hesap: h}, yenile);
+      if ((b = t('[data-kduz]'))) return ozDersPencere(c, x.kayitlar.find(k => k.id === b.dataset.kduz), yenile);
+      if ((b = t('[data-osil]'))) { const k = x.odemeler.find(y => y.id === b.dataset.osil); if (await sor('Ödeme silinsin mi?', `${ozGun(k.tarih)} · ${tl(k.tutar)} (${c.yollar[k.yol]}) kayıttan çıkar, borç yeniden hesaplanır.`, 'Sil')) yap('ozd_odeme_sil', {id: k.id}, 'Ödeme silindi'); return; }
+      if (t('#ozbit') && await sor('Özel dersi bitti mi?', `${o.ad} haftalık listeden çıkar. Ders ve ödeme kayıtları, varsa borcu durur.`, 'Bitti')) return yap('ozd_ogr_bitir', {id}, 'Biten derslere alındı');
+      if (t('#ozgeri')) return yap('ozd_ogr_bitir', {id, geri: true}, 'Yeniden başladı');
+      if (t('#ozsil') && await sor('Kayıt silinsin mi?', `${o.ad} için girilen bütün bilgiler silinir.`, 'Sil')) return yap('ozd_ogr_sil', {id}, 'Silindi', true);
+    };
+  }
+
+  // ilk kayıt ve düzenleme
+  function ozelForm(c, o) {
+    const g = ++gecerli;
+    const f = {sinif: o ? o.sinif : '', odeme: o ? o.odeme : '',
+      pl: o ? o.planlar.filter(p => !p.bitti).map(p => ({id: p.id, ders: p.ders, hoca: p.hoca, ucret: p.ucret, eski: p.ucret, saatler: p.saatler.filter(s => !s.son).map(s => ({g: s.g, saat: s.saat, adet: s.adet}))})) : [{ders: '', hoca: '', ucret: '', saatler: [{g: 0, saat: '', adet: 1}]}]};
+    const vl = [0, 1].map(i => (o && o.veliler[i]) || {yakin: ['Anne', 'Baba'][i], ad: '', tel: ''});
+    const yk = ['Anne', 'Baba', 'Abla', 'Ağabey', 'Diğer'];
+    const sec = (id, ad, l, v, bos) => `<select id="${id}" aria-label="${ad}">${bos ? `<option value="">${bos}</option>` : ''}${l.map(x => `<option value="${esc(x[0])}"${x[0] === v ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select>`;
+    window.scrollTo(0, 0);
+    ic().innerHTML = `<button class="geri" id="ozg">‹ Vazgeç</button><h2 class="bas">${o ? esc(o.ad) : 'Yeni özel ders öğrencisi'}</h2>
+      <div class="kart"><h4 class="oz-bas">Öğrenci</h4>
+        <div class="alan"><label for="ozoid">Kurumda kayıtlı öğrenci mi?</label><select id="ozoid"><option value="">Hayır, yalnız özel ders</option>${c.portal.map(p => `<option value="${esc(p.oid)}"${o && o.oid === p.oid ? ' selected' : ''}>${esc(p.grupAd)} · ${esc(p.ad)}</option>`).join('')}</select></div>
+        ${ozKutu('Adı soyadı', 'ozad', o ? o.ad : '', 'maxlength="60"')}<div class="alan"><label for="ozsn">Sınıfı</label>${sec('ozsn', 'Sınıfı', OZ_SINIF.map(s => [s, ozSinif(s)]), f.sinif, 'Seçin')}</div>
+        <div class="oz-iki">${ozKutu('T.C. kimlik no', 'oztc', o ? o.tc : '', 'inputmode="numeric" maxlength="11"')}<div class="alan"><label for="ozdt">Doğum tarihi</label><input type="date" id="ozdt" max="${c.bugun}" value="${o ? o.dt : ''}"></div></div>
+        ${ozKutu('Okulu', 'ozok', o ? o.okul : '', 'maxlength="100"')}${ozKutu('Adresi (isteğe bağlı)', 'ozadr', o ? o.adres : '', 'maxlength="200"')}</div>
+      <div class="kart"><h4 class="oz-bas">Veli</h4>${vl.map((v, i) => `<div class="oz-veli"><div class="alan"><label for="ozvy${i}">Yakınlığı</label>${sec('ozvy' + i, 'Yakınlığı', [...new Set([...yk, ...(v.yakin ? [v.yakin] : [])])].map(y => [y, y]), v.yakin)}</div>${ozKutu('Adı soyadı', 'ozva' + i, v.ad, 'maxlength="60"')}${ozKutu('Telefonu', 'ozvt' + i, ozTel(v.tel), 'inputmode="tel" maxlength="20" placeholder="05.. ... .. .."')}</div>`).join('')}</div>
+      <div id="ozpl"></div><div class="dugmeler" style="margin:0 0 14px"><button type="button" class="btn sade" id="ozpe">Başka ders ekle</button></div>
+      <div class="kart"><h4 class="oz-bas">Ödeme</h4><div class="alan"><span class="et">Ödeme şekli</span><div class="secim" id="ozos">${Object.entries(c.odemeler).map(x => ozDg('odm', x[0], x[1], x[0] === f.odeme)).join('')}</div></div>
+        ${ozKutu('Bu sisteme geçmeden önceki borcu (TL, yoksa boş)', 'ozdv', o && o.devir ? o.devir : '', 'inputmode="numeric" maxlength="10"')}
+        ${o ? '' : `<div class="alan"><label for="ozbs">Dersler hangi günden itibaren işaretlensin?</label><input type="date" id="ozbs" value="${c.bugun}"></div>`}${ozKutu('Not', 'oznt', o ? o.not : '', 'maxlength="400"')}</div>
+      <p class="uyari" id="ozu" role="alert"></p><div class="dugmeler"><button class="btn sari" id="ozkay">Kaydet</button></div>`;
+    const ciz = () => {
+      el('ozpl').innerHTML = f.pl.map((p, i) => `<div class="kart"><div class="satir"><h4 class="oz-bas">${f.pl.length > 1 ? `${i + 1}. ders` : 'Ders'}</h4>${f.pl.length > 1 ? `<button type="button" class="oz-link" data-psil="${i}">${p.id ? 'Bu dersi bitir' : 'Çıkar'}</button>` : ''}</div>
+        <div class="oz-iki"><div class="alan"><label for="ozpd${i}">Ders</label><select id="ozpd${i}" data-pi="${i}" data-al="ders"><option value="">Seçin</option>${[...new Set([...OZ_DERS, ...(p.ders ? [p.ders] : [])])].map(d => `<option${d === p.ders ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
+        <div class="alan"><label for="ozph${i}">Öğretmen</label><select id="ozph${i}" data-pi="${i}" data-al="hoca"><option value="">Seçin</option>${c.hocalar.map(h => `<option value="${esc(h.pid)}"${h.pid === p.hoca ? ' selected' : ''}>${esc(h.ad)} · ${esc(h.gorev)}</option>`).join('')}</select></div></div>
+        <div class="alan"><label for="ozpu${i}">Bir dersin ücreti (TL)</label><input type="text" id="ozpu${i}" data-pi="${i}" data-al="ucret" inputmode="numeric" maxlength="7" autocomplete="off" value="${esc(p.ucret)}"></div>
+        <div class="alan" id="ozub${i}"${p.eski && String(p.ucret) !== String(p.eski) ? '' : ' hidden'}><label for="ozpb${i}">Yeni ücret hangi günden itibaren?</label><input type="date" id="ozpb${i}" data-pi="${i}" data-al="ucretBas" value="${p.ucretBas || c.bugun}"></div>
+        <span class="oz-et">Haftalık gün ve saat</span>${p.saatler.map((s, j) => `<div class="oz-saat"><select aria-label="Gün" data-pi="${i}" data-si="${j}" data-al="g"><option value="0">Gün</option>${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}"${d === s.g ? ' selected' : ''}>${GUN[d]}</option>`).join('')}</select><input type="time" aria-label="Saat" data-pi="${i}" data-si="${j}" data-al="saat" value="${s.saat}"><select aria-label="Ders sayısı" data-pi="${i}" data-si="${j}" data-al="adet">${[1, 2, 3, 4].map(n => `<option value="${n}"${n === s.adet ? ' selected' : ''}>${n} ders</option>`).join('')}</select><button type="button" class="oz-link" data-ssil="${i}-${j}" aria-label="Saati çıkar">Çıkar</button></div>`).join('')}
+        <button type="button" class="oz-link" data-sek="${i}">+ Gün ekle</button></div>`).join('');
+    };
+    const oku = x => {
+      const d = x.dataset; if (d.al === undefined) return;
+      const p = f.pl[+d.pi], h = d.si === undefined ? p : p.saatler[+d.si];
+      h[d.al] = d.al === 'g' || d.al === 'adet' ? +x.value : x.value;
+      if (d.al === 'ucret' && p.eski) el('ozub' + d.pi).hidden = ozSayi(x.value) === p.eski;
+    };
+    el('ozpl').oninput = e => oku(e.target); el('ozpl').onchange = e => oku(e.target);
+    el('ozoid').onchange = () => {
+      const p = c.portal.find(x => x.oid === el('ozoid').value); if (!p) return;
+      if (!el('ozad').value.trim()) el('ozad').value = p.ad;
+      const s = (/^(\d+)/.exec(p.grupAd) || [])[1]; if (s && !el('ozsn').value) el('ozsn').value = s;
+    };
+    const kaydet = async onay => {
+      const u = m => { el('ozu').textContent = m; };
+      u('');
+      const dv = el('ozdv').value.trim() === '' ? 0 : ozSayi(el('ozdv').value);
+      if (dv === null) return u('Önceki borcu rakamla yazın.');
+      if (f.pl.some(p => ozSayi(p.ucret) === null)) return u('Bir dersin ücretini yazın.');
+      const b = el('ozkay'); b.disabled = true;
+      try {
+        const x = await iste('ozd_ogr_yaz', {id: o ? o.id : '', oid: el('ozoid').value, ad: el('ozad').value.trim(), sinif: el('ozsn').value, tc: el('oztc').value.trim(), dt: el('ozdt').value, okul: el('ozok').value.trim(), adres: el('ozadr').value.trim(), not: el('oznt').value.trim(),
+          veliler: [...[0, 1].map(i => ({yakin: el('ozvy' + i).value, ad: el('ozva' + i).value.trim(), tel: el('ozvt' + i).value.trim()})), ...(o ? o.veliler.slice(2) : [])], odeme: f.odeme, devir: dv, ...(o ? {} : {bas: el('ozbs').value}),
+          planlar: f.pl.map(p => ({...(p.id ? {id: p.id} : {}), ders: p.ders, hoca: p.hoca, ucret: ozSayi(p.ucret), ...(p.ucretBas ? {ucretBas: p.ucretBas} : {}), saatler: p.saatler})), onay: !!onay});
+        if (g !== gecerli) return;
+        if (x.cakisma) { b.disabled = false; if (await sor('Kontrol edin', x.cakisma.join(' · '), 'Yine de kaydet')) return kaydet(true); return; }
+        ozBol = 'ogr'; await ozelCiz(); bildir('Kaydedildi');
+      } catch (h) { if (g === gecerli) { u(h.message); b.disabled = false; } }
+    };
+    ic().onclick = e => {
+      const t = s => e.target.closest(s); let b;
+      if (t('#ozg')) return o ? ozelKart(c, o.id) : ozelCiz();
+      if (t('#ozkay')) return kaydet(false);
+      if (t('#ozpe')) { f.pl.push({ders: '', hoca: '', ucret: '', saatler: [{g: 0, saat: '', adet: 1}]}); return ciz(); }
+      if ((b = t('[data-odm]'))) { f.odeme = b.dataset.odm; el('ozos').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
+      if ((b = t('[data-psil]'))) { f.pl.splice(+b.dataset.psil, 1); return ciz(); }
+      if ((b = t('[data-sek]'))) { f.pl[+b.dataset.sek].saatler.push({g: 0, saat: '', adet: 1}); return ciz(); }
+      if ((b = t('[data-ssil]'))) { const [i, j] = b.dataset.ssil.split('-').map(Number); f.pl[i].saatler.splice(j, 1); return ciz(); }
+    };
+    ciz();
   }
 
   // ---------------- kitap ödevi ----------------

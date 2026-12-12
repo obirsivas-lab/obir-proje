@@ -1,6 +1,7 @@
 <?php
 // Öğretmen portalı servisi (ogretmen.html). Şifreler yalnız özet olarak saklanır; veli telefonu yalnız devamsızlık yetkisine gider.
 require __DIR__ . '/_personel-ortak.php';
+require __DIR__ . '/_ozel-ders.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') pdur('Geçersiz istek.', 405);
 if (($_SERVER['HTTP_X_OBIR'] ?? '') !== '1' || stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) pdur('Geçersiz istek.', 400);   // başka siteden gönderilemesin
@@ -92,7 +93,9 @@ if ($islem === 'ben') {
     $y = [];
     foreach (yetkili_gruplar($ben) as $gr => $d) $y[] = ['grup' => (string)$gr, 'ad' => grup_adi($gr), 'dersler' => $d, 'sayi' => count(grup_listesi($gr))];
     usort($y, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
-    $ozel = array_map(function ($x) { return $x + ['ozel' => true]; }, ders_programi()['ozel'] ?? []);
+    $ozd = ozel_oku(); $ozel = ozel_program($ozd); $ozVar = [];
+    foreach ($ozel as $x) $ozVar[$x['pid'] . '|' . $x['g'] . '|' . $x['saat']] = 1;      // ders programı dosyasındaki eski özel ders, aynı saatte kayıtlı ders varsa tekrarlanmaz
+    foreach (ders_programi()['ozel'] ?? [] as $x) if (!isset($ozVar[$x['pid'] . '|' . $x['g'] . '|' . $x['saat']])) $ozel[] = $x + ['ozel' => true];
     $kendi = [];
     foreach ($dersler as $x) $kendi[$x['grup']][$x['ders']] = true;
     foreach ($y as &$s) { $s['kendi'] = isset($kendi[$s['grup']]); $s['kendiDers'] = array_keys($kendi[$s['grup']] ?? []); }
@@ -105,7 +108,7 @@ if ($islem === 'ben') {
         $tum = array_map(function ($x) use ($adlar) { return $x + ['hoca' => $adlar[$x['pid']] ?? '']; }, array_merge(ders_programi()['dersler'] ?? [], $ozel));
     }
     cevap(['ok' => true, 'bugun' => $bugun, 'kisi' => ['pid' => $ben['pid'], 'ad' => $ben['ad'], 'gorev' => $ben['gorev'] ?? '', 'foto' => $ben['foto'] ?? '', 'roller' => $ben['roller'] ?? []],
-           'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y, 'havuz' => count(havuz_gorunen($ben))]);
+           'dersler' => $dersler, 'tumDersler' => $tum, 'siniflar' => $y, 'havuz' => count(havuz_gorunen($ben)), 'ozd' => rol($ben, 'yonetim') || ozel_hocasi($ozd, $ben['pid'])]);
 }
 
 // ---------------- çalışma programı oluşturucu (rehberlik / yönetim) ----------------
@@ -408,7 +411,10 @@ function etut_dolu($t, $pid, $oid, $grup, array $etut, $haric) {
     $g = (int)date('N', strtotime($t)); $dp = ders_programi(); $l = [];
     foreach ($dp['dersler'] ?? [] as $x) if ($x['g'] === $g && ($pid !== null ? ($x['pid'] ?? '') === $pid : ($grup !== '' && $x['grup'] === $grup)))
         $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + DERS_DK, $pid !== null ? grup_adi($x['grup']) : $x['ders']];
-    if ($pid !== null) foreach ($dp['ozel'] ?? [] as $x) if ($x['g'] === $g && $x['pid'] === $pid) $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + DERS_DK, 'Özel ders'];
+    if ($pid !== null) foreach ($dp['ozel'] ?? [] as $x) if ($x['g'] === $g && $x['pid'] === $pid) $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + OZEL_DK, 'Özel ders'];
+    static $ozd = null; if ($ozd === null) $ozd = ozel_oku();
+    $var = array_map(function ($x) { return $x[2] === 'Özel ders' ? $x[0] : -1; }, $l);
+    foreach (ozel_gunu($ozd, $t) as $x) if (($pid !== null ? $x[5] === $pid : ($x[6] !== '' && $x[6] === (string)$oid)) && !in_array($x[0], $var, true)) $l[] = [$x[0], $x[1], 'Özel ders'];
     $dersVar = (bool)$l;
     foreach ($etut as $id => $e) if ((string)$id !== $haric && $e['durum'] === 'planli' && $e['tarih'] === $t && ($pid !== null ? $e['hoca'] === $pid : isset($e['ogr'][$oid])))
         $l[] = [saat_dk($e['bas']), saat_dk($e['bit']), 'Etüt'];
@@ -436,6 +442,9 @@ function etut_onlemden($anahtar, array &$onlem, $sil = false) {
     $onlem[$anahtar]['etut'] = $id;
 }
 function etut_hocasi($pid, $ders) { foreach (ders_programi()['dersler'] ?? [] as $x) if (($x['pid'] ?? '') === $pid && ders_kok($x['ders']) === ders_kok($ders)) return true; return false; }
+
+// ---------------- özel dersler (_ozel-ders.php) ----------------
+if (strncmp($islem, 'ozd_', 4) === 0) ozel_islem($islem, $g, $ben);
 
 if (strncmp($islem, 'etut_', 5) === 0) {
     $yon = rol($ben, 'yonetim'); $veliGor = rol($ben, 'devamsizlik');          // veli telefonunu yalnız devamsızlık yetkisi görür
