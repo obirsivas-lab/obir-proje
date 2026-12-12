@@ -103,19 +103,20 @@ img{max-width:100%;display:block}
 /* hero sınıf görseli */
 .sinif-sahne{position:relative;aspect-ratio:1/1;max-width:500px;justify-self:center;width:100%}
 .sinif-kart{position:absolute;inset:6% 4%;background:linear-gradient(160deg,#34343b,#26262b);border:1px solid #44444b;border-radius:34px;box-shadow:0 40px 80px -30px rgba(0,0,0,.7);overflow:hidden;opacity:0;animation:buyu .9s .3s cubic-bezier(.2,.8,.2,1) forwards}
-.sinif-kart .bas{display:flex;justify-content:space-between;align-items:center;padding:20px 22px 0;font-weight:900;font-size:15px}
-.sinif-kart .bas small{display:block;font-size:12.5px;color:#9e9b90;font-weight:700}
-.canli{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:900;color:#5fe0a8;background:rgba(31,157,106,.15);padding:6px 10px;border-radius:999px}
-.canli i{width:7px;height:7px;border-radius:50%;background:#5fe0a8;animation:nabizY 1.6s infinite}
-.masa-svg{position:absolute;left:0;right:0;top:16%;bottom:6%;width:100%;height:78%}
-.koltuk{transform-box:fill-box;transform-origin:center;opacity:0;transform:scale(.3)}
-.sahne-gorundu .koltuk{animation:koltuk .55s cubic-bezier(.2,1.4,.4,1) forwards}
+.sinif-kart figure{position:absolute;inset:0;opacity:0;transition:opacity 1s}
+.sinif-kart figure.acik{opacity:1}
+.sinif-kart img{width:100%;height:100%;object-fit:cover}
+.sinif-kart figcaption{position:absolute;inset:auto 0 0;padding:70px 26px 48px;text-align:right;font-weight:900;font-size:19px;color:#fff;background:linear-gradient(transparent,rgba(20,20,22,.85))}
+.sinif-kart figcaption small{display:block;font-size:13px;font-weight:700;color:#e4e1d6}
+.gf-nokta{position:absolute;bottom:22px;right:24px;display:flex}
+.gf-nokta button{width:20px;height:20px;display:grid;place-items:center}
+.gf-nokta button::after{content:"";width:9px;height:9px;border-radius:9px;background:rgba(255,255,255,.5)}
+.gf-nokta button.acik::after{background:var(--sari);width:18px}
 .yuzen{position:absolute;background:#fff;color:var(--ink);border-radius:16px;padding:11px 14px;font-weight:900;font-size:13.5px;display:flex;align-items:center;gap:10px;box-shadow:0 18px 40px -16px rgba(0,0,0,.55);opacity:0;animation:belirY .7s cubic-bezier(.2,.8,.2,1) forwards, suzul 6s ease-in-out infinite}
 .yuzen small{display:block;font-size:11.5px;color:var(--soluk);font-weight:700}
 .yuzen .ik{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none}
-.y1{top:2%;right:-2%;animation-delay:1.3s,1.3s}
-.y2{bottom:4%;left:-4%;animation-delay:1.5s,2.2s}
-.y3{bottom:20%;right:-5%;animation-delay:1.7s,3s;background:var(--sari)}
+.y1{top:-7%;right:-2%;animation-delay:1.3s,1.3s}
+.y2{bottom:1%;left:-4%;animation-delay:1.5s,2.2s}
 
 /* ---------- KAYAN ŞERİT ---------- */
 .serit{background:var(--sari);color:var(--ink);overflow:hidden;transform:rotate(-1.6deg);margin:-30px -20px 0;position:relative;z-index:3;box-shadow:0 20px 40px -24px rgba(0,0,0,.4)}
@@ -493,9 +494,7 @@ footer a:hover{color:var(--sari)}
 @keyframes ciz{to{stroke-dashoffset:0}}
 @keyframes kay{to{transform:translateX(-50%)}}
 @keyframes suzul{0%,100%{translate:0 0}50%{translate:0 -10px}}
-@keyframes koltuk{to{opacity:1;transform:scale(1)}}
 @keyframes nabiz{0%{box-shadow:0 0 0 0 rgba(246,215,12,.6)}70%{box-shadow:0 0 0 9px rgba(246,215,12,0)}100%{box-shadow:0 0 0 0 rgba(246,215,12,0)}}
-@keyframes nabizY{0%{box-shadow:0 0 0 0 rgba(95,224,168,.6)}70%{box-shadow:0 0 0 7px rgba(95,224,168,0)}100%{box-shadow:0 0 0 0 rgba(95,224,168,0)}}
 @keyframes parilti{0%,60%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
 @keyframes halka{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.6);opacity:0}}
 
@@ -511,7 +510,7 @@ footer a:hover{color:var(--sari)}
 }
 @media (max-width:900px){
   .hero-ic{grid-template-columns:1fr;padding:48px 20px 100px;gap:20px}
-  .sinif-sahne{max-width:420px}
+  .sinif-sahne{max-width:420px;margin-top:30px}
   .rakamlar{grid-template-columns:1fr 1fr}
   .maarif-grid,.butik-grid,.sonuc-grid,.iletisim-grid{grid-template-columns:1fr;gap:40px}
   .maarif-sol{position:static}
@@ -566,7 +565,7 @@ footer a:hover{color:var(--sari)}
   .yon-foto{width:68px;height:68px}
   .yon-kart.mudur .yon-foto{width:76px;height:76px}
   .yon-kart b{font-size:16px}
-  .y1{right:0}.y2{left:0}.y3{right:0}
+  .sinif-sahne{margin-top:44px}.y1{right:0}.y2{display:none}
   .telefon{width:260px;height:530px}
   .f-grid{grid-template-columns:1fr}
 }
@@ -639,18 +638,18 @@ footer a:hover{color:var(--sari)}
     </div>
 
     <div class="sinif-sahne" id="sahne">
-      <div class="sinif-kart">
-        <div class="bas"><div>8-A · LGS Grubu<small>Matematik · Yeni nesil sorular</small></div><span class="canli"><i></i>Derste</span></div>
-        <svg class="masa-svg" viewBox="0 0 400 300" aria-hidden="true">
-          <rect x="95" y="95" width="210" height="110" rx="55" fill="#3a3a41" stroke="#4a4a52" stroke-width="2"/>
-          <text x="200" y="146" text-anchor="middle" fill="#F6D70C" font-family="Nunito" font-weight="900" font-size="26">9</text>
-          <text x="200" y="170" text-anchor="middle" fill="#9e9b90" font-family="Nunito" font-weight="800" font-size="13">öğrenci</text>
-          <g id="koltuklar"></g>
-        </svg>
+      <div class="sinif-kart" id="girisFoto">
+        <figure class="acik"><img src="assets/giris/su-roketi.jpg" fetchpriority="high" alt="Su roketi deneyi" style="object-position:50% 88%"><figcaption>Su roketi deneyi<small>Deneyerek öğreniyoruz</small></figcaption></figure>
+        <figure><img data-src="assets/giris/acik-hava-ders.jpg" alt="Açık havada ders" style="object-position:50% 50%"><figcaption>Açık havada ders<small>Obir yaz kampı</small></figcaption></figure>
+        <figure><img data-src="assets/giris/yer-sekilleri.jpg" alt="Yer şekilleri haritası" style="object-position:50% 50%"><figcaption>Yer şekilleri haritası<small>Sosyal Bilgiler · Aktif öğrenme</small></figcaption></figure>
+        <figure><img data-src="assets/giris/kutu-oyunu.jpg" alt="Sorularla kutu oyunu" style="object-position:50% 50%"><figcaption>Sorularla kutu oyunu<small>Sosyal Bilgiler · Aktif öğrenme</small></figcaption></figure>
+        <figure><img data-src="assets/giris/komsu-ulkeler.jpg" alt="Komşu ülkeler haritası" style="object-position:50% 50%"><figcaption>Komşu ülkeler haritası<small>Sosyal Bilgiler · Aktif öğrenme</small></figcaption></figure>
+        <figure><img data-src="assets/giris/cadirda-ders.jpg" alt="Çadırda ders" style="object-position:50% 60%"><figcaption>Çadırda ders<small>Obir yaz kampı</small></figcaption></figure>
+        <figure><img data-src="assets/giris/deneme-gunu.jpg" alt="Deneme günü" style="object-position:50% 60%"><figcaption>Deneme günü<small>Sınav provası</small></figcaption></figure>
+        <div class="gf-nokta"><button type="button" class="acik" aria-label="Su roketi deneyi"></button><button type="button" aria-label="Açık havada ders"></button><button type="button" aria-label="Yer şekilleri haritası"></button><button type="button" aria-label="Sorularla kutu oyunu"></button><button type="button" aria-label="Komşu ülkeler haritası"></button><button type="button" aria-label="Çadırda ders"></button><button type="button" aria-label="Deneme günü"></button></div>
       </div>
       <div class="yuzen y1"><span class="ik" style="background:#fff3b0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D1D20" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg></span><div>Kazanım analizi<small>Her denemeden sonra, öğrenci öğrenci</small></div></div>
       <div class="yuzen y2"><span class="ik" style="background:#e3f5ec"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1f9d6a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><div>Maarif Modeli<small>Beceri temelli öğretim</small></div></div>
-      <div class="yuzen y3"><div>Her öğrenciye<small style="color:#4d4500">ders içinde ~4,5 dakika birebir</small></div></div>
     </div>
   </div>
 </section>
@@ -1093,17 +1092,15 @@ $$('.kavisler path').forEach((p,i) => {
   }, 2400);
 })();
 
-/* masa etrafında koltuklar */
+/* giriş fotoğrafları: ilki hemen, ötekiler sayfa açıldıktan sonra yüklenir */
 (() => {
-  const g = $('#koltuklar'), cx = 200, cy = 150, rx = 150, ry = 100, n = 10, dolu = 9;
-  let html = '';
-  for(let k=0;k<n;k++){
-    const a = -Math.PI/2 + k*2*Math.PI/n, x = cx + rx*Math.cos(a), y = cy + ry*Math.sin(a);
-    const bos = k===n-1;
-    html += `<g class="koltuk" style="animation-delay:${0.6+k*0.08}s"><circle cx="${x}" cy="${y}" r="17" fill="${bos?'none':'#F6D70C'}" stroke="${bos?'#5a5a62':'#1D1D20'}" stroke-width="${bos?2:3}" ${bos?'stroke-dasharray="4 4"':''}/>${bos?'':`<circle cx="${x}" cy="${y-4}" r="5" fill="#1D1D20"/><path d="M${x-8} ${y+9} a8 7 0 0 1 16 0" fill="#1D1D20"/>`}</g>`;
-  }
-  g.innerHTML = html;
-  requestAnimationFrame(() => $('#sahne').classList.add('sahne-gorundu'));
+  const fs = $$('#girisFoto figure'), ns = $$('#girisFoto .gf-nokta button'); let i = 0, t;
+  const yukle = k => { const m = fs[k].querySelector('img'); if(m.dataset.src){ m.src = m.dataset.src; delete m.dataset.src; } };
+  const git = k => { yukle(k); i = k; fs.forEach((f,j) => f.classList.toggle('acik', j===k)); ns.forEach((b,j) => b.classList.toggle('acik', j===k)); };
+  const dondur = () => { clearInterval(t); if(!azHareket) t = setInterval(() => git((i+1) % fs.length), 4000); };
+  ns.forEach((b,k) => b.addEventListener('click', () => { git(k); dondur(); }));
+  const basla = () => { fs.forEach((f,k) => yukle(k)); dondur(); };
+  document.readyState === 'complete' ? basla() : addEventListener('load', basla);
 })();
 
 /* şeridi çoğalt */
