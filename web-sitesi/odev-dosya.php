@@ -20,7 +20,7 @@ if (($o['tur'] ?? '') === 'program') {
     if (!program_sahibi($o, $oid, $grup) && !isset($sonuc[$oid])) cevap($yok, 404);
     $tip = $o['sayfa'][$n - 1];
     $yol = odev_klasor() . '/program/' . $id . '-' . $n . '.' . $tip;
-} elseif (($o['tur'] ?? '') === 'online' && !empty($o['sayfa']) && $n <= (int)$o['sayfa'] && ($o['verildi'] ?? '9') <= date('Y-m-d')) {
+} elseif (($o['tur'] ?? '') === 'online' && !empty($o['sayfa']) && $n <= (int)$o['sayfa'] && !empty($o['verildi']) && acildi_mi($o)) {
     // test sayfası: süresi dolan testi yalnız çözmüş olan görür
     $bitti = time() >= (int)strtotime($o['bitis'] ?? '1970-01-01');
     $y = json_oku(odev_klasor() . '/yanit/' . $id . '/' . $oid . '.json', []);

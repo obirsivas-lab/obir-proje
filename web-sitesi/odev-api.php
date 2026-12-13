@@ -239,7 +239,7 @@ if ($islem === 'liste') {
     $calisma = []; $calismaBas = date('Y-m-d', strtotime('-21 days'));    // son 3 haftada çözülen sorular (gün, ders, konu, sayı)
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
-        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || ($o['verildi'] ?? '') > $bugun) continue;   // ileri tarihli ödev günü gelince görünür
+        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || !acildi_mi($o)) continue;   // ileri tarihli ödev günü gelince, Pazartesi testi Pazar 20.00'de görünür
         $ortak = ['id' => $id, 'ders' => $o['ders'] ?? '', 'not' => $o['not'] ?? '', 'verildi' => $o['verildi'] ?? ''];
         if (($o['tur'] ?? '') === 'kitap') {
             $kontrol = json_oku($k . '/kitap/' . $id . '.json', []);
@@ -301,7 +301,7 @@ if ($islem === 'liste') {
 // ---- bundan sonrası tek bir online testle ilgili ----
 $id = (string)($_POST['id'] ?? '');
 $o = preg_match('/^[a-z0-9-]{4,40}$/', $id) ? ($odevler[$id] ?? null) : null;
-if (!$o || ($o['tur'] ?? '') !== 'online' || ($o['verildi'] ?? '') > date('Y-m-d')) ret('Ödev bulunamadı.', 404);
+if (!$o || ($o['tur'] ?? '') !== 'online' || !acildi_mi($o)) ret('Ödev bulunamadı.', 404);
 $test = json_oku($k . '/test/' . $id . '.json', null);
 if (!is_array($test) || empty($test['sorular'])) ret('Test şu an açılamıyor. Lütfen biraz sonra tekrar deneyin.', 503);
 $n = count($test['sorular']);

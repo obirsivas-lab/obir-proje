@@ -139,6 +139,13 @@ function gecmis_mi($o) {
     return time() >= strtotime(date('Y-m-d', strtotime('+' . (7 - (int)date('N', $g)) . ' days', $g)) . ' 20:00');
 }
 function yanit_yolu($id, $oid) { return odev_klasor() . '/yanit/' . $id . '/' . $oid . '.json'; }
+// Ödev öğrenciye açıldı mı? Verildiği gün açılır; Pazartesi başlayan online test, önceki haftanın testleri kapanınca
+// (Pazar 20.00) hemen açılır (kullanıcı kararı, 2026-12-13). Kitap ödevi ve program günü gelince görünür.
+function acildi_mi($o, $simdi = null) {
+    $simdi = $simdi ?? time(); $v = (string)($o['verildi'] ?? '');
+    if ($v <= date('Y-m-d', $simdi)) return true;
+    return ($o['tur'] ?? '') === 'online' && tarih_mi($v) && date('N', strtotime($v . ' 12:00')) === '1' && $simdi >= strtotime('-1 day', strtotime($v . ' 20:00'));
+}
 // Ödev öğrencinin mi? Süre bittiyse yalnız ödev verildiğinde listede olanlar sayılır (sonradan kayıt olan eski ödevlerden sorumlu değil).
 function sorumlu($o, $oid, $grup, $gecti) {
     return in_array($oid, $o['uyeler'] ?? [], true) || (!$gecti && grubunda($o, $grup));
@@ -483,7 +490,7 @@ function ogrenci_yildizlari($oid, $grup, array $odevler, array &$onb = []) {
     $yildiz = []; $haftaDurum = []; $program = [];
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
-        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || ($o['verildi'] ?? '') > $bugun) continue;
+        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || !acildi_mi($o)) continue;
         $tur = $o['tur'] ?? '';
         if ($tur === 'kitap') {
             $kontrol = $oku($k . '/kitap/' . $id . '.json');
