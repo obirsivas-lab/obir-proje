@@ -45,7 +45,7 @@ function yr_sure($y) {
 }
 // [evre, soru sırası, evrenin başı, evrenin sonu]  evre: kapali bekle altin soru kontrol sonuc son
 function yr_evre($y, $t) {
-    if ($t < -YR_KAPI * 1000) return ['kapali', -1, $t, -YR_KAPI * 1000];
+    if ($t < -YR_KAPI * 1000 || !yr_hazir($y)) return ['kapali', -1, $t, -YR_KAPI * 1000];
     if ($t < 0) return ['bekle', -1, -YR_KAPI * 1000, 0];
     $a = 0;
     foreach ($y['sure'] as $i => $s) {
@@ -56,6 +56,8 @@ function yr_evre($y, $t) {
     }
     return ['son', count($y['sure']), $a, $a];
 }
+// Yalnız duyurulmuş (soruları henüz yüklenmemiş) yarışma: ilanı görünür, odası açılmaz, yıldız getirmez
+function yr_hazir($y) { return (bool)$y['sure']; }
 function yr_bitti($y) { return yr_an($y) >= yr_sure($y); }
 
 // ---- puan ----
@@ -123,7 +125,7 @@ function yarisma_yildizlari($oid) {
     if ($L === null) { $L = yr_liste(); if (!is_array($L)) $L = []; }
     $l = [];
     foreach ($L as $id => $y) {
-        if (!empty($y['prova']) || !empty($y['iptal']) || !yr_bitti($y)) continue;
+        if (!empty($y['prova']) || !empty($y['iptal']) || !yr_hazir($y) || !yr_bitti($y)) continue;
         $s = yr_sonuc($id, $y);
         foreach ($s['kisi'][$oid]['kalem'] ?? [] as $x) $l[] = ['k' => $id . ':' . $x[0], 'y' => $x[1], 'ad' => $x[2], 't' => substr($y['bas'], 0, 10), 'ref' => $y['baslik']];
     }

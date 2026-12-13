@@ -31,3 +31,8 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 
 button.gir{font-family:inherit;min-height:52px}.sayac b{font-size:32px}#uyku{position:relative;z-index:1;width:150px;color:var(--sari)}.surpriz b,.surpriz span{color:var(--ink)}
 @media(max-width:760px){#uyku{width:96px;margin:10px auto 0}}
+/* diğer sınıfların ilanı */
+.ilan{display:flex;gap:18px;align-items:center;background:var(--kart);border:2px solid var(--ink);border-radius:22px;padding:18px 20px}
+.ilan .sinif{flex:none;width:84px;height:84px;border-radius:50%;background:var(--ink);color:var(--sari);display:grid;place-content:center;text-align:center;font-weight:800;font-size:13px;line-height:1.1}.ilan .sinif b{display:block;font-size:34px;font-weight:900;line-height:1}
+.ilan h2{font-size:21px;font-weight:900;margin:0}.ilan p{font-size:15px;font-weight:700;color:var(--soluk);margin-top:3px}.ilan .gun{font-size:18px;font-weight:900;color:var(--ink)}
+@media(max-width:560px){.ilan{gap:14px;padding:16px 14px}.ilan .sinif{width:66px;height:66px;font-size:11px}.ilan .sinif b{font-size:27px}.ilan h2{font-size:18px}.ilan .gun{font-size:16px}}

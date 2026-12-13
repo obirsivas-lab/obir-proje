@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const {TEPKI, yuz, tepkiVer, oduller} = window.ObirLogo;
-  const SURUM = '1';
+  const SURUM = '2';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
   const saat = b => b.slice(11, 16).replace(':', '.');
@@ -47,11 +47,15 @@
   }
 
   // ---- öğrenci sekmesi ----
-  const SAYFA = (s, y) => `
+  // Diğer sınıfların (ve kendi sınıfının daha sonraki) yarışmaları: yalnız ilan, giriş düğmesi yok
+  const kalanYaz = b => { const [y, m, d] = b.slice(0, 10).split('-').map(Number), n = new Date(); const g = Math.round((new Date(y, m - 1, d) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000); return g <= 0 ? 'Bugün' : g === 1 ? 'Yarın' : g + ' gün kaldı'; };
+  const ILAN = x => `<section class="ilan"><div class="sinif"><b>${+x.sinif}</b>sınıf</div><div><h2>${x.benim ? 'Sıradaki yarışmanız' : x.sinif + '. sınıflar yarışıyor!'} 🎉</h2><p class="gun">${gunYaz(x.bas)}, saat ${saat(x.bas)}</p><p>${x.kalan > 0 ? kalanYaz(x.bas) : 'Şu anda sürüyor'} · ${x.soru} soru · ${x.benim ? 'Bu da sizin sınıfınızın.' : `🔒 Yalnız ${x.sinif}. sınıflar girebilir`}</p></div></section>`;
+  const SAYFA = (s, y, ilan) => `
     <link rel="stylesheet" href="yarisma-ortak.css?v=${SURUM}"><link rel="stylesheet" href="yarisma-sekme.css?v=${SURUM}">
     <div class="sayfa">
     ${y ? `<section class="afis"><div><h1>Yıldız avı ${gunYaz(y.bas)} günü saat ${saat(y.bas)}’${ek(+y.bas.slice(14, 16))}! ⭐</h1><p>${s}. sınıflar, ${y.soru} soru, hep birlikte! Yarışmayı bitiren herkes yıldız kazanır.</p><p class="ipucu" id="ipucu"></p><div class="sayac" id="say" role="timer" aria-label="Yarışmaya kalan süre"></div><button type="button" class="gir" id="gir"></button><p class="kapi" id="kapi"></p></div><div class="oduller">${oduller()}</div></section>`
-      : `<section class="afis"><div><h1>Yıldızlar sizi bekliyor! ⭐</h1><p>Şu anda planlanmış bir yarışma yok. Yenisi belli olunca geri sayım burada başlar. Beklemek istemiyorsanız sınıfça isteyin!</p><p class="ipucu" id="ipucu"></p></div><div id="uyku">${yuz()}</div></section>`}
+      : `<section class="afis"><div><h1>Yıldızlar sizi bekliyor! ⭐</h1><p>Şu anda sizin sınıfınız için planlanmış bir yarışma yok. Yenisi belli olunca geri sayım burada başlar. Beklemek istemiyorsanız sınıfça isteyin!</p><p class="ipucu" id="ipucu"></p></div><div id="uyku">${yuz()}</div></section>`}
+    ${ilan.map(ILAN).join('')}
     <section class="surpriz"><i>🎁</i><div><b>Altın Soru sürpriz belirir. Sakın kaçırma!</b><span>Ne zaman çıkacağını kimse bilmez. Süresi kısadır, doğru yapan herkes 1 yıldız kazanır.</span></div></section>
     <div class="iki">
     <section class="kart iste"><h2>🙋 Sınıfça yarışma isteyin</h2><p>Yarışmalar genellikle <strong>akşam 20.00’den sonra</strong> yapılır. Sınıfınız için yarışma istiyorsanız aranızda anlaşın ve <strong>kurum idarecilerine sınıfça talepte bulunun</strong>.</p><p>Size uygun günü ve istediğiniz dersleri de söyleyebilirsiniz. Yarışmanın günü ve saati kesinleşince bu sayfada duyurulur.</p></section>
@@ -67,8 +71,8 @@
     sekmeKapat();
     const ben = acik = {};
     kap.innerHTML = '<p style="padding:40px 16px;text-align:center;font-weight:700">Yükleniyor…</p>';
-    let y = null, h = 0;
-    try { y = (await iste(o, 'ozet')).yarisma; h = performance.now(); }
+    let y = null, ilan = [], h = 0;
+    try { const c = await iste(o, 'ozet'); y = c.yarisma; ilan = c.ilanlar || []; h = performance.now(); }
     catch (e) {
       if (ben !== acik) return;
       kap.innerHTML = `<div class="od-bos">${esc(e.message)}<br><br><button class="od-btn sade" type="button">Tekrar dene</button></div>`;
@@ -76,7 +80,7 @@
     }
     if (ben !== acik) return;
     kap.innerHTML = '<div></div>';
-    const kok = kap.firstChild.attachShadow({mode: 'open'}); kok.innerHTML = SAYFA(o.sinif, y);
+    const kok = kap.firstChild.attachShadow({mode: 'open'}); kok.innerHTML = SAYFA(o.sinif, y, ilan);
     const $ = i => kok.getElementById(i);
     [...$('adim').children].forEach(l => { l.insertAdjacentHTML('afterbegin', yuz()); l.firstChild.style.color = l.dataset.c; });
     kok.querySelectorAll('#tepkiler button').forEach(b => b.onclick = () => tepkiVer(b.querySelector('.yuz'), b.dataset.t));
@@ -94,7 +98,7 @@
     if (y) {
       let kapiAcik = null;
       const say = () => {
-        const k = y.kalan - (performance.now() - h), s = Math.max(0, Math.floor(k / 1000)), a = k <= y.kapi * 1000;
+        const k = y.kalan - (performance.now() - h), s = Math.max(0, Math.floor(k / 1000)), a = y.hazir && k <= y.kapi * 1000;
         $('say').innerHTML = (s >= 86400 ? [['gün', s / 86400], ['saat', s / 3600 % 24], ['dakika', s / 60 % 60]] : [['saat', s / 3600], ['dakika', s / 60 % 60], ['saniye', s % 60]]).map(x => `<div><b>${String(Math.floor(x[1])).padStart(2, '0')}</b>${x[0]}</div>`).join('');
         const hal = !a ? 'kapali' : k > 0 ? 'bekle' : y.evre === 'son' ? 'son' : 'suruyor'; if (hal === kapiAcik) return; kapiAcik = hal;
         const g = $('gir'), [sa, dk] = y.bas.slice(11, 16).split(':').map(Number), q = (sa * 60 + dk - y.kapi / 60 + 1440) % 1440;
@@ -102,7 +106,7 @@
         g.textContent = a ? 'Yarışmaya gir' : `🔒 Oda ${String(Math.floor(q / 60)).padStart(2, '0')}.${String(q % 60).padStart(2, '0')}’te açılacak`.replace(/(\d\d)’te/, (_, d) => `${d}’${ek(+d)}`);
         $('kapi').textContent = !a ? 'Yarışma odasına son 5 dakikada girebilirsin.' : k > 0 ? 'Oda açıldı, yerini al! Yarışma birazdan başlıyor.' : y.evre === 'son' ? 'Yarışma bitti; sonuçlara bakabilirsin.' : 'Yarışma başladı, hâlâ katılabilirsin!';
       };
-      const tazele = async () => { try { const c = (await iste(o, 'ozet')).yarisma; if (ben !== acik) return; if (!c || c.id !== y.id || c.bas !== y.bas) return sekme(kap, o); y = c; h = performance.now(); kapiAcik = null; say(); } catch (_) {} };
+      const tazele = async () => { try { const c = (await iste(o, 'ozet')).yarisma; if (ben !== acik) return; if (!c || c.id !== y.id || c.bas !== y.bas || c.hazir !== y.hazir) return sekme(kap, o); y = c; h = performance.now(); kapiAcik = null; say(); } catch (_) {} };
       $('gir').onclick = () => odaAc(y.id, o);
       say(); ben.z2 = setInterval(say, 1000); const don = () => { ben.z3 = setTimeout(async () => { if (!oda && !document.hidden) await tazele(); if (ben === acik) don(); }, 60000); }; don();
     }

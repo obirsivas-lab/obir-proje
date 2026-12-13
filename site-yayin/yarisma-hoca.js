@@ -16,7 +16,7 @@
       const suren = !['kapali', 'bekle', 'son'].includes(y.evre), odada = !y.iptal && y.evre !== 'kapali' && y.kalan > -(y.dk * 60000 + 1800000), bitti = y.evre === 'son';
       return `<div class="kart" data-id="${esc(y.id)}"><h4>${y.prova ? 'Prova: ' : ''}${esc(y.baslik)}</h4>
         <p>${y.prova ? 'Yalnız öğretmenler görür ve yarışır; yıldız verilmez' : y.sinif + '. sınıflar'} · ${esc(Y.gunYaz(y.bas))} ${Y.saat(y.bas)} · ${y.soru} soru, yaklaşık ${y.dk} dakika</p>
-        <p><b>${y.iptal ? 'İptal edildi' : y.durdu ? 'Durduruldu' : EVRE[y.evre]}</b>${suren ? ` · ${y.no + 1}. soru` : ''}${y.evre === 'kapali' && !y.iptal ? ' · son 5 dakikada açılır' : ''}</p>
+        <p><b>${y.iptal ? 'İptal edildi' : !y.hazir ? 'Duyuruldu, sorular henüz yüklenmedi' : y.durdu ? 'Durduruldu' : EVRE[y.evre]}</b>${suren ? ` · ${y.no + 1}. soru` : ''}${y.evre === 'kapali' && y.hazir && !y.iptal ? ' · son 5 dakikada açılır' : ''}</p>
         <div class="dugmeler">${odada ? `<button class="btn sari" data-gir>${bitti ? 'Sonuç ekranını aç' : y.prova ? 'Provaya gir' : 'Misafir olarak gir'}</button>` : ''}
         ${u.yonetim ? `${y.prova && !suren ? '<button class="btn sari" data-hemen>1 dakika sonra başlat</button>' : ''}
           ${suren ? (y.durdu ? '<button class="btn sari" data-is="yon_devam">Devam ettir</button>' : '<button class="btn sade" data-is="yon_durdur">Durdur</button>') : ''}

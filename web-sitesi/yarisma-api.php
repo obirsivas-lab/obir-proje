@@ -24,16 +24,22 @@ if (!is_array($L)) pdur('Yarışma şu an açılamıyor.', 503);
 $gorur = function ($y) use ($hoca, $grup) { return empty($y['iptal']) && ($hoca || (empty($y['prova']) && $grup !== '' && in_array($grup, $y['gruplar'], true))); };
 $bilgi = function ($id, $y) {
     $t = yr_an($y); $e = yr_evre($y, $t);
-    return ['id' => (string)$id, 'baslik' => $y['baslik'], 'sinif' => $y['sinif'], 'prova' => !empty($y['prova']), 'soru' => count($y['sure']), 'dk' => (int)ceil(yr_sure($y) / 60000),
+    return ['id' => (string)$id, 'baslik' => $y['baslik'], 'sinif' => $y['sinif'], 'prova' => !empty($y['prova']), 'soru' => count($y['sure']) ?: (int)($y['soru'] ?? 0), 'dk' => (int)ceil(yr_sure($y) / 60000) ?: (int)($y['dk'] ?? 0), 'hazir' => yr_hazir($y),
             'bas' => substr($y['bas'], 0, 16), 'kalan' => -$t, 'kapi' => YR_KAPI, 'durdu' => !empty($y['durdu']), 'evre' => $e[0], 'no' => $e[1]];
 };
 
-// ---- sekme: sıradaki ya da süren yarışma ----
+// ---- sekme: sıradaki ya da süren yarışma ----  Öğrenci bütün sınıfların ilanını görür (kullanıcı kararı 2026-12-13), odaya yalnız kendi sınıfınınkinden girer ($gorur)
 if ($islem === 'ozet') {
-    $l = [];
-    foreach ($L as $id => $y) if ($gorur($y) && yr_an($y) < yr_sure($y) + YR_SON * 1000) $l[] = $bilgi($id, $y);
+    $l = []; $ilan = [];
+    foreach ($L as $id => $y) {
+        if ($gorur($y) && yr_an($y) < yr_sure($y) + (yr_hazir($y) ? YR_SON * 1000 : 0)) $l[] = $bilgi($id, $y);
+        elseif (!$hoca && empty($y['iptal']) && empty($y['prova']) && yr_an($y) < yr_sure($y)) $ilan[] = ['sinif' => $y['sinif'], 'bas' => substr($y['bas'], 0, 16), 'kalan' => -yr_an($y), 'soru' => count($y['sure']) ?: (int)($y['soru'] ?? 0)];
+    }
     usort($l, function ($a, $b) { return $a['kalan'] <=> $b['kalan']; });
-    ytamam(['yarisma' => $hoca ? $l : ($l[0] ?? null)]);
+    if ($hoca) ytamam(['yarisma' => $l]);
+    foreach (array_slice($l, 1) as $y) $ilan[] = ['sinif' => $y['sinif'], 'bas' => $y['bas'], 'kalan' => $y['kalan'], 'soru' => $y['soru'], 'benim' => true];
+    usort($ilan, function ($a, $b) { return $a['kalan'] <=> $b['kalan']; });
+    ytamam(['yarisma' => $l[0] ?? null, 'ilanlar' => $ilan]);
 }
 
 // ---- yönetim ----
@@ -69,7 +75,7 @@ if (strncmp($islem, 'yon_', 4) === 0) {
     if (!$kl) pdur('Kaydedilemedi. Lütfen tekrar deneyin.', 500);
     $L = yr_liste();
     if (!is_array($L) || !isset($L[$id])) pdur('Yarışma bulunamadı.', 404);
-    $y = $L[$id]; $basladi = yr_an($y) >= 0; $bitti = yr_bitti($y) && empty($y['prova']); $sifirla = false;
+    $y = $L[$id]; $basladi = yr_hazir($y) && yr_an($y) >= 0; $bitti = yr_hazir($y) && yr_bitti($y) && empty($y['prova']); $sifirla = false;
     if ($islem === 'yon_saat') {                  // ertele / öne al. Başlamış yarışma yeniden planlanırsa cevaplar silinir.
         $b = (string)($_POST['bas'] ?? ''); $z = strtotime($b);
         if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $b) || !$z || $z < time() || $z > time() + 120 * 86400) pdur('İleri bir gün ve saat seçin.', 422);

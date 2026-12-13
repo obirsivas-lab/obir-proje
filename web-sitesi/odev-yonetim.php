@@ -580,7 +580,7 @@ switch ($g['islem'] ?? '') {
 
     case 'yarisma_yaz':                    // {id, yarisma: {baslik, sinif, gruplar[], bas, prova, sorular[]}} ; canlı yarışma. Sorular sırası gelmeden hiçbir ekrana gitmez
         $id = kimlik($g); $h = $g['yarisma'] ?? null;
-        if (!is_array($h) || yazi($h['baslik'] ?? '', 80) === '' || !is_int($h['sinif'] ?? null) || !is_array($h['gruplar'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/', (string)($h['bas'] ?? '')) || !strtotime($h['bas']) || !is_array($h['sorular'] ?? null) || !$h['sorular'] || count($h['sorular']) > 40) hatali('Yarışma bilgisi eksik.');
+        if (!is_array($h) || yazi($h['baslik'] ?? '', 80) === '' || !is_int($h['sinif'] ?? null) || !is_array($h['gruplar'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/', (string)($h['bas'] ?? '')) || !strtotime($h['bas']) || !is_array($h['sorular'] ?? null) || count($h['sorular']) > 40 || (!$h['sorular'] && (int)($h['soru'] ?? 0) < 1)) hatali('Yarışma bilgisi eksik.');    // sorusuz kayıt = yalnız duyuru (soru ve dk sayıları yazılır)
         $prova = !empty($h['prova']); $grl = [];
         foreach (portal_verisi()['ogrenciler'] ?? [] as $o) $grl[$o['grup'] ?? ''] = 1;
         foreach ($h['gruplar'] as $x) if (!is_string($x) || $x === '' || !isset($grl[$x])) hatali('Grup bulunamadı.');
@@ -600,9 +600,9 @@ switch ($g['islem'] ?? '') {
         }
         $yk = yr_kilit(); $yl = yr_liste();
         if (!$yk || !is_array($yl)) hatali('Yarışma listesi okunamıyor.', 500);
-        if (isset($yl[$id]) && empty($yl[$id]['prova']) && empty($yl[$id]['iptal']) && yr_an($yl[$id]) >= -YR_KAPI * 1000) hatali('Başlamış ya da bitmiş yarışma değiştirilemez.', 409);
+        if (isset($yl[$id]) && yr_hazir($yl[$id]) && empty($yl[$id]['prova']) && empty($yl[$id]['iptal']) && yr_an($yl[$id]) >= -YR_KAPI * 1000) hatali('Başlamış ya da bitmiş yarışma değiştirilemez.', 409);
         foreach (['.durum.json', '.sonuc.json'] as $u) @unlink(yr_yol($id . $u));
-        $yl[$id] = ['baslik' => yazi($h['baslik'], 80), 'sinif' => $h['sinif'], 'gruplar' => array_values($h['gruplar']), 'bas' => $h['bas'], 'prova' => $prova, 'tur' => (int)($yl[$id]['tur'] ?? 0) + 1] + $m;
+        $yl[$id] = ['baslik' => yazi($h['baslik'], 80), 'sinif' => $h['sinif'], 'gruplar' => array_values($h['gruplar']), 'bas' => $h['bas'], 'prova' => $prova, 'tur' => (int)($yl[$id]['tur'] ?? 0) + 1, 'soru' => count($sl) ?: min(40, (int)$h['soru']), 'dk' => min(120, (int)($h['dk'] ?? 0))] + $m;
         if (!json_yaz(yr_yol($id . '.soru.json'), $sl) || !json_yaz(yr_yol('liste.json'), $yl)) hatali('Yazılamadı.', 500);
         kilit_ac($yk);
         cevap(['ok' => true, 'soru' => count($sl), 'dk' => (int)ceil(yr_sure($yl[$id]) / 60000)]);

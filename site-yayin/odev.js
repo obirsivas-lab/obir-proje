@@ -697,9 +697,8 @@
     }
   });
 
-  // ---- canlı yarışma (yarisma-sekme.js) ----  Şimdilik yalnız 8. sınıflar; 7 ve 6 sırada (2026-12-13 kararı)
-  const YARISMA_SINIF = [8];
-  const yarVar = () => !!(window.ObirYarisma && veri && oturum !== 'ornek' && YARISMA_SINIF.includes(veri.havuzSinif));
+  // ---- canlı yarışma (yarisma-sekme.js) ----  Bütün sınıflar ilanları görür; odaya yalnız kendi sınıfınınkinden girilir (sunucu denetler)
+  const yarVar = () => !!(window.ObirYarisma && veri && oturum !== 'ornek' && veri.havuzSinif);
   const yarSecenek = () => { const benim = nesil; return {sinif: veri.havuzSinif, jeton: () => benim === nesil ? oturum : 'bitti', jetonYaz: j => { if (benim === nesil) oturum = j; }, kapandi: bitti => { if (benim === nesil && bitti) listeGetir(true); }}; };
   function listeCiz() {
     el('odSekmeDers').hidden = !(veri.dersler.length || Object.keys(veri.devam).length);
