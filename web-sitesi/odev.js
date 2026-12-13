@@ -162,6 +162,7 @@
       <button class="od-sekme" type="button" data-b="ders" id="odSekmeDers" hidden>Dersler</button>
       <button class="od-sekme" type="button" data-b="test">Testler <b id="odSayiT" hidden></b></button>
       <button class="od-sekme" type="button" data-b="havuz" id="odSekmeHavuz" hidden><span>Soru<span class="od-genis"> Havuzu</span></span></button>
+      <button class="od-sekme" type="button" data-b="yarisma" id="odSekmeYar" hidden>Yarışma</button>
       <button class="od-sekme" type="button" data-b="kitap"><span>Kitap<span class="od-genis"> Ödevleri</span></span> <b id="odSayiK" hidden></b></button>
       <button class="od-sekme" type="button" data-b="program">Rehberlik <b id="odSayiP" hidden></b></button>
     </div></nav>
@@ -184,6 +185,7 @@
   let acikSekme = 'deneme';
   function sekme(b) {
     kaydirmaAc();
+    if (window.ObirYarisma) window.ObirYarisma.sekmeKapat();
     acikSekme = b;
     panel.classList.toggle('od-acik', b !== 'deneme');
     document.querySelectorAll('.od-sekme').forEach(x => {
@@ -695,11 +697,17 @@
     }
   });
 
+  // ---- canlı yarışma (yarisma-sekme.js) ----  Şimdilik yalnız 8. sınıflar; 7 ve 6 sırada (2026-12-13 kararı)
+  const YARISMA_SINIF = [8];
+  const yarVar = () => !!(window.ObirYarisma && veri && oturum !== 'ornek' && YARISMA_SINIF.includes(veri.havuzSinif));
+  const yarSecenek = () => { const benim = nesil; return {sinif: veri.havuzSinif, jeton: () => benim === nesil ? oturum : 'bitti', jetonYaz: j => { if (benim === nesil) oturum = j; }, kapandi: bitti => { if (benim === nesil && bitti) listeGetir(true); }}; };
   function listeCiz() {
     el('odSekmeDers').hidden = !(veri.dersler.length || Object.keys(veri.devam).length);
     el('odSekmeHavuz').hidden = !veri.havuzSinif;
+    const yar = yarVar(); el('odSekmeYar').hidden = !yar;
     if (acikSekme === 'havuz') { havuzCiz(); return; }
     [['odSayiP', yeniProgram().length], ['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
+    if (acikSekme === 'yarisma' && yar) { window.ObirYarisma.sekme(alan, yarSecenek()); return; }
     if (acikSekme === 'ders') { alan.innerHTML = dersCiz(); return; }
     if (acikSekme === 'program') { alan.innerHTML = programCiz(); return; }
     const kt = acikSekme === 'kitap', hepsi = kt ? veri.kitap : veri.online, kart = kt ? kitapKart : testKart, biten = kt ? kitaplar : testler;
@@ -987,6 +995,7 @@
 
   // ---- giriş / çıkış ----
   function temizle() {
+    if (window.ObirYarisma) window.ObirYarisma.odaKapat();
     nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman); hvKapat(); hv = null; oneri = null; onAlan.hidden = true; onAlan.innerHTML = '';
     if (pencere.open) pencere.close();
     if (YZ() && YZ().temizle) YZ().temizle();        // önceki öğrencinin yıldız ekranları kalmasın

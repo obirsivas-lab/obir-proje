@@ -50,7 +50,7 @@
   const SAYFA = (s, y) => `
     <link rel="stylesheet" href="yarisma-ortak.css?v=${SURUM}"><link rel="stylesheet" href="yarisma-sekme.css?v=${SURUM}">
     <div class="sayfa">
-    ${y ? `<section class="afis"><div><h1>Yıldız avı ${gunYaz(y.bas)} günü saat ${saat(y.bas)}’da! ⭐</h1><p>${s}. sınıflar, ${y.soru} soru, hep birlikte! Yarışmayı bitiren herkes yıldız kazanır.</p><p class="ipucu" id="ipucu"></p><div class="sayac" id="say" role="timer" aria-label="Yarışmaya kalan süre"></div><button type="button" class="gir" id="gir"></button><p class="kapi" id="kapi"></p></div><div class="oduller">${oduller()}</div></section>`
+    ${y ? `<section class="afis"><div><h1>Yıldız avı ${gunYaz(y.bas)} günü saat ${saat(y.bas)}’${ek(+y.bas.slice(14, 16))}! ⭐</h1><p>${s}. sınıflar, ${y.soru} soru, hep birlikte! Yarışmayı bitiren herkes yıldız kazanır.</p><p class="ipucu" id="ipucu"></p><div class="sayac" id="say" role="timer" aria-label="Yarışmaya kalan süre"></div><button type="button" class="gir" id="gir"></button><p class="kapi" id="kapi"></p></div><div class="oduller">${oduller()}</div></section>`
       : `<section class="afis"><div><h1>Yıldızlar sizi bekliyor! ⭐</h1><p>Şu anda planlanmış bir yarışma yok. Yenisi belli olunca geri sayım burada başlar. Beklemek istemiyorsanız sınıfça isteyin!</p><p class="ipucu" id="ipucu"></p></div><div id="uyku">${yuz()}</div></section>`}
     <section class="surpriz"><i>🎁</i><div><b>Altın Soru sürpriz belirir. Sakın kaçırma!</b><span>Ne zaman çıkacağını kimse bilmez. Süresi kısadır, doğru yapan herkes 1 yıldız kazanır.</span></div></section>
     <div class="iki">
@@ -96,7 +96,7 @@
       const say = () => {
         const k = y.kalan - (performance.now() - h), s = Math.max(0, Math.floor(k / 1000)), a = k <= y.kapi * 1000;
         $('say').innerHTML = (s >= 86400 ? [['gün', s / 86400], ['saat', s / 3600 % 24], ['dakika', s / 60 % 60]] : [['saat', s / 3600], ['dakika', s / 60 % 60], ['saniye', s % 60]]).map(x => `<div><b>${String(Math.floor(x[1])).padStart(2, '0')}</b>${x[0]}</div>`).join('');
-        if (a === kapiAcik) return; kapiAcik = a;
+        const hal = !a ? 'kapali' : k > 0 ? 'bekle' : y.evre === 'son' ? 'son' : 'suruyor'; if (hal === kapiAcik) return; kapiAcik = hal;
         const g = $('gir'), [sa, dk] = y.bas.slice(11, 16).split(':').map(Number), q = (sa * 60 + dk - y.kapi / 60 + 1440) % 1440;
         g.disabled = !a; g.classList.toggle('kilitli', !a);
         g.textContent = a ? 'Yarışmaya gir' : `🔒 Oda ${String(Math.floor(q / 60)).padStart(2, '0')}.${String(q % 60).padStart(2, '0')}’te açılacak`.replace(/(\d\d)’te/, (_, d) => `${d}’${ek(+d)}`);

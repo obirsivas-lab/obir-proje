@@ -3,6 +3,7 @@
 // Her istek, yalnızca kurum bilgisayarında ve sunucuda (obir-odev/anahtar.txt) duran gizli anahtarla imzalıdır.
 // Anahtar hiçbir zaman ağdan geçmez; eski istek yeniden gönderilemez (zaman + tek kullanımlık sayı).
 require __DIR__ . '/_personel-ortak.php';
+require_once __DIR__ . '/_yarisma.php';
 
 function ret($kod = 403) { usleep(300000); cevap(['ok' => false, 'mesaj' => 'Yetkisiz istek.'], $kod); }
 function hatali($m, $kod = 400) { cevap(['ok' => false, 'mesaj' => $m], $kod); }

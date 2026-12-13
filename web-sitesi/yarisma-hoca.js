@@ -24,9 +24,10 @@
           ${!bitti && !y.iptal ? '<button class="btn sade" data-iptal>İptal et</button>' : ''}
           ${y.evre !== 'kapali' ? '<button class="btn sade" data-rapor>Sonuçlar</button>' : ''}` : ''}</div><div data-ek></div></div>`;
     };
-    u.ic().innerHTML = `<h2>Canlı yarışma</h2>${l.length ? l.map(kart).join('') : '<div class="bos">Planlanmış yarışma yok.</div>'}
+    u.ic().innerHTML = `<h2 class="bas">Canlı yarışma</h2>${l.length ? l.map(kart).join('') : '<div class="bos">Planlanmış yarışma yok.</div>'}
       <div class="kart"><h4>Nasıl işler?</h4><p>Oda başlangıçtan 5 dakika önce açılır. Öğretmenler kepli logoyla misafir olur; öğrenciler kimlerin geldiğini görür. Öğretmen soruları izler ve tepki gönderir, sıralamaya ve sınıf hedefine girmez.</p></div>`;
     u.ic().onclick = async e => {
+      if (!u.gecerli()) return;                 // başka sekmeye geçilmiş
       const b = e.target.closest('button'), k = e.target.closest('[data-id]'); if (!b || !k) return;
       const id = k.dataset.id, y = l.find(x => x.id === id), ek = k.querySelector('[data-ek]');
       const yap = async (islem, p = {}) => { b.disabled = true; try { await Y.iste(o, islem, {id, ...p}); u.bildir('Kaydedildi.'); yenile(); } catch (h) { b.disabled = false; if (h.onay && await u.sor('Yarışma başlamış', h.message, 'Evet, sil ve yeniden planla')) return yap(islem, {...p, onay: '1'}); if (!h.onay) u.bildir(h.message, true); } };

@@ -1,0 +1,34 @@
+/* Logo karakteri ve tepkiler (yarışma odası + Yarışma sekmesi) */
+.yuz{position:relative;display:block;width:100%;aspect-ratio:1}
+.yuz>svg{position:absolute;inset:0;width:100%!important;height:100%;overflow:visible;margin:0!important}
+.yuz .govde,.yuz .ek,.yuz .goz,.yuz .bebek,.yuz .kol,.yuz .ek *{transform-box:view-box;transform-origin:100px 100px}
+.yuz .goz{animation:kirp 4.2s infinite;transform-origin:100px 92px}
+@keyframes kirp{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
+.yuz.tepkide{z-index:5}
+.yuz.tepkide .goz{animation:none}
+.t-gozluk .goz,.t-agla .goz,.t-beyin .goz{opacity:0}
+.t-gozluk .govde{animation:havali 2.8s ease both}@keyframes havali{0%,30%{transform:none}45%{transform:rotate(-10deg) scale(1.08)}60%,90%{transform:rotate(7deg) scale(1.12)}100%{transform:none}}
+.ek .cam{animation:dus-cam .55s cubic-bezier(.3,1.5,.6,1) both}@keyframes dus-cam{from{transform:translateY(-190px) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
+.ek .parla{animation:parla 1s .6s 2 both}@keyframes parla{0%{opacity:0}50%{opacity:1}100%{opacity:.25}}
+.t-agla .govde{animation:hickir .5s 5 ease-in-out}@keyframes hickir{50%{transform:translateY(7px) scale(1.05,.94)}}
+.ek .damla{animation:damla .8s infinite linear}.ek .damla.b{animation-delay:.4s}@keyframes damla{0%{transform:translateY(-6px);opacity:0}20%{opacity:1}100%{transform:translateY(105px);opacity:0}}
+.t-okcu .govde{animation:ger 2.8s ease both}@keyframes ger{0%{transform:none}25%,55%{transform:rotate(-14deg)}62%{transform:rotate(6deg) scale(1.1)}100%{transform:none}}
+.ek .ok{animation:ok 2.8s ease-in both}@keyframes ok{0%{transform:none}50%{transform:translate(-26px,20px)}56%{opacity:1}72%,100%{transform:translate(230px,-190px);opacity:0}}
+.ek .kiris{animation:kiris 2.8s ease both}@keyframes kiris{0%{opacity:1}55%{opacity:1}56%,100%{opacity:0}}
+.ek .gol{animation:gol 2.8s both;transform-origin:100px 0}@keyframes gol{0%,60%{transform:scale(0)}75%{transform:scale(1.25)}85%,100%{transform:scale(1)}}
+.t-dans .govde{animation:dans .5s 5 ease-in-out}@keyframes dans{0%,100%{transform:rotate(-13deg) translateY(0)}25%{transform:translateY(-16px)}50%{transform:rotate(13deg) translateY(0)}75%{transform:translateY(-16px)}}
+.ek .nota{animation:nota 1.3s 2 ease-out both}.ek .nota.b{animation-delay:.35s}@keyframes nota{0%{transform:translateY(20px);opacity:0}30%{opacity:1}100%{transform:translateY(-75px) rotate(20deg);opacity:0}}
+.t-roket .govde{animation:roket 2.8s both}@keyframes roket{0%,18%,24%{transform:translateX(0)}12%,21%{transform:translateX(5px)}15%{transform:translateX(-5px)}60%{transform:translateY(-330px);opacity:1}61%{transform:translateY(-330px);opacity:0}62%{transform:translateY(160px);opacity:0}64%{opacity:1}85%{transform:translateY(-14px)}100%{transform:none}}
+.ek .alev{animation:alev .12s infinite alternate;transform-origin:100px 190px}@keyframes alev{to{transform:scaleY(1.35)}}
+.t-alkis .govde{animation:hickir .35s 7 ease-in-out}
+.ek .el-sol{animation:elsol .35s 7 ease-in-out}@keyframes elsol{50%{transform:translateX(26px) rotate(8deg)}}.ek .el-sag{animation:elsag .35s 7 ease-in-out}@keyframes elsag{50%{transform:translateX(-26px) rotate(-8deg)}}
+.t-ates .govde{animation:titre .16s 16}@keyframes titre{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.ek .yan{animation:alev .22s infinite alternate;transform-origin:100px 160px}
+.t-beyin .govde{animation:don 2.6s ease-in-out}@keyframes don{30%{transform:rotate(-18deg)}60%{transform:rotate(18deg)}}
+.ek .duman{animation:nota 1.3s 2 ease-out both}.ek .duman.b{animation-delay:.4s}
+.ek .sarmal{animation:sarmal 1s infinite linear;transform-box:fill-box;transform-origin:center}@keyframes sarmal{to{transform:rotate(360deg)}}
+/* tepki panelindeki duran küçük simgeler */
+.yuz.simge *{animation:none!important}.simge .parla{opacity:.6}
+/* konfeti ve yağan yıldız */
+.yagmur{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:30}.yagmur i{position:absolute;top:-30px;animation:yag linear both}@keyframes yag{to{transform:translateY(110vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.yuz *,.yuz{animation:none!important}.yagmur{display:none}}

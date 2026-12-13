@@ -453,6 +453,9 @@
         <h3>Rehberlik çalışma programı <small>her kontrolde</small></h3>
         <ul class="oy-kural"><li><span>Programın %50'sini yap</span>${y(1)}</li><li><span>Programın %75'ini yap</span>${y(2)}</li><li><span>Programın %90'ını yap</span>${y(3)}</li></ul>
         ${havuzAcik ? `<h3>Soru havuzu</h3><ul class="oy-kural"><li><span>Her 15 soruyu doğru çöz (sayaç birikir; günde en çok 4 yıldız)</span>${y(1)}</li></ul>` : ''}
+        <h3>Canlı yarışma <small>yarışma olan sınıflarda</small></h3>
+        <ul class="oy-kural"><li><span>Yarışmayı sonuna kadar bitir</span>${y(1)}</li><li><span>Her 5 doğru</span>${y(1)}</li><li><span>Altın Soruyu bil</span>${y(1)}</li>
+          <li><span>Sınıfça %70 doğruya ulaşın (bitiren herkese)</span>${y(1)}</li><li><span>İlk üç: 1. olana 3, 2. olana 2, 3. olana 1 yıldız</span>${y(3)}</li></ul>
         <p class="oy-not">Başarı yıldızı ilk denemene göre verilir. Yazılı cevaplar değerlendirilince eklenir. Tam hafta yıldızı hafta bitince gelir. Program yıldızı, rehberlik öğretmenin kontrol yüzdesini girince gelir.</p>
         <h3>Seviyeler <small>yıldızların hiç silinmez</small></h3>
         <ol class="oy-merdiven">${SEVIYE.map((x, i) => `<li class="${i === s.i ? 'su' : i < s.i ? 'gecti' : ''}">${rozet(i, 38)}<span>${esc(x.ad)}</span><small>${x.alt} yıldız</small>${i === s.i ? '<em>Buradasın</em>' : ''}</li>`).join('')}</ol>

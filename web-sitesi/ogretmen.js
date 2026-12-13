@@ -85,6 +85,7 @@
     if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
     if (r.includes('yonetim')) s.push(['yildiz', 'Yıldızlar']);
     if (r.includes('yonetim')) s.push(['burs', 'Bursluluk']);
+    s.push(['yarisma', 'Yarışma']);
     s.push(['program', 'Programım']);
     if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
     kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/obir-logo-kucuk.svg" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
@@ -116,9 +117,11 @@
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
+  // canlı yarışma: ekran yarisma-hoca.js'te
+  function yarismaCiz() { const g = bekle(); window.ObirYarismaHoca.ciz({ic, esc, sor, bildir, yonetim: ben.kisi.roller.includes('yonetim'), gecerli: () => g === gecerli && !!ben}); }
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };
   const hataCiz = (g, h) => { if (g === gecerli && ben) ic().innerHTML = `<div class="bos">${esc(h.message)}<div class="dugmeler" style="justify-content:center"><button class="btn sade" id="tekrar">Tekrar dene</button></div></div>`, el('tekrar').onclick = () => ac(aktif); };
   const sinifAd = g => (ben.siniflar.find(x => x.grup === g) || {}).ad || g;

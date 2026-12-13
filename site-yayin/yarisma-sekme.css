@@ -1,0 +1,33 @@
+/* Yarışma sekmesi: gölge ağaçta çizilir, portalın biçimlerini etkilemez */
+*{box-sizing:border-box;margin:0;padding:0}
+.sayfa{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;font-family:Nunito,system-ui,sans-serif;color:var(--metin);font-size:16px;text-align:left}
+.sayfa{--ink:#1D1D20;--sari:#F6D70C;--sari-soft:#fff6bf;--krem:#F7F5EE;--bg:#f4f2ec;--kart:#fff;--metin:#1f1f24;--soluk:#6b6b74;--cizgi:#e6e3da;--mavi:#3d6fd6;--r:18px}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}button:focus-visible,a:focus-visible{outline:3px solid var(--mavi);outline-offset:2px}
+.afis{background:var(--ink);color:#fff;border-radius:22px;padding:30px 28px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center}
+.afis h1{font-size:30px;font-weight:900;line-height:1.2;text-wrap:balance}.afis p{color:#d9d6cb;font-size:16px;font-weight:600;margin-top:8px;line-height:1.5}
+.sayac{display:flex;gap:10px;margin-top:20px}.sayac div{background:#2E2E33;border-radius:14px;padding:10px 0;width:74px;text-align:center;font-weight:700;font-size:13px;color:#b9b6ab}.sayac b{display:block;font-size:32px;font-weight:900;color:var(--sari);font-variant-numeric:tabular-nums;line-height:1.15}
+.gir{display:inline-block;margin-top:22px;background:var(--sari);color:var(--ink);font-weight:900;font-size:17px;padding:14px 26px;border-radius:14px;text-decoration:none}
+.iki{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:var(--r);padding:22px}.kart h2{font-size:20px;font-weight:900;margin-bottom:10px}
+.kart p,.kart li{font-size:16px;font-weight:600;line-height:1.55;color:#3f3f47}.kart p+p{margin-top:10px}.kart ul{padding-left:20px}.kart li+li{margin-top:7px}.kart strong{color:var(--ink);font-weight:900}
+.iste{border:2px solid var(--sari)}
+@media(max-width:760px){.iki{grid-template-columns:minmax(0,1fr)}.afis{grid-template-columns:minmax(0,1fr);padding:24px 20px}.afis h1{font-size:25px}.sayac div{width:66px}}
+/* Portaldaki Yarışma sekmesi: eğlenceli katman */
+.afis{position:relative;overflow:hidden;background:radial-gradient(circle at 80% 15%,#43434d 0,transparent 55%),#1D1D20}.afis>*{position:relative;z-index:1}
+.afis>.yildiz{position:absolute;z-index:0;font-size:24px;animation:suz 4s infinite ease-in-out alternate}@keyframes suz{to{transform:translateY(-22px) rotate(40deg)}}
+.afis>.yuz{width:150px;color:var(--sari)}
+.oduller{display:flex;align-items:flex-end;gap:10px;width:330px;padding-top:56px}.odul{width:33%;text-align:center}.odul .yuz{width:82%;margin:0 auto 8px;color:var(--sari)}.odul div{border-radius:14px 14px 0 0;background:#2E2E33;padding:10px 2px 20px;font-size:14px;font-weight:800}.odul div b{display:block;font-size:24px;color:var(--sari)}.odul.bir div{background:var(--sari);color:var(--ink);padding-bottom:46px}.odul.bir div b{color:var(--ink);font-size:30px}
+.afis .ipucu{min-height:30px;color:#fff;font-weight:800;font-size:18px}.ipucu span{display:inline-block;animation:gel .5s cubic-bezier(.3,1.5,.6,1)}@keyframes gel{from{transform:translateY(16px);opacity:0}}
+.gir{animation:cagir 2.2s infinite}@keyframes cagir{0%,80%,100%{transform:none}88%{transform:scale(1.06) rotate(-2deg)}94%{transform:scale(1.06) rotate(2deg)}}
+.surpriz{display:flex;align-items:center;gap:20px;background:var(--sari);border-radius:var(--r);padding:20px 24px}.surpriz i{font-style:normal;font-size:62px;line-height:1;animation:salla 1.6s infinite}@keyframes salla{0%,60%,100%{transform:none}70%,90%{transform:rotate(-12deg)}80%{transform:rotate(12deg)}}.surpriz b{font-size:23px;font-weight:900;display:block;line-height:1.2}.surpriz span{font-size:16.5px;font-weight:700}
+.kart ul.adim{display:grid;gap:16px;list-style:none;padding:0}.kart .adim li{display:flex;gap:16px;align-items:center;margin:0}.adim .yuz{width:46px;flex:none}.adim i{font-style:normal;font-size:34px;width:46px;text-align:center;flex:none}
+.tepkiler{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-top:36px}.tepkiler button{font-size:14px;font-weight:800;line-height:1.2;padding:4px 0}.tepkiler .yuz{width:62px;margin:0 auto 12px;color:var(--sari)}.genis{grid-column:1/-1}
+.kart ul.kazan{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:14px}.kart .kazan li{margin:0;background:var(--bg);border-radius:16px;padding:16px 10px;text-align:center;font-size:15px;font-weight:800;line-height:1.35}.kazan i{display:block;font-style:normal;font-size:40px;line-height:1.2}.kazan b{display:block;font-size:22px;font-weight:900;margin:4px 0}.kart .kazan li:last-child{background:var(--sari)}
+@media(max-width:760px){.kart ul.kazan{grid-template-columns:repeat(2,1fr)}.kazan li:last-child{grid-column:1/-1}.oduller{width:100%;max-width:330px;margin:0 auto;padding-top:20px}.tepkiler{grid-template-columns:repeat(4,1fr);gap:30px 6px}.surpriz{padding:18px}.surpriz i{font-size:48px}.surpriz b{font-size:20px}.afis>.yuz{width:96px;margin:10px auto 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+[hidden]{display:none!important}
+
+.gir.kilitli{background:#3a3a42;color:#e9e6dd;cursor:not-allowed;animation:none;transform:none}.afis .kapi{font-size:15px;margin-top:10px}
+
+button.gir{font-family:inherit;min-height:52px}.sayac b{font-size:32px}#uyku{position:relative;z-index:1;width:150px;color:var(--sari)}.surpriz b,.surpriz span{color:var(--ink)}
+@media(max-width:760px){#uyku{width:96px;margin:10px auto 0}}

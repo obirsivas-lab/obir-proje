@@ -2,6 +2,7 @@
 // Canlı yarışma servisi. Yarışmacı öğrenci (oturum anahtarıyla) ya da öğretmendir (çerezle; öğrenci yarışmasında misafir, provada yarışmacı).
 // Soru metni yalnız sırası gelince, doğru cevap ve çözüm yalnız süre bitince gönderilir. Diğer yarışmacıların kimliği gönderilmez (yalnız ad + oda sıra numarası).
 require __DIR__ . '/_personel-ortak.php';
+require_once __DIR__ . '/_yarisma.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') pdur('Geçersiz istek.', 405);
 if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 20000) pdur('Geçersiz istek.', 413);

@@ -130,17 +130,19 @@ function yarisma_yildizlari($oid) {
     return $l;
 }
 
-// ---- adlar ----  Ekranda yalnız ad görünür; aynı adda iki kişi varsa soyadının ilk harfi eklenir. [anahtar => tam ad] alır.
+// ---- adlar ----  Ekranda yalnız ad görünür; aynı adda iki kişi varsa soyadının baş harfi eklenir ("Ahmet D."),
+// o da aynıysa ayrılana kadar soyadından bir harf daha ("Ahmet De."). [anahtar => tam ad] alır.
+function yr_buyukten($a) {                  // "IŞIL" -> "Işıl" (portalda adlar büyük harfle durur)
+    if (!preg_match('/^(.)(.*)$/us', $a, $m)) return $a;
+    return $m[1] . preg_replace_callback('/[A-Z]/', function ($x) { return strtolower($x[0]); }, strtr($m[2], ['I' => 'ı', 'İ' => 'i', 'Ç' => 'ç', 'Ğ' => 'ğ', 'Ö' => 'ö', 'Ş' => 'ş', 'Ü' => 'ü']));
+}
 function yr_adlar(array $tam) {
-    $ayir = function ($a) {
-        $p = preg_split('/\s+/u', trim($a)); $s = count($p) > 1 ? end($p) : '';
-        preg_match('/^(.)(.*)$/us', $p[0], $m);
-        $kucuk = strtr($m[2] ?? '', ['I' => 'ı', 'İ' => 'i', 'Ç' => 'ç', 'Ğ' => 'ğ', 'Ö' => 'ö', 'Ş' => 'ş', 'Ü' => 'ü']);
-        $kucuk = preg_replace_callback('/[A-Z]/', function ($x) { return strtolower($x[0]); }, $kucuk);
-        return [($m[1] ?? '') . $kucuk, preg_match('/^./us', $s, $h) ? $h[0] : ''];
-    };
-    $say = []; $r = [];
-    foreach ($tam as $a) { $x = $ayir($a)[0]; $say[$x] = ($say[$x] ?? 0) + 1; }
-    foreach ($tam as $k => $a) { [$x, $h] = $ayir($a); $r[$k] = $say[$x] > 1 && $h !== '' ? "$x $h." : $x; }
+    $ad = []; $soy = []; $r = [];
+    foreach ($tam as $k => $a) { $p = preg_split('/\s+/u', trim($a)); $ad[$k] = yr_buyukten($p[0]); $soy[$k] = count($p) > 1 ? yr_buyukten(end($p)) : ''; $r[$k] = $ad[$k]; }
+    for ($n = 1; $n <= 12; $n++) {
+        $say = array_count_values($r); $cift = array_filter($r, function ($x) use ($say) { return $say[$x] > 1; });
+        if (!$cift) break;
+        foreach ($cift as $k => $_) if (preg_match('/^.{1,' . $n . '}/us', $soy[$k], $h)) $r[$k] = $ad[$k] . ' ' . $h[0] . ($h[0] === $soy[$k] ? '' : '.');
+    }
     return $r;
 }
