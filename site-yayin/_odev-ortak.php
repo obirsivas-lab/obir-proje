@@ -139,12 +139,12 @@ function gecmis_mi($o) {
     return time() >= strtotime(date('Y-m-d', strtotime('+' . (7 - (int)date('N', $g)) . ' days', $g)) . ' 20:00');
 }
 function yanit_yolu($id, $oid) { return odev_klasor() . '/yanit/' . $id . '/' . $oid . '.json'; }
-// Ödev öğrenciye açıldı mı? Verildiği gün açılır; Pazartesi başlayan online test, önceki haftanın testleri kapanınca
-// (Pazar 20.00) hemen açılır (kullanıcı kararı, 2026-12-13). Kitap ödevi ve program günü gelince görünür.
+// Ödev öğrenciye açıldı mı? Verildiği gün açılır; Pazartesi başlayan online test ve kitap ödevi, önceki haftanın testleri kapanınca
+// (Pazar 20.00) hemen açılır (kullanıcı kararı, 2026-12-13). Program günü gelince görünür.
 function acildi_mi($o, $simdi = null) {
     $simdi = $simdi ?? time(); $v = (string)($o['verildi'] ?? '');
     if ($v <= date('Y-m-d', $simdi)) return true;
-    return ($o['tur'] ?? '') === 'online' && tarih_mi($v) && date('N', strtotime($v . ' 12:00')) === '1' && $simdi >= strtotime('-1 day', strtotime($v . ' 20:00'));
+    return in_array($o['tur'] ?? '', ['online', 'kitap'], true) && tarih_mi($v) && date('N', strtotime($v . ' 12:00')) === '1' && $simdi >= strtotime('-1 day', strtotime($v . ' 20:00'));
 }
 // Ödev öğrencinin mi? Süre bittiyse yalnız ödev verildiğinde listede olanlar sayılır (sonradan kayıt olan eski ödevlerden sorumlu değil).
 function sorumlu($o, $oid, $grup, $gecti) {

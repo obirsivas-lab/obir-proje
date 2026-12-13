@@ -577,6 +577,35 @@ switch ($g['islem'] ?? '') {
         }
         cevap(['ok' => true, 'degisen' => $deg, 'yenidenPuanlanan' => $yen]);
 
+    case 'yarisma_yaz':                    // {id, yarisma: {baslik, sinif, gruplar[], bas, prova, sorular[]}} ; canlı yarışma. Sorular sırası gelmeden hiçbir ekrana gitmez
+        $id = kimlik($g); $h = $g['yarisma'] ?? null;
+        if (!is_array($h) || yazi($h['baslik'] ?? '', 80) === '' || !is_int($h['sinif'] ?? null) || !is_array($h['gruplar'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/', (string)($h['bas'] ?? '')) || !strtotime($h['bas']) || !is_array($h['sorular'] ?? null) || !$h['sorular'] || count($h['sorular']) > 40) hatali('Yarışma bilgisi eksik.');
+        $prova = !empty($h['prova']); $grl = [];
+        foreach (portal_verisi()['ogrenciler'] ?? [] as $o) $grl[$o['grup'] ?? ''] = 1;
+        foreach ($h['gruplar'] as $x) if (!is_string($x) || $x === '' || !isset($grl[$x])) hatali('Grup bulunamadı.');
+        if (!$prova && !$h['gruplar']) hatali('Grup seçilmedi.');
+        $guvenli = function ($t) {
+            $t = is_string($t) ? trim($t) : '';
+            if (strpbrk(preg_replace('~</?(p|b|u|i|ul|ol|li|table|tr|th|td|span|br)( class="(bas|tek|rom)")?>~', '', $t), '<>') !== false) hatali('Soruda izin verilmeyen etiket var.');
+            return $t;
+        };
+        $sl = []; $m = ['sure' => [], 'ozel' => [], 'dogru' => [], 'sik' => [], 'ders' => []];
+        foreach (array_values($h['sorular']) as $i => $s) {
+            $sec = is_array($s['sec'] ?? null) ? array_values($s['sec']) : []; $d = (string)($s['dogru'] ?? ''); $sv = (string)($s['gorsel'] ?? ''); $n = $i + 1;
+            if (count($sec) < 3 || count($sec) > 5 || strlen($d) !== 1 || strpos(substr('ABCDE', 0, count($sec)), $d) === false || trim((string)($s['kok'] ?? '')) === '' || trim((string)($s['cozum'] ?? '')) === '' || yazi($s['ders'] ?? '', 60) === '' || !is_int($s['sure'] ?? null) || $s['sure'] < 5 || $s['sure'] > 600) hatali('Hatalı soru: ' . $n);
+            if ($sv !== '' && (strncmp($sv, '<svg ', 5) !== 0 || strlen($sv) > 40000 || preg_match('/<(script|foreignObject|image|use|style|a)\b|\bon\w+\s*=|href|url\(|<!/i', $sv))) hatali('Görsel kabul edilmedi: ' . $n);
+            $sl[] = ['konu' => yazi($s['konu'] ?? '', 80), 'tur' => yazi($s['tur'] ?? '', 20), 'zorluk' => yazi($s['zorluk'] ?? '', 20), 'metin' => $guvenli($s['metin'] ?? ''), 'gorsel' => $sv, 'kok' => $guvenli($s['kok']), 'sec' => array_map($guvenli, $sec), 'cozum' => $guvenli($s['cozum'])];
+            $m['sure'][] = $s['sure']; $m['ozel'][] = !empty($s['ozel']); $m['dogru'][] = $d; $m['sik'][] = count($sec); $m['ders'][] = yazi($s['ders'], 60);
+        }
+        $yk = yr_kilit(); $yl = yr_liste();
+        if (!$yk || !is_array($yl)) hatali('Yarışma listesi okunamıyor.', 500);
+        if (isset($yl[$id]) && empty($yl[$id]['prova']) && empty($yl[$id]['iptal']) && yr_an($yl[$id]) >= -YR_KAPI * 1000) hatali('Başlamış ya da bitmiş yarışma değiştirilemez.', 409);
+        foreach (['.durum.json', '.sonuc.json'] as $u) @unlink(yr_yol($id . $u));
+        $yl[$id] = ['baslik' => yazi($h['baslik'], 80), 'sinif' => $h['sinif'], 'gruplar' => array_values($h['gruplar']), 'bas' => $h['bas'], 'prova' => $prova, 'tur' => (int)($yl[$id]['tur'] ?? 0) + 1] + $m;
+        if (!json_yaz(yr_yol($id . '.soru.json'), $sl) || !json_yaz(yr_yol('liste.json'), $yl)) hatali('Yazılamadı.', 500);
+        kilit_ac($yk);
+        cevap(['ok' => true, 'soru' => count($sl), 'dk' => (int)ceil(yr_sure($yl[$id]) / 60000)]);
+
     case 'eksik':
         cevap(['ok' => true] + eksik_odevler());
 
@@ -592,8 +621,10 @@ switch ($g['islem'] ?? '') {
         foreach (glob($k . '/kitap/*.json') ?: [] as $y) $kitap[basename($y, '.json')] = (object)$oku($y);
         foreach (glob($k . '/program/*.json') ?: [] as $y) $prog[basename($y, '.json')] = (object)$oku($y);
         foreach (glob($k . '/test/*.json') ?: [] as $y) $test[basename($y, '.json')] = $oku($y);
+        $yar = [];                          // yarışma: cevaplar ve sonuçlar (yıldızların kaynağı); sorular yedeğe girmez
+        foreach (array_merge(glob($k . '/yarisma/*.durum.json') ?: [], glob($k . '/yarisma/*.sonuc.json') ?: [], glob($k . '/yarisma/liste.json') ?: []) as $y) $yar[basename($y, '.json')] = $oku($y);
         foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'program' => (object)$prog, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit]);
+               'program' => (object)$prog, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar]);
 }
 hatali('Bilinmeyen işlem.');

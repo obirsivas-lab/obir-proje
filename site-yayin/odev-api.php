@@ -239,7 +239,7 @@ if ($islem === 'liste') {
     $calisma = []; $calismaBas = date('Y-m-d', strtotime('-21 days'));    // son 3 haftada çözülen sorular (gün, ders, konu, sayı)
     foreach ($odevler as $id => $o) {
         $id = (string)$id;
-        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || !acildi_mi($o)) continue;   // ileri tarihli ödev günü gelince, Pazartesi testi Pazar 20.00'de görünür
+        if (!preg_match('/^[a-z0-9-]{4,40}$/', $id) || !acildi_mi($o)) continue;   // ileri tarihli ödev günü gelince, Pazartesi testi ve kitap ödevi Pazar 20.00'de görünür
         $ortak = ['id' => $id, 'ders' => $o['ders'] ?? '', 'not' => $o['not'] ?? '', 'verildi' => $o['verildi'] ?? ''];
         if (($o['tur'] ?? '') === 'kitap') {
             $kontrol = json_oku($k . '/kitap/' . $id . '.json', []);
