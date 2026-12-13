@@ -508,7 +508,7 @@
     for (let i = 0; sec.length < 2 && i < diger.length; i++) sec.push(diger[(oneri.sira + i) % diger.length]);
     oneri.gosterilen = sec.slice(0, 2);
     const kart = (x, i) => `<article class="odo-kart"><div class="odo-yildiz" aria-hidden="true">${YZ() ? YZ().ikon(26) : '★'}</div><div class="odo-ic"><small>${x.hoca ? `${esc(x.hoca)} önerdi` : 'Sana özel öneri'} · ${esc(x.ders)}</small>
-      <h4>${esc(x.konu)}</h4><p>${esc(x.son.ad)} sonucunda bu konuda ${x.son.soru} sorudan ${x.son.dogru} doğru yaptın. ${esc(ONERI_SOZ[(oneri.sira + i) % ONERI_SOZ.length])}</p></div>
+      <h4>${esc(x.konu)}</h4><p>${x.deneme > 1 ? `Son denemelerinde bu konudan çıkan ${x.soru} sorudan ${x.dogru} doğru yaptın.` : `${esc(x.son.ad)} sonucunda bu konuda ${x.son.soru} sorudan ${x.son.dogru} doğru yaptın.`} ${esc(ONERI_SOZ[(oneri.sira + i) % ONERI_SOZ.length])}</p></div>
       <button class="od-btn sari" type="button" data-oneri="${i}">${Math.min(10, x.yeni)} soru çöz</button></article>`;
     const etut = oneri.etutler.map(x => `<article class="odo-kart etut"><div class="odo-yildiz" aria-hidden="true">📅</div><div class="odo-ic"><small>${x.tur === 'etut' ? 'Etüt' : 'Sınıfta tekrar'}${x.hoca ? ` · ${esc(x.hoca)}` : ''}</small>
       <h4>${tarih(x.tarih)}${x.saat ? ' ' + esc(x.saat.replace(':', '.')) : ''}${x.bit ? ' – ' + esc(x.bit.replace(':', '.')) : ''}</h4><p>${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''}${x.not ? ` · ${esc(x.not)}` : ''}</p></div></article>`).join('');

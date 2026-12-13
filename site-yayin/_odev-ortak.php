@@ -318,11 +318,11 @@ function deneme_analizi(array $ogr, array $sinavlar, array $eslesme, $hepsi = fa
             $ders = $dk[$kz[0]] ?? $kz[0];
             $konu = $eslesme[$sn . '|' . $ders][$kz[1]] ?? null;
             $key = $ders . '|' . ($konu ?? '#' . $kz[1]);
-            if (!isset($T[$key])) $T[$key] = ['sinif' => $sn, 'ders' => $ders, 'konu' => $konu, 'kazanim' => $konu ? '' : $kz[1], 'ws' => 0, 'wd' => 0, 'soru' => 0, 'dogru' => 0, 'yanlis' => 0,
+            if (!isset($T[$key])) $T[$key] = ['sinif' => $sn, 'ders' => $ders, 'konu' => $konu, 'kazanim' => $konu ? '' : $kz[1], 'ws' => 0, 'wd' => 0, 'soru' => 0, 'dogru' => 0, 'yanlis' => 0, 'denemeler' => [],
                                               'son' => ['s' => $r['s'], 'ad' => $s['ad'], 'tarih' => $s['tarih'], 'soru' => 0, 'dogru' => 0]];
             $a = &$T[$key];
             $w = $agirlik[$j];
-            $a['ws'] += $w * $soru; $a['wd'] += $w * $dg; $a['soru'] += $soru; $a['dogru'] += $dg; $a['yanlis'] += $yn;
+            $a['ws'] += $w * $soru; $a['wd'] += $w * $dg; $a['soru'] += $soru; $a['dogru'] += $dg; $a['yanlis'] += $yn; $a['denemeler'][$r['s']] = 1;
             if ($a['son']['s'] === $r['s']) { $a['son']['soru'] += $soru; $a['son']['dogru'] += $dg; }
             unset($a);
         }
@@ -334,7 +334,8 @@ function deneme_analizi(array $ogr, array $sinavlar, array $eslesme, $hepsi = fa
         if ($b >= ANALIZ_SINIR && !$hepsi) continue;
         $a['eksik'] = $b < ANALIZ_SINIR && $a['soru'] >= 2;
         $a['basari'] = (int)round($b * 100); $a['kayip'] = round($a['ws'] - $a['wd'], 2);
-        unset($a['ws'], $a['wd']);
+        $a['deneme'] = count($a['denemeler']);      // konunun çıktığı deneme sayısı (en çok 3)
+        unset($a['ws'], $a['wd'], $a['denemeler']);
         $c[] = $a;
     }
     usort($c, function ($x, $y) { return $y['kayip'] <=> $x['kayip'] ?: $x['basari'] <=> $y['basari']; });

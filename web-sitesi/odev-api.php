@@ -116,6 +116,7 @@ if ($islem === 'oneri') {
         foreach ($hy as $r) if (($r['dr'] ?? '') === deneme_ders_havuz($e['ders']) && ($r['kn'] ?? '') === $e['konu'] && substr((string)$r['z'], 0, 10) >= $e['son']['tarih']) { $n++; $d += (int)$r['d']; }
         if ($n >= 10 && $d / $n >= .7) continue;
         $l[] = ['ders' => $e['ders'], 'konu' => $e['konu'], 'havuz' => $hv['id'], 'yeni' => $hv['yeni'], 'basari' => $e['basari'], 'son' => $e['son'],
+                'soru' => $e['soru'], 'dogru' => $e['dogru'], 'deneme' => $e['deneme'],      // öneri son 3 denemenin toplamına göre seçilir; kart da bu toplamı yazar
                 'cozulen' => $n, 'hoca' => $hoca[$e['ders'] . '|' . $e['konu']] ?? ''];
     }
     usort($l, function ($a, $b) { return ($b['hoca'] !== '') <=> ($a['hoca'] !== ''); });     // öğretmenin önerdiği önce (usort kararlı: kalan sıra korunur)
