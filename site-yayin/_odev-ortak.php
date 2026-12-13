@@ -375,6 +375,15 @@ function havuz_onayli($id) {
 function havuz_yanit_yolu($oid) { return odev_klasor() . '/havuz-yanit/' . $oid . '.json'; }
 // bağlam temelli X sorunun (soruda puan: 2) ilk denemedeki doğrusu 2 doğru sayılır; puan cevap anında kayda yazılır ('p')
 function havuz_puan($r) { return (int)($r['p'] ?? 1) === 2 ? 2 : 1; }
+// "Obir Yıldız'la tanış" penceresi öğrenciye toplam 5 girişte çıkar, sonra hiç görünmez (kullanıcı kararı, 2026-12-14).
+// Sayaç sunucudadır: tarayıcı verisi silinse de, başka cihazdan girilse de baştan başlamaz. Kayıt yoksa ve öğrenci portalda soru çözmüşse zaten tanıyor demektir.
+const TANIT_SINIR = 5;
+function tanit_yolu($oid) { return odev_klasor() . '/tanit/' . $oid . '.json'; }
+function tanit_sayisi($oid, $taniyor) {
+    $v = json_oku(tanit_yolu($oid), []);
+    if (!is_array($v)) return TANIT_SINIR;
+    return isset($v['n']) ? (int)$v['n'] : ($taniyor ? TANIT_SINIR : 0);
+}
 function havuz_yildizlari(array $yanit) {
     $g = [];
     foreach ($yanit as $r) if (!empty($r['d'])) for ($i = 0; $i < havuz_puan($r); $i++) $g[] = substr((string)$r['z'], 0, 10);
@@ -548,7 +557,7 @@ function havuz_calismasi(array $hy, $bas) {
             $r['dr'] = $hvBilgi[$hid]['ders']; $r['kn'] = $hvBilgi[$hid]['konu'][$no] ?? '';
         }
         $kk = $t . '|' . $r['dr'] . '|' . ($r['kn'] ?? '');
-        $hk[$kk] = ($hk[$kk] ?? 0) + 1;
+        $hk[$kk] = ($hk[$kk] ?? 0) + havuz_puan($r);       // Altın Soru programdan da 2 soru düşer (kullanıcı kararı, 2026-12-14)
     }
     $l = [];
     foreach ($hk as $kk => $n) { [$t, $dr, $kn] = explode('|', $kk, 3); $l[] = ['t' => $t, 'ders' => $dr, 'konu' => $kn, 'n' => $n, 'kaynak' => 'havuz']; }

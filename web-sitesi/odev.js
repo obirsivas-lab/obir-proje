@@ -81,12 +81,19 @@
     else if ((s.duzeltilen || 0) > (eski.duzeltilen || 0) && kalan > 0 && !s.cevaplarAcik) YZ().pop(`Düzelttin! ${kalan} hata daha düzelirse +1 yıldız`);
   }
   // girişte: ilk tanışma, başka yoldan gelen yeni yıldızlar (kitap kontrolü, tam hafta, değerlendirilen yazılı) ve seviye
+  // Tanıtım öğrenci başına toplam 5 girişte çıkar; sayaç sunucuda (veri.yildiz.tanit). Örnek öğrencide sayaç yoktur: cihazda bir kez.
+  const TANIT_SINIR = 5;
+  let tanitNesil = -1;                                // aynı girişte ikinci kez gösterilmesin
   async function yildizBildir() {
     if (!yVar()) return;
     const v = yOku(); if (v === undefined) return;
     const l = ykal(), d = donem(veri.bugun), n = ydonem(), sev = YZ().seviye(n).i, g = {};
     l.forEach(k => g[k.k] = k.y);
-    if (!v) { if (yYaz({g, d, s: sev})) { await YZ().tanit({toplam: n}); await YZ().bitince(); } return; }
+    const kac = veri.yildiz.tanit, goster = tanitNesil !== nesil && (kac === undefined ? !v : kac < TANIT_SINIR && (!v || kac > 0));
+    if (v && kac === 0 && tanitNesil !== nesil) iste('tanit', {bitti: 1}).catch(() => {});      // bu cihazda daha önce tanışmış
+    if (!v && !yYaz({g, d, s: sev})) return;
+    if (goster) { tanitNesil = nesil; if (kac !== undefined) iste('tanit').catch(() => {}); await YZ().tanit({toplam: n}); }
+    if (!v) { await YZ().bitince(); return; }
     const yeni = l.filter(k => (v.g[k.k] || 0) < k.y).map(k => ({...k, y: k.y - (v.g[k.k] || 0)}));
     const v2 = {g: {...v.g, ...g}, d, s: v.d === d ? v.s : Math.max(v.s || 0, YZ().seviye(n - ytop(yeni)).i)};
     yYaz(v2);
@@ -99,7 +106,7 @@
   let ornekYukle = null;
   async function ornekIste(islem, ek) {
     if (!window.ObirOrnek) {
-      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=5'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
+      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=6'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
       await ornekYukle;
     }
     const benim = nesil;
@@ -403,7 +410,7 @@
     return `<section class="odg"><div class="odg-ust"><div><h4>${bas}</h4><p>${tarih(g)}${dz.toplam ? ` · portalda ${dz.toplam} soru çözüldü` : ''}</p></div>${soru ? `<div class="odg-top"><b>${dz.toplam ? kalan : soru}</b><small>${dz.toplam ? (kalan ? 'soru kaldı' : 'hepsi tamam') : 'soru'}</small></div>` : ''}</div>
       <div class="odg-gunler">${dugme}</div><div class="odg-ic">${uyari}${is ? `<ul>${is}</ul>` : '<p class="odg-yok">Bu gün için program yazılmamış.</p>'}${
         dz.artan ? `<p class="odg-ek">Programın dışında ${dz.artan} soru daha çözdün. Harika!</p>` : ''}${
-        soru ? `<p class="odg-hatir"><b>Unutma:</b> Online test ve soru havuzunda çözdüğün sorular programından kendiliğinden düşer. O gün programında o ders yoksa, aynı haftada o dersin olduğu başka günden düşer. Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma.</p>` : ''}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
+        soru ? `<p class="odg-hatir"><b>Unutma:</b> Online test ve soru havuzunda çözdüğün sorular programından kendiliğinden düşer; <b>Altın Sorular 2 soru sayılır</b>. O gün programında o ders yoksa, aynı haftada o dersin olduğu başka günden düşer. Portal dışında, kitabından ya da istediğin kaynaktan çözdüğün soruları da kontrol gününde rehber öğretmenine göstermeyi unutma.</p>` : ''}${v.cumle ? `<blockquote>${esc(v.cumle)}</blockquote>` : ''}
       <button class="od-btn sade" type="button" data-prog="${esc(p.id)}">Programın tamamını gör</button></div></section>`;
   }
   function programCiz() {
@@ -539,7 +546,7 @@
     return `<section class="odh-sayac"><div><small>Havuz yıldızı</small><b>${tamam ? 'Bugünkü havuz yıldızların tamam!' : `Sıradaki yıldıza ${s.kalan} doğru`}</b>
       <div class="odh-cubuk"><i style="width:${dolu / s.esik * 100}%"></i></div><small>${dolu}/${s.esik} doğru · Bugün ${s.bugun}/${s.gunluk} yıldız · Toplam ${s.dogru} doğru topladın</small>${
       g ? `<small class="odh-gun${g.doldu ? ' doldu' : ''}">Bugün çözdüğün soru: ${g.n}/${g.sinir}${g.doldu ? ' · Bugünlük bu kadar, yarın devam!' : ''}</small>` : ''}</div>
-      <p>Testi bitirince cevapların birlikte kontrol edilir. Yanlışlarını ipucuyla bir kez düzeltebilirsin. İlk denemede topladığın her ${s.esik} doğru 1 yıldız (günde en çok ${s.gunluk}). <span class="odh-x-rozet kucuk">★ 2 PUAN</span> rozetli <strong>Altın Sorular</strong> 2 doğru sayılır. Günde en çok ${g ? g.sinir : 100} soru çözebilirsin.</p></section>`;
+      <p>Testi bitirince cevapların birlikte kontrol edilir. Yanlışlarını ipucuyla bir kez düzeltebilirsin. İlk denemede topladığın her ${s.esik} doğru 1 yıldız (günde en çok ${s.gunluk}). <span class="odh-x-rozet kucuk">★ 2 PUAN</span> rozetli <strong>Altın Sorular</strong> yıldız hedefinde 2 doğru sayılır, programından da 2 soru düşer. Günde en çok ${g ? g.sinir : 100} soru çözebilirsin.</p></section>`;
   }
   function hvDers(d) {
     const bitti = d.cozulen >= d.toplam, lgs = d.seviye === 'lgs';
@@ -589,8 +596,9 @@
     if (hs.faz === 'karne') {
       const l = Object.values(hs.sonuc), dogru = l.filter(x => x.dogruMu).length, yanlis = l.filter(x => !x.dogruMu && !x.bos).length, bos = l.filter(x => x.bos).length;
       const duzeltilecek = hs.sorular.filter(x => !hs.sonuc[hvA(x)].dogruMu && !hs.duz[hvA(x)]).length;
-      const y = Math.round(dogru / n * 100);
+      const y = Math.round(dogru / n * 100), say = l.filter(x => x.sayildi), altin = say.filter(x => x.puan === 2).length;
       govde = `<div class="odt-karne"><div class="odt-halka" style="--y:${y}"><span>${dogru}/${n}</span></div><div><h3>${dogru === n ? 'Hepsi doğru, harika!' : y >= 70 ? 'Çok iyi gidiyorsun' : y >= 50 ? 'İyi iş' : 'Tekrar seni güçlendirir'}</h3><p>${dogru} doğru · ${yanlis} yanlış${bos ? ` · ${bos} boş` : ''}.${hs.mod === 'yanlis' || hs.tekrar ? ' Tekrar çözümleri sayaca girmez.' : ''}</p>${
+        altin ? `<p><span class="odh-x-rozet kucuk">★ 2 PUAN</span> ${altin} Altın Soru bildin: yıldız hedefine <b>${say.length + altin} doğru</b> eklendi.</p>` : ''}${
         duzeltilecek ? `<p>${duzeltilecek} soruyu ipucuyla düzeltebilirsin. Düzeltmeler yıldız sayacına eklenmez ama konuyu pekiştirir.</p>` : ''}</div></div>${
         hs.gun && hs.gun.doldu ? `<div class="od-kutu"><b>Bugünlük bu kadar</b>${HV_DINLEN}</div>` : ''}${hvSayac(hs.sayac, hs.gun)}`;
       alt = `<button class="od-btn sade" type="button" data-hv="kapat">Kapat</button><span class="durum"></span>${

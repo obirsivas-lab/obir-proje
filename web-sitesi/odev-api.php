@@ -234,6 +234,16 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true
     tamam(['dogruMu' => $c === $r['s']['dogru'], 'dogru' => $r['s']['dogru'], 'cozum' => $r['s']['cozum']]);
 }
 
+if ($islem === 'tanit') {                 // yıldız tanıtımı gösterildi; bitti=1: öğrenci zaten tanıyor, bir daha çıkmasın
+    $kilit = kilitle();
+    if (!$kilit) ret('Şu an kaydedilemiyor.', 503);
+    $n = !empty($_POST['bitti']) ? TANIT_SINIR : min(TANIT_SINIR, tanit_sayisi($oid, false) + 1);
+    $tm = json_yaz(tanit_yolu($oid), ['n' => $n]);
+    kilit_ac($kilit);
+    if (!$tm) ret('Kaydedilemedi.', 500);
+    tamam(['tanit' => $n]);
+}
+
 if ($islem === 'liste') {
     $bugun = date('Y-m-d');
     $kitap = []; $online = []; $program = [];
@@ -294,9 +304,10 @@ if ($islem === 'liste') {
     // soru havuzunda cevaplanan sorular gün + ders + konu olarak (eski kayıtta ders/konu yoksa havuzdan bir kez okunur)
     $calisma = array_merge($calisma, havuz_calismasi(is_array($hy) ? $hy : [], $calismaBas));
     $yildiz = ogrenci_yildizlari($oid, $grup, $odevler);     // _odev-ortak.php: yönetimin yıldız listesiyle aynı hesap
+    $taniyor = (is_array($hy) && $hy) || in_array('yapildi', array_column($online, 'durum'), true);
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
     tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
-           'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
+           'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'tanit' => tanit_sayisi($oid, $taniyor), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
 }
 
 // ---- bundan sonrası tek bir online testle ilgili ----

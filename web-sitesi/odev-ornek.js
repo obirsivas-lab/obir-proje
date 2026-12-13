@@ -112,7 +112,7 @@
     Object.entries(D.yanit).forEach(([id, y]) => { const t = TESTLER[id], o = durum(t, y); const n = o.dogru + o.yanlis;
       if (n) calisma.push({t: y.gonderildi.slice(0, 10), ders: t.ders, konu: t.baslik, n, kaynak: 'test'}); });
     const hk = {};
-    Object.entries(D.havuz).forEach(([a, r]) => { const [hid, no] = a.split(':'), h = HAVUZ[hid], k = r.z + '|' + h.ders + '|' + h.sorular[+no][0]; hk[k] = (hk[k] || 0) + 1; });
+    Object.entries(D.havuz).forEach(([a, r]) => { const [hid, no] = a.split(':'), h = HAVUZ[hid], k = r.z + '|' + h.ders + '|' + h.sorular[+no][0]; hk[k] = (hk[k] || 0) + (r.p || 1); });
     Object.entries(hk).forEach(([k, n]) => { const [t, ders, konu] = k.split('|'); calisma.push({t, ders, konu, n, kaynak: 'havuz'}); });
     calisma.push({kaynak: 'kitap', bas: iso(gecenPzt), bit: iso(new Date(gecenPzt.getTime() + 5 * 864e5)), ders: 'Matematik', konu: '21-24 arası testler', n: 48, ad: 'Fenomen Matematik'});
     // yıldızlar
