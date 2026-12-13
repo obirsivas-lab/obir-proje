@@ -145,12 +145,12 @@
   // geçmiş ödevler: kapalı bölüm, içinde her hafta ayrıca katlanır (en yeni hafta üstte ve açık). Açık/kapalı durumu saklanır;
   // sonuç ya da kontrol ekranından dönünce bölüm kapanmaz. uyari(liste): başlıkta kırmızı rozet metni ('' = yok)
   const gecAcik = {};
-  function gecmisBolum(tur, l, tarihi, kart, uyari = () => '') {
+  function gecmisBolum(tur, l, tarihi, kart, uyari = () => '', ek = () => '') {
     if (!l.length) return '';
     const hf = {}; l.forEach(o => (hf[haftaBas(tarihi(o))] = hf[haftaBas(tarihi(o))] || []).push(o));
     const acik = (k, ilk) => `data-gec="${k}"${(k in gecAcik ? gecAcik[k] : ilk) ? ' open' : ''}`, rz = x => { const m = uyari(x); return m ? `<span class="rozet kotu">${m}</span>` : ''; };
     return `<details class="eski" ${acik(tur, false)}><summary><span>Geçmiş ödevler (${l.length})</span>${rz(l)}</summary>${Object.keys(hf).sort().reverse().map((h, i) =>
-      `<details class="eski-h" ${acik(tur + h, !i)}><summary><span>${haftaAd(h)} (${hf[h].length})</span>${rz(hf[h])}</summary>${hf[h].map(kart).join('')}</details>`).join('')}</details>`;
+      `<details class="eski-h" ${acik(tur + h, !i)}><summary><span>${haftaAd(h)} (${hf[h].length})</span>${rz(hf[h])}</summary>${ek(h)}${hf[h].map(kart).join('')}</details>`).join('')}</details>`;
   }
   document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.gec; if (k) gecAcik[k] = e.target.open; }, true);
   // haftası geçmiş ama kontrolü işaretlenmemiş kitap ödevleri: tek kartta, tek dokunuşla kontrole
@@ -1165,25 +1165,31 @@
         return `<div class="kart"><div class="satir"><div><p>${esc(o.grupAd)} · ${esc(o.ders)}</p><h4>${esc(o.kitap)}</h4><p><b>${esc(o.bolum)}</b></p></div><span class="rozet ${tamam ? 'iyi' : o.kontrol < c.bugun ? 'kotu' : 'orta'}">${tamam ? 'Kontrol tamam' : o.isaretli ? `${o.isaretli}/${o.ogrenci} işaretli` : o.kontrol < c.bugun ? 'Kontrol bekliyor' : 'Verildi'}</span></div>
           <p>Kontrol: ${tarih(o.kontrol)}${o.kim ? ` · Veren: ${esc(o.kim)}` : ''}</p>${o.isaretli ? `<p>${[['yapti', 'yaptı'], ['yarim', 'yarım'], ['yapmadi', 'yapmadı'], ['gelmedi', 'gelmedi']].filter(x => o.say[x[0]]).map(x => `${o.say[x[0]]} ${x[1]}`).join(' · ')}</p>` : ''}${o.adlar && (o.adlar.yapmadi.length || o.adlar.yarim.length) ? `<div class="yapmayan">${o.adlar.yapmadi.length ? `<b>Yapmayanlar (${o.adlar.yapmadi.length}):</b> ${o.adlar.yapmadi.map(esc).join(', ')}` : ''}${o.adlar.yarim.length ? `${o.adlar.yapmadi.length ? '<br>' : ''}<b>Yarım (${o.adlar.yarim.length}):</b> ${o.adlar.yarim.map(esc).join(', ')}` : ''}</div>` : ''}
           <div class="dugmeler"><button class="btn ${tamam ? 'sade' : 'sari'}" data-kontrol="${esc(o.id)}">${tamam ? 'Kontrolü gör' : 'Kontrol et'}</button><button class="btn sade" data-kopya="${esc(o.id)}">Yenisini ver</button>${!o.isaretli && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`; };
-      const yok = (c.yok || []).filter(y => y.tur !== 'test').map(yokKart).join('');
       // geçmiş: kontrol haftasının Pazar 20.00'si dolmuş (sunucu bildirir) ya da kontrol günü geçmiş ve işaretlemesi bitmiş.
       // Geçmişte kalıp işaretlenmemiş olanlar ayrıca üstteki kısa kartta listelenir.
       const eskiMi = o => o.gecmis || (o.kontrol < c.bugun && o.isaretli >= o.ogrenci);
-      let f = filtreAl(), kh = '', ky = false;      // kh: seçilen hafta (boş = güncel görünüm), ky: yalnız yapmayanlar
+      let f = filtreAl(), kh = '', ky = false, gor = 'kart';      // kh: seçilen hafta (boş = güncel görünüm), ky: yalnız yapmayanlar, gor: kart | tablo
+      const tabloVar = c.odevler.some(o => o.ogr);
       const ciz = () => {
         const l = c.odevler.filter(o => filtreUyar(o.grup, f)), acik = l.filter(o => !eskiMi(o)).reverse(), eski = l.filter(eskiMi);
-        const hs = [...new Set(l.map(o => haftaBas(o.kontrol)))].sort().reverse().slice(0, 8);
+        const hs = [...new Set(l.map(o => haftaBas(o.kontrol)))].sort().reverse().filter((h, i) => i < 8 || h === kh);
         if (kh && !hs.includes(kh)) kh = '';
+        const tablo = gor === 'tablo' && hs.length > 0, bh = haftaBas(c.bugun);
+        const sh = tablo ? kh || (hs.includes(bh) ? bh : hs.find(h => h < bh) || hs[hs.length - 1]) : kh;      // tabloda her zaman bir hafta seçilidir
+        const yok = tablo ? '' : yokKlasor((c.yok || []).filter(y => y.tur !== 'test' && filtreUyar([y.grup], f)), 'kitap');
         const eksik = o => o.adlar && (o.adlar.yapmadi.length || o.adlar.yarim.length);
-        const hsec = hs.length ? `<div class="filtre"><div class="secim">${[['', 'Güncel'], ...hs.map(h => [h, haftaEt(h)])].map(x => `<button type="button" data-kh="${x[0]}" aria-pressed="${x[0] === kh}">${esc(x[1])}</button>`).join('')}</div><div class="secim sag"><button type="button" data-ky="1" aria-pressed="${ky}">Yalnız yapmayanlar</button></div></div>` : '';
-        const govde = kh || ky
+        const hsec = hs.length ? `<div class="filtre"><div class="secim">${[...(tablo ? [] : [['', 'Güncel']]), ...hs.map(h => [h, haftaEt(h)])].map(x => `<button type="button" data-kh="${x[0]}" aria-pressed="${x[0] === sh}">${esc(x[1])}</button>`).join('')}</div><div class="secim sag"><button type="button" data-ky="1" aria-pressed="${ky}">Yalnız yapmayanlar</button></div></div>` : '';
+        const govde = tablo ? kitapOzet(l.filter(o => haftaBas(o.kontrol) === sh), f, ky) : kh || ky
           ? (l.filter(o => (!kh || haftaBas(o.kontrol) === kh) && (!ky || eksik(o))).sort((a, b) => a.kontrol < b.kontrol ? -1 : 1).map(kart).join('') || `<div class="bos">${ky ? 'Yapmayan öğrenci yok (ya da kontrol henüz işaretlenmedi).' : 'Bu hafta bu sınıflarda ödev yok.'}</div>`)
-          : gecKontrol(l.filter(o => kontrolsuz(o) && (o.benim || !ben.kisi.roller.includes('yonetim')))) + (acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda güncel kitap ödevi yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')) + gecmisBolum('kitap', eski, o => o.kontrol, kart, x => { const n = x.filter(kontrolsuz).length; return n ? `${n} kontrol bekliyor` : ''; });
-        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="pdfYaz">PDF / Yazdır</button><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${baskiBas('Kitap ödevleri · ' + filtreAd(f) + (kh ? ' · ' + haftaEt(kh) : '') + (ky ? ' · Ödevi yapmayanlar' : ''))}${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f))}${hsec}${govde}`;
+          : gecKontrol(l.filter(o => kontrolsuz(o) && (o.benim || !ben.kisi.roller.includes('yonetim')))) + (acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda güncel kitap ödevi yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')) + gecmisBolum('kitap', eski, o => o.kontrol, kart, x => { const n = x.filter(kontrolsuz).length; return n ? `${n} kontrol bekliyor` : ''; },
+            h => tabloVar ? `<div class="dugmeler eski-oz"><button class="btn sade kucuk" data-ozh="${h}">Sınıf sınıf özet tablo / PDF</button></div>` : '');
+        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="pdfYaz">PDF / Yazdır</button><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${baskiBas('Kitap ödevleri · ' + filtreAd(f) + (tablo ? ' · Özet tablo' : '') + (sh ? ' · ' + haftaEt(sh) : '') + (ky ? ' · Ödevi yapmayanlar' : ''))}${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f) + (tabloVar ? `<div class="secim sag">${[['kart', 'Kartlar'], ['tablo', 'Özet tablo']].map(x => `<button type="button" data-gor="${x[0]}" aria-pressed="${x[0] === gor}">${x[1]}</button>`).join('')}</div>` : ''))}${hsec}${govde}`;
       };
       ciz();
       ic().onclick = async e => {
         const fb = e.target.closest('[data-filtre]'); if (fb) { f = fb.dataset.filtre; filtreYaz(f); return ciz(); }
+        const gb = e.target.closest('[data-gor]'); if (gb) { gor = gb.dataset.gor; return ciz(); }
+        const oh = e.target.closest('[data-ozh]'); if (oh) { kh = oh.dataset.ozh; gor = 'tablo'; ciz(); return window.scrollTo(0, 0); }
         const khb = e.target.closest('[data-kh]'); if (khb) { kh = khb.dataset.kh; return ciz(); }
         if (e.target.closest('[data-ky]')) { ky = !ky; return ciz(); }
         if (e.target.closest('#pdfYaz')) return yazdir();
@@ -1196,6 +1202,19 @@
         else if (s && await sor('Ödev silinsin mi?', 'Öğrenciler bu ödevi artık görmez.', 'Sil')) { try { await iste('kitap_sil', {id: s.dataset.sil}); bildir('Silindi'); kitapCiz(); } catch (h) { bildir(h.message, true); } }
       };
     } catch (h) { hataCiz(g, h); }
+  }
+  // kitap ödevi özeti: bir haftanın ödevleri, her sınıf için öğrenci × ödev (online testlerdeki özetin eşi; PDF'te her sınıf ayrı sayfa)
+  // Toplam: yaptığı / kontrol edilen. Derse gelmediği ve henüz işaretlenmemiş ödevler toplama girmez.
+  function kitapOzet(l, f, ky) {
+    const SY = {yapti: ['b', '✓'], yarim: ['y', 'yarım'], yapmadi: ['n', '✗'], gelmedi: ['g', 'gelmedi']}, eks = d => d === 'yapmadi' || d === 'yarim';
+    const gAd = {}; l.forEach(o => { const a = o.grupAd.split(', '); o.grup.forEach((g, i) => { gAd[g] = a[i] || g; }); });
+    const gruplar = Object.keys(gAd).filter(g => f === 'hepsi' || duzey(g) === f).sort((a, b) => gAd[a].localeCompare(gAd[b], 'tr', {numeric: true}));
+    return `<p class="ozet-not">✓ yaptı · yarım · ✗ yapmadı · gelmedi: o gün derste yoktu · ? kontrolü işaretlenmedi.${ky ? ' Yalnız yapmadığı ya da yarım bıraktığı ödevi olanlar.' : ''}</p>` + (gruplar.map(g => {
+      const og = l.filter(o => o.grup.includes(g)).sort((a, b) => a.kontrol < b.kontrol ? -1 : a.kontrol > b.kontrol ? 1 : a.ders.localeCompare(b.ders, 'tr'));
+      const ad = {}, kisi = og.map(o => new Map((o.ogr || []).map(x => { ad[x[2]] = x[0]; return [x[2], x[1]]; }))), bek = og.filter(o => o.isaretli < o.ogrenci).length;
+      const satir = [...new Set(kisi.flatMap(m => [...m.keys()]))].sort((a, b) => ad[a].localeCompare(ad[b], 'tr')).map(a => [ad[a], kisi.map(m => m.has(a) ? m.get(a) || '?' : '')]).filter(([, d]) => !ky || d.some(eks));
+      return `<div class="ozet-sinif"><h3 class="ara">${esc(gAd[g])}</h3>${!satir.length ? `<div class="yapmayan${bek ? '" style="background:#f1eee6;color:#55555d' : ' tamam'}">${bek ? `İşaretlenen kontrollerde yapmayan yok · ${bek} ödevin kontrolü tamamlanmadı` : '✓ Yapmayan yok'}</div>` : `<div class="ozet-kap"><table class="ozet kitap${og.length > 7 ? ' cok' : ''}"><thead><tr><th>Öğrenci</th>${og.map(o => `<th>${esc(o.ders)}<small>${esc(o.kitap)}</small><small>${esc(o.bolum)}</small><small>${esc(tarih(o.kontrol).split(' ').slice(0, 2).join(' '))}${o.isaretli < o.ogrenci ? ` · ${o.isaretli}/${o.ogrenci} işaretli` : ''}</small></th>`).join('')}<th>Toplam</th></tr></thead><tbody>${satir.map(([a, d]) =>
+        `<tr><td>${esc(a)}</td>${d.map(x => SY[x] ? `<td class="${SY[x][0]}">${SY[x][1]}</td>` : `<td class="hic">${x || '–'}</td>`).join('')}<td>${(n => n ? `${d.filter(x => x === 'yapti').length}/${n}` : '–')(d.filter(x => x === 'yapti' || eks(x)).length)}</td></tr>`).join('')}</tbody></table></div>`}</div>`; }).join('') || '<div class="bos">Bu hafta bu sınıflarda kitap ödevi yok.</div>');
   }
   function odevFormu(c, o) {
     gecerli++;
@@ -1237,8 +1256,13 @@
   }
   // "Bu hafta kitap ödevi / online test yok": yönetimin Eksik Ödevler listesinde o sınıf-ders için o tür eksik sayılmaz
   const YOK_AD = {kitap: ['kitap ödevi', 'Kitap ödevi', 'Online test'], test: ['online test', 'Online test', 'Kitap ödevi']};
-  const yokKart = y => `<div class="kart"><div class="satir"><div><p>${esc(y.grupAd)} · ${esc(y.ders)}</p><h4>${YOK_AD[y.tur === 'test' ? 'test' : 'kitap'][1]} verilmeyecek</h4><p>${esc(y.haftaAd)}${y.neden ? ` · ${esc(y.neden)}` : ''}${y.kim ? ` · ${esc(y.kim)}` : ''}</p></div><span class="rozet orta">${y.tur === 'test' ? 'Test yok' : 'Ödev yok'}</span></div>
-          ${y.benim || ben.kisi.roller.includes('yonetim') ? `<div class="dugmeler"><button class="btn sade" data-yokgeri="${esc(y.anahtar)}">Geri al</button></div>` : ''}</div>`;
+  // bildirimler tek kapalı klasörde, hafta hafta kısa satırlar (kartlar asıl listeyi aşağı itiyordu, 2026-12-13)
+  const yokSatir = y => `<div class="gec-s"><div><b>${esc(y.grupAd)} · ${esc(y.ders)}</b>${y.neden || y.kim ? `<small>${[y.neden, y.kim].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</div>${y.benim || ben.kisi.roller.includes('yonetim') ? `<button class="btn sade kucuk" data-yokgeri="${esc(y.anahtar)}">Geri al</button>` : ''}</div>`;
+  function yokKlasor(l, tur) {
+    if (!l.length) return '';
+    const hf = {}; l.forEach(y => (hf[y.hafta] = hf[y.hafta] || []).push(y));
+    return `<details class="yok-k" data-gec="yok-${tur}"${gecAcik['yok-' + tur] ? ' open' : ''}><summary><span>${tur === 'test' ? 'Test yok' : 'Ödev yok'} bildirimleri (${l.length})</span></summary><div>${Object.keys(hf).sort().map(h => `<p class="hafta">${esc(haftaEt(h))}</p>${hf[h].map(yokSatir).join('')}`).join('')}</div></details>`;
+  }
   async function yokGeri(anahtar, tur) {
     if (!await sor('Bildirim geri alınsın mı?', `Bu sınıf-ders için ${YOK_AD[tur][0]} yine beklenir; verilmezse eksik görünür.`, 'Geri al')) return;
     try { await iste('kitap_yok_sil', {anahtar}); bildir('Geri alındı'); ac(tur); } catch (h) { bildir(h.message, true); }
@@ -1658,7 +1682,7 @@
         const govde = !c.testler.length ? '<div class="bos">Henüz test yok.</div>' : gor === 'tablo' ? ozet(l)      // önce: özet seçilen haftayı belirler, başlık ona göre
           : (acik.map(kart).join('') || '<div class="bos">Bu sınıflarda açık test yok.</div>') + gecmisBolum('test', eski, o => o.bitis, kart);
         const fs = filtreSecenek(c.testler, f), gs = c.testler.length ? `<div class="secim sag">${[['kart', 'Kartlar'], ['tablo', 'Özet tablo']].map(x => `<button type="button" data-gor="${x[0]}" aria-pressed="${x[0] === gor}">${x[1]}</button>`).join('')}</div>` : '';
-        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Online testler</h2><div class="dugmeler" style="margin:0">${c.testler.length ? '<button class="btn sade" id="pdfYaz">PDF / Yazdır</button>' : ''}<button class="btn sade" id="yokver">Bu hafta test yok</button>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div></div>${baskiBas('Online testler · ' + filtreAd(f) + (gor === 'tablo' ? ` · ${yy ? 'Testi yapmayanlar' : 'Özet tablo'} · ${hf ? hfAd(hf) : ''}` : ''))}${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${yl.yok.filter(y => y.tur === 'test').map(yokKart).join('')}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${fs || gs ? `<div class="filtre">${fs}${gs}</div>` : ''}${govde}`;
+        ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Online testler</h2><div class="dugmeler" style="margin:0">${c.testler.length ? '<button class="btn sade" id="pdfYaz">PDF / Yazdır</button>' : ''}<button class="btn sade" id="yokver">Bu hafta test yok</button>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div></div>${baskiBas('Online testler · ' + filtreAd(f) + (gor === 'tablo' ? ` · ${yy ? 'Testi yapmayanlar' : 'Özet tablo'} · ${hf ? hfAd(hf) : ''}` : ''))}${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${gor === 'tablo' ? '' : yokKlasor(yl.yok.filter(y => y.tur === 'test' && filtreUyar([y.grup], f)), 'test')}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${fs || gs ? `<div class="filtre">${fs}${gs}</div>` : ''}${govde}`;
       };
       ciz();
       ic().onclick = async e => {

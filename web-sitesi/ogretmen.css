@@ -334,6 +334,15 @@ details.eski-h>summary::-webkit-details-marker{display:none}
 details.eski-h>summary::after{content:'▾'}
 details.eski-h[open]>summary::after{content:'▴'}
 .kart.gec-k{border-color:#d2493c}
+details.yok-k{margin-bottom:14px;background:var(--kart);border:1px solid var(--cizgi);border-radius:14px}
+details.yok-k>summary{cursor:pointer;font-weight:900;font-size:15px;padding:12px 16px;min-height:46px;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+details.yok-k>summary::-webkit-details-marker{display:none}
+details.yok-k>summary::after{content:'▾'}
+details.yok-k[open]>summary::after{content:'▴'}
+details.yok-k>div{padding:0 16px 8px;max-height:min(420px,50vh);overflow-y:auto}
+details.yok-k .hafta{margin:8px 0 2px}
+.hafta+.gec-s{border-top:0}
+.eski-oz{margin:0 0 10px}
 .gec-s{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px dashed var(--cizgi)}
 .gec-k h4+.gec-s{border-top:0}
 .gec-s b{font-weight:900;font-size:15px}.gec-s small{display:block;color:var(--soluk);font-weight:700;font-size:13px}
@@ -347,7 +356,10 @@ table.ozet th,table.ozet td{border-bottom:1px solid var(--cizgi);padding:8px 10p
 table.ozet th{background:#f1eee6;font-weight:900;font-size:12.5px;line-height:1.3;vertical-align:bottom}
 table.ozet th small{display:block;font-weight:700;color:var(--soluk)}
 table.ozet td:first-child,table.ozet th:first-child{text-align:left;white-space:nowrap}
-table.ozet .b{color:#14724c;font-weight:900}.ozet .n{color:#a8352a;font-weight:900;background:#fdf3f1}.ozet .y{color:#8a7400;font-weight:900;background:#fffbe3}.ozet .hic{color:#c5c1b5}
+table.ozet .b{color:#14724c;font-weight:900}.ozet .n{color:#a8352a;font-weight:900;background:#fdf3f1}.ozet .y{color:#8a7400;font-weight:900;background:#fffbe3}.ozet .hic{color:#c5c1b5}.ozet .g{color:#55555d;font-size:12.5px}
+.ozet-not{font-weight:700;color:#55555d;margin:-4px 0 12px}
+table.ozet.kitap th{overflow-wrap:break-word;min-width:84px}
+@media print{table.ozet.kitap th{min-width:0}table.ozet.kitap.cok{zoom:.7}}
 
 /* soru havuzu: sınıf başlıkları */
 .hvsinif{margin-bottom:10px}
@@ -366,7 +378,7 @@ table.ozet .b{color:#14724c;font-weight:900}.ozet .n{color:#a8352a;font-weight:9
 .hvd button.lgs{background:#fbf3f5;border-color:#ecd3d9}
 /* ödev listelerinin baskısı / PDF: yalnız başlık, kartlar ve yapmayanlar */
 @media print{
-  #ic .dugmeler,#ic .filtre,#ic>p:not(.yl-baski),details.eski>summary::after,details.eski-h>summary::after,.gec-k{display:none!important}
+  #ic .dugmeler,#ic .filtre,#ic>p:not(.yl-baski):not(.ozet-not),details.eski>summary::after,details.eski-h>summary::after,.gec-k,.yok-k{display:none!important}
   details.eski>summary{background:none;padding:6px 0;font-size:18px}
   details.eski-h>summary{padding:4px 0;min-height:0;break-after:avoid}
   .kart{padding:10px 12px;margin-bottom:8px}

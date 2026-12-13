@@ -654,7 +654,9 @@ function kitap_gorunum($id, $o, $k) {
     if ($adlar === null) { $adlar = []; foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = $x['ad']; }
     $ad = ['yapmadi' => [], 'yarim' => []];
     foreach ($o['uyeler'] ?? [] as $oid) if (isset($ad[$s[$oid] ?? '']) && isset($adlar[$oid])) $ad[$s[$oid]][] = $adlar[$oid];
-    return ['id' => (string)$id, 'grup' => $o['grup'], 'adlar' => $ad, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'kitap' => $o['kitap'], 'bolum' => $o['bolum'], 'not' => $o['not'] ?? '',
+    $og = [];      // özet tablo: [ad, durum, oid]; durum null = henüz işaretlenmedi
+    foreach ($o['uyeler'] ?? [] as $oid) if (isset($adlar[$oid])) $og[] = [$adlar[$oid], $s[$oid] ?? null, (string)$oid];
+    return ['id' => (string)$id, 'grup' => $o['grup'], 'adlar' => $ad, 'ogr' => $og, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'kitap' => $o['kitap'], 'bolum' => $o['bolum'], 'not' => $o['not'] ?? '',
             'verildi' => $o['verildi'], 'kontrol' => $o['kontrol'], 'gecmis' => gecmis_mi($o), 'ogrenci' => $n, 'isaretli' => array_sum($say), 'say' => (object)$say,
             'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $k['pid']];
 }
