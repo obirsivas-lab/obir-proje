@@ -245,7 +245,7 @@ if ($islem === 'liste') {
             $kontrol = json_oku($k . '/kitap/' . $id . '.json', []);
             $durum = is_array($kontrol) ? ($kontrol[$oid] ?? null) : null;
             if ($durum === null && !sorumlu($o, $oid, $grup, ($o['kontrol'] ?? '') < $bugun)) continue;
-            $kitap[] = $ortak + ['kitap' => $o['kitap'] ?? '', 'bolum' => $o['bolum'] ?? '', 'kontrol' => $o['kontrol'] ?? '', 'durum' => $durum];
+            $kitap[] = $ortak + ['kitap' => $o['kitap'] ?? '', 'bolum' => $o['bolum'] ?? '', 'kontrol' => $o['kontrol'] ?? '', 'durum' => $durum, 'gecmis' => gecmis_mi($o)];
             // öğretmen "Yaptı / Yarım" işaretleyince çalışma programından düşülür (verildiği gün – kontrol günü arasına dağıtılır)
             if (($durum === 'yapti' || $durum === 'yarim') && ($o['kontrol'] ?? '') >= $calismaBas && tarih_mi($o['verildi'] ?? '')) {
                 $n = kitap_soru_tahmini(($o['bolum'] ?? '') . ' ' . ($o['not'] ?? ''));
@@ -256,7 +256,7 @@ if ($islem === 'liste') {
             $y = json_oku(yanit_yolu($id, $oid), []);
             if (!is_array($y)) $y = [];
             if (empty($y['gonderildi']) && !sorumlu($o, $oid, $grup, bitti_mi($o))) continue;
-            $r = $ortak + ['baslik' => $o['baslik'] ?? '', 'soru' => (int)($o['soru'] ?? 0), 'bitis' => $o['bitis'] ?? ''];
+            $r = $ortak + ['baslik' => $o['baslik'] ?? '', 'soru' => (int)($o['soru'] ?? 0), 'bitis' => $o['bitis'] ?? '', 'gecmis' => gecmis_mi($o)];
             if (!empty($y['gonderildi'])) $r += ['durum' => 'yapildi', 'dogru' => $y['dogru'], 'yarim' => $y['yarim'], 'yanlis' => $y['yanlis'], 'bos' => $y['bos'],
                                                  'bekliyorPuan' => $y['bekliyor'], 'yuzde' => $y['yuzde'], 'duzeltilen' => (int)($y['duzeltilen'] ?? 0)];
             elseif (bitti_mi($o)) $r += ['durum' => 'suresi'];

@@ -99,7 +99,7 @@
   let ornekYukle = null;
   async function ornekIste(islem, ek) {
     if (!window.ObirOrnek) {
-      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=4'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
+      ornekYukle = ornekYukle || new Promise((coz, red) => { const s = document.createElement('script'); s.src = 'odev-ornek.js?v=5'; s.onload = coz; s.onerror = () => { ornekYukle = null; red(new Error('Örnek veriler yüklenemedi.')); }; document.head.append(s); });
       await ornekYukle;
     }
     const benim = nesil;
@@ -206,7 +206,7 @@
 
   // ---- liste ----
   const bekleyenOnline = () => veri.online.filter(o => o.durum === 'bekliyor');
-  const bekleyenKitap = () => veri.kitap.filter(o => !o.durum && o.kontrol >= veri.bugun);
+  const bekleyenKitap = () => veri.kitap.filter(o => !o.durum && o.kontrol >= veri.bugun && !o.gecmis);
   // yeni (bu cihazda henüz açılmamış) programlar
   const gorulen = () => { try { return JSON.parse(localStorage.getItem('obir-program') || '[]'); } catch (_) { return []; } };
   const goruldu = id => { try { localStorage.setItem('obir-program', JSON.stringify([...new Set([...gorulen(), id])].slice(-60))); } catch (_) {} };
@@ -216,8 +216,8 @@
 
   const sonGun = o => o.bitis || o.kontrol;
   // biten ödevler: yapılmayan da sayılır. Derse gelmeyen ve sonucu henüz girilmeyen kitap ödevi yüzdeye girmez.
-  const testler = () => veri.online.filter(o => o.durum !== 'bekliyor').map(o => ({t: o.bitis, y: o.durum === 'yapildi' ? 1 : 0}));
-  const kitaplar = () => veri.kitap.filter(o => o.durum && o.durum !== 'gelmedi').map(o => ({t: o.kontrol, y: {yapti: 1, yarim: .5, yapmadi: 0}[o.durum]}));
+  const testler = (l = veri.online) => l.filter(o => o.durum !== 'bekliyor').map(o => ({t: o.bitis, y: o.durum === 'yapildi' ? 1 : 0}));
+  const kitaplar = (l = veri.kitap) => l.filter(o => o.durum && o.durum !== 'gelmedi').map(o => ({t: o.kontrol, y: {yapti: 1, yarim: .5, yapmadi: 0}[o.durum]}));
   const yuzde = l => l.length ? Math.round(l.reduce((a, x) => a + x.y, 0) / l.length * 100) : null;
   const sayi = n => String(n).replace('.', ',');
   const renk = y => y >= 70 ? 'iyi' : y >= 50 ? 'orta' : 'kotu';
@@ -247,7 +247,7 @@
     return `<article class="od-kart ${o.durum}"><div class="od-ust"><div><div class="od-ders">${esc(o.ders)}</div><h5>${esc(o.baslik)}</h5>${o.durum === 'yapildi' ? yCip(o.id) : ''}</div>${r}</div><p>${alt}</p>${o.not ? `<p>${esc(o.not)}</p>` : ''}${d}</article>`;
   }
   function kitapKart(o) {
-    const bekler = !o.durum && o.kontrol >= veri.bugun;
+    const bekler = !o.durum && o.kontrol >= veri.bugun && !o.gecmis;
     const r = o.durum ? ROZET[o.durum] : bekler ? ['Bekliyor', 'orta'] : ['Kontrol sonucu bekleniyor', ''];
     return `<article class="od-kart ${bekler ? 'bekliyor' : o.durum === 'yapmadi' ? 'suresi' : ''}"><div class="od-ust"><div><div class="od-ders">${esc(o.ders)}</div><h5>${esc(o.kitap)}</h5>${o.durum === 'yapti' ? yCip(o.id) : ''}</div><span class="od-rozet ${r[1]}">${r[0]}</span></div>
       <p><b>${esc(o.bolum)}</b></p>${o.not ? `<p>${esc(o.not)}</p>` : ''}<p>Verildi: ${tarih(o.verildi)} · Kontrol: ${tarih(o.kontrol)}</p></article>`;
@@ -256,12 +256,28 @@
     if (!liste.length) return `<div class="od-bos">${bos}</div>`;
     const g = {}, bh = hafta(veri.bugun);
     liste.forEach(o => (g[hafta(sonGun(o))] = g[hafta(sonGun(o))] || []).push(o));
-    return Object.keys(g).sort().reverse().map(h => {
+    return Object.keys(g).sort().map(h => {              // yalnız güncel ödevler gelir: en yakın hafta üstte
       const b = bitti.filter(x => hafta(x.t) === h), y = yuzde(b);
       return `<section class="od-hafta${h === bh ? ' bu' : ''}"><div class="od-bas"><h4>${haftaYaz(h)} ödev haftası</h4>${h === bh ? '<span class="od-rozet koyu">Bu hafta</span>' : ''}${
         y === null ? '' : `<span class="od-rozet ${renk(y)}">${sayi(b.reduce((a, x) => a + x.y, 0))}/${b.length} yapıldı · %${y}</span>`}</div><div class="od-liste">${g[h].map(kart).join('')}</div></section>`;
     }).join('');
   }
+  // Süresi dolan ödevler (kararı sunucu verir: o.gecmis) kapalı "Geçmiş ödevler" bölümünde, her hafta ayrıca katlanır.
+  // Açık/kapalı durumu saklanır: bir testin sonucu kapatılınca liste yeniden çizilir, bölüm kapanmamalı.
+  const gecAcik = {};
+  function gecmisBolum(tur, liste, kart, biten) {
+    if (!liste.length) return '';
+    const g = {}; liste.forEach(o => (g[hafta(sonGun(o))] = g[hafta(sonGun(o))] || []).push(o));
+    const acik = (k, ilk) => `data-gec="${k}"${(k in gecAcik ? gecAcik[k] : ilk) ? ' open' : ''}`;
+    const yok = liste.filter(o => o.durum === 'suresi' || o.durum === 'yapmadi').length, kontrol = liste.filter(o => tur === 'kitap' && !o.durum).length;
+    return `<details class="od-gecmis" ${acik(tur, false)}><summary><b>Geçmiş ödevler (${liste.length})</b>${yok ? `<span class="od-rozet kotu">${yok} yapılmadı</span>` : ''}${
+      kontrol ? `<span class="od-rozet">${kontrol} kontrol sonucu bekleniyor</span>` : ''}</summary>${Object.keys(g).sort().reverse().map((h, i) => {
+      const b = biten(g[h]), y = yuzde(b);
+      return `<details class="od-gec-hafta" ${acik(tur + h, !i)}><summary><b>${haftaYaz(h)}</b>${
+        y === null ? `<span class="od-rozet">${g[h].length} ödev</span>` : `<span class="od-rozet ${renk(y)}">${sayi(b.reduce((a, x) => a + x.y, 0))}/${b.length} yapıldı</span>`}</summary><div class="od-liste">${g[h].map(kart).join('')}</div></details>`;
+    }).join('')}</details>`;
+  }
+  alan.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.gec; if (k) gecAcik[k] = e.target.open; }, true);
   // ---- rehberlik ----
   function programOzet() {
     const L = veri.program.filter(p => typeof p.sonuc === 'number'), bd = donem(veri.bugun), ay = veri.bugun.slice(0, 7);
@@ -686,9 +702,11 @@
     [['odSayiP', yeniProgram().length], ['odSayiT', bekleyenOnline().length], ['odSayiK', bekleyenKitap().length]].forEach(([i, n]) => { el(i).hidden = !n; el(i).textContent = n; });
     if (acikSekme === 'ders') { alan.innerHTML = dersCiz(); return; }
     if (acikSekme === 'program') { alan.innerHTML = programCiz(); return; }
-    alan.innerHTML = yildizKart() + ozet() + (acikSekme === 'kitap'
-      ? haftalar(veri.kitap, kitapKart, kitaplar(), 'Henüz kitap ödevi verilmedi.')
-      : haftalar(veri.online, testKart, testler(), 'Henüz test verilmedi.'));
+    const kt = acikSekme === 'kitap', hepsi = kt ? veri.kitap : veri.online, kart = kt ? kitapKart : testKart, biten = kt ? kitaplar : testler;
+    const guncel = hepsi.filter(o => !o.gecmis);
+    const bos = !hepsi.length ? (kt ? 'Henüz kitap ödevi verilmedi.' : 'Henüz test verilmedi.')
+      : `Şu an ${kt ? 'güncel kitap ödevin' : 'açık testin'} yok. Eskiler aşağıda, “Geçmiş ödevler” bölümünde.`;
+    alan.innerHTML = yildizKart() + ozet() + haftalar(guncel, kart, biten(guncel), bos) + gecmisBolum(kt ? 'kitap' : 'test', hepsi.filter(o => o.gecmis), kart, biten);
   }
   alan.addEventListener('click', e => { const b = e.target.closest('[data-ac]'); const pb = e.target.closest('[data-prog]'); if (b) testAc(b.dataset.ac, b); else if (e.target.closest('[data-dgun]')) { dersGun = +e.target.closest('[data-dgun]').dataset.dgun; listeCiz(); alan.querySelector(`[data-dgun="${dersGun}"]`).focus({preventScroll: true}); } else if (e.target.closest('[data-gun]')) { const x = e.target.closest('[data-gun]').dataset.gun; seciliGun = x; listeCiz(); alan.querySelector(`[data-gun="${x}"]`).focus({preventScroll: true}); } else if (pb) programAc(pb.dataset.prog, pb); else if (e.target.closest('[data-rnd]')) el('rndAc').click(); else if (e.target.closest('[data-yenile]')) listeGetir(false); });
 

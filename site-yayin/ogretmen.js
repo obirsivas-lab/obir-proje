@@ -135,16 +135,26 @@
   // PDF / yazdır: ekranda seçili sınıf ve görünüm basılır; eski bölümler açılır (tarayıcıda "PDF olarak kaydet")
   const filtreAd = f => f === 'hepsi' ? 'Tüm sınıflar' : f === 'kulup' ? 'Kulüpler' : f + '. sınıf';
   const baskiBas = m => `<p class="yl-baski">${esc(m)} · ${ben.bugun.split('-').reverse().join('.')}</p>`;
-  function yazdir() { const k = [...document.querySelectorAll('#ic details.eski:not([open])')]; k.forEach(d => d.open = true); window.print(); k.forEach(d => d.open = false); }
+  function yazdir() { const k = [...document.querySelectorAll('#ic details.eski:not([open]),#ic details.eski-h:not([open])')]; k.forEach(d => d.open = true); window.print(); k.forEach(d => d.open = false); }
   const haftaBas = s => { const d = gn(s.slice(0, 10)); d.setDate(d.getDate() - no(d) + 1); return iso(d); };
   const haftaEt = h => { const b = haftaBas(ben.bugun), g = (d => { d.setDate(d.getDate() - 7); return iso(d); })(gn(b)); return h === b ? `Bu hafta (${haftaAd(h)})` : h === g ? `Geçen hafta (${haftaAd(h)})` : h > b ? `Gelecek hafta (${haftaAd(h)})` : haftaAd(h); };
   const haftaAd = p => { const a = gn(p), b = gn(p); b.setDate(b.getDate() + 6); return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${AY[b.getMonth()]}` : `${a.getDate()} ${AY[a.getMonth()]} – ${b.getDate()} ${AY[b.getMonth()]}`; };
-  // eski ödevler: hafta başlıklarıyla, katlanır bölüm (en yeni hafta üstte)
-  function eskiBolum(l, tarihi, kart, ad) {
+  // geçmiş ödevler: kapalı bölüm, içinde her hafta ayrıca katlanır (en yeni hafta üstte ve açık). Açık/kapalı durumu saklanır;
+  // sonuç ya da kontrol ekranından dönünce bölüm kapanmaz. uyari(liste): başlıkta kırmızı rozet metni ('' = yok)
+  const gecAcik = {};
+  function gecmisBolum(tur, l, tarihi, kart, uyari = () => '') {
     if (!l.length) return '';
     const hf = {}; l.forEach(o => (hf[haftaBas(tarihi(o))] = hf[haftaBas(tarihi(o))] || []).push(o));
-    return `<details class="eski"><summary>${ad} (${l.length})</summary>${Object.keys(hf).sort().reverse().map(h => `<div class="hafta">${haftaAd(h)}</div>${hf[h].map(kart).join('')}`).join('')}</details>`;
+    const acik = (k, ilk) => `data-gec="${k}"${(k in gecAcik ? gecAcik[k] : ilk) ? ' open' : ''}`, rz = x => { const m = uyari(x); return m ? `<span class="rozet kotu">${m}</span>` : ''; };
+    return `<details class="eski" ${acik(tur, false)}><summary><span>Geçmiş ödevler (${l.length})</span>${rz(l)}</summary>${Object.keys(hf).sort().reverse().map((h, i) =>
+      `<details class="eski-h" ${acik(tur + h, !i)}><summary><span>${haftaAd(h)} (${hf[h].length})</span>${rz(hf[h])}</summary>${hf[h].map(kart).join('')}</details>`).join('')}</details>`;
   }
+  document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.gec; if (k) gecAcik[k] = e.target.open; }, true);
+  // haftası geçmiş ama kontrolü işaretlenmemiş kitap ödevleri: tek kartta, tek dokunuşla kontrole
+  // öğretmen kontrol gününden 14 gün sonrasına kadar işaretleyebilir (sunucu kuralı, kontrol_yaz); yapamayacağı iş hatırlatılmaz
+  const kontrolsuz = o => o.gecmis && o.isaretli < o.ogrenci && (ben.kisi.roller.includes('yonetim') || gunEk(o.kontrol, 14) >= ben.bugun);
+  const gecKontrol = l => !l.length ? '' : `<div class="kart gec-k"><h4>Geçmiş haftalardan ${l.length} kitap ödevinin kontrolü bekliyor</h4>${l.map(o =>
+    `<div class="gec-s"><div><b>${esc(o.grupAd)} · ${esc(o.kitap)}</b><small>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)} · ${o.isaretli}/${o.ogrenci} işaretli</small></div><button class="btn sari kucuk" data-kontrol="${esc(o.id)}">Kontrol et</button></div>`).join('')}</div>`;
 
   // ---------------- bugün ----------------
   const dersSatir = d => `<div class="ders"><time>${d.saat.replace(':', '.')}</time><div><b>${d.ozel ? esc(d.ad) : esc(sinifAd(d.grup))}</b><span>${d.ozel ? 'Özel ders' : esc(d.ders)}${d.hoca ? ` · ${esc(d.hoca)}` : ''}</span></div>${d.ozel ? '<span class="rozet orta" style="margin-left:auto">Özel</span>' : ''}</div>`;
@@ -177,7 +187,7 @@
         ${oy.map(onayKart).join('')}
         ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
         ${ts.map(x => `<div class="kart" style="border-color:#d2493c"><h4>Cevap anahtarı şüpheli: ${esc(x.baslik)}</h4><p>${esc(x.grupAd)} · ${x.supheli} soru</p><div class="dugmeler"><button class="btn sari" data-rapor="${esc(x.id)}">İncele</button></div></div>`).join('')}
-        ${bek.map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
+        ${gecKontrol(bek.filter(kontrolsuz))}${bek.filter(o => !kontrolsuz(o)).map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
         <h3 class="ara">Bugünkü derslerim · ${tarih(ben.bugun)}</h3>${d.map(dersSatir).join('') || '<div class="bos">Bugün dersiniz yok.</div>'}`;
       ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); const oc = e.target.closest('[data-onay]'); if (oc) return onayCiz(oc.dataset.onay); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
     } catch (h) { hataCiz(g, h); }
@@ -1153,8 +1163,9 @@
           <p>Kontrol: ${tarih(o.kontrol)}${o.kim ? ` · Veren: ${esc(o.kim)}` : ''}</p>${o.isaretli ? `<p>${[['yapti', 'yaptı'], ['yarim', 'yarım'], ['yapmadi', 'yapmadı'], ['gelmedi', 'gelmedi']].filter(x => o.say[x[0]]).map(x => `${o.say[x[0]]} ${x[1]}`).join(' · ')}</p>` : ''}${o.adlar && (o.adlar.yapmadi.length || o.adlar.yarim.length) ? `<div class="yapmayan">${o.adlar.yapmadi.length ? `<b>Yapmayanlar (${o.adlar.yapmadi.length}):</b> ${o.adlar.yapmadi.map(esc).join(', ')}` : ''}${o.adlar.yarim.length ? `${o.adlar.yapmadi.length ? '<br>' : ''}<b>Yarım (${o.adlar.yarim.length}):</b> ${o.adlar.yarim.map(esc).join(', ')}` : ''}</div>` : ''}
           <div class="dugmeler"><button class="btn ${tamam ? 'sade' : 'sari'}" data-kontrol="${esc(o.id)}">${tamam ? 'Kontrolü gör' : 'Kontrol et'}</button><button class="btn sade" data-kopya="${esc(o.id)}">Yenisini ver</button>${!o.isaretli && (o.benim || ben.kisi.roller.includes('yonetim')) ? `<button class="btn sade" data-sil="${esc(o.id)}">Sil</button>` : ''}</div></div>`; };
       const yok = (c.yok || []).filter(y => y.tur !== 'test').map(yokKart).join('');
-      // eski: kontrol günü geçmiş VE kontrolü tamamlanmış; geçmiş ama işaretlenmemiş ödev üstte kalır
-      const eskiMi = o => o.kontrol < c.bugun && o.isaretli >= o.ogrenci;
+      // geçmiş: kontrol haftasının Pazar 20.00'si dolmuş (sunucu bildirir) ya da kontrol günü geçmiş ve işaretlemesi bitmiş.
+      // Geçmişte kalıp işaretlenmemiş olanlar ayrıca üstteki kısa kartta listelenir.
+      const eskiMi = o => o.gecmis || (o.kontrol < c.bugun && o.isaretli >= o.ogrenci);
       let f = filtreAl(), kh = '', ky = false;      // kh: seçilen hafta (boş = güncel görünüm), ky: yalnız yapmayanlar
       const ciz = () => {
         const l = c.odevler.filter(o => filtreUyar(o.grup, f)), acik = l.filter(o => !eskiMi(o)).reverse(), eski = l.filter(eskiMi);
@@ -1164,7 +1175,7 @@
         const hsec = hs.length ? `<div class="filtre"><div class="secim">${[['', 'Güncel'], ...hs.map(h => [h, haftaEt(h)])].map(x => `<button type="button" data-kh="${x[0]}" aria-pressed="${x[0] === kh}">${esc(x[1])}</button>`).join('')}</div><div class="secim sag"><button type="button" data-ky="1" aria-pressed="${ky}">Yalnız yapmayanlar</button></div></div>` : '';
         const govde = kh || ky
           ? (l.filter(o => (!kh || haftaBas(o.kontrol) === kh) && (!ky || eksik(o))).sort((a, b) => a.kontrol < b.kontrol ? -1 : 1).map(kart).join('') || `<div class="bos">${ky ? 'Yapmayan öğrenci yok (ya da kontrol henüz işaretlenmedi).' : 'Bu hafta bu sınıflarda ödev yok.'}</div>`)
-          : (acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda kontrolü bekleyen ödev yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')) + eskiBolum(eski, o => o.kontrol, kart, 'Eski ödevler');
+          : gecKontrol(l.filter(o => kontrolsuz(o) && (o.benim || !ben.kisi.roller.includes('yonetim')))) + (acik.map(kart).join('') || (c.odevler.length ? '<div class="bos">Bu sınıflarda güncel kitap ödevi yok.</div>' : yok ? '' : '<div class="bos">Henüz kitap ödevi yok.</div>')) + gecmisBolum('kitap', eski, o => o.kontrol, kart, x => { const n = x.filter(kontrolsuz).length; return n ? `${n} kontrol bekliyor` : ''; });
         ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Kitap ödevleri</h2><div class="dugmeler" style="margin:0"><button class="btn sade" id="pdfYaz">PDF / Yazdır</button><button class="btn sade" id="yokver">Bu hafta ödev yok</button><button class="btn sari" id="yeni">Yeni ödev</button></div></div>${baskiBas('Kitap ödevleri · ' + filtreAd(f) + (kh ? ' · ' + haftaEt(kh) : '') + (ky ? ' · Ödevi yapmayanlar' : ''))}${yok}${(x => x ? `<div class="filtre">${x}</div>` : '')(filtreSecenek(c.odevler, f))}${hsec}${govde}`;
       };
       ciz();
@@ -1642,7 +1653,7 @@
       const ciz = () => {
         const l = c.testler.filter(o => filtreUyar(o.grup, f)), acik = l.filter(o => !o.bitti).reverse(), eski = l.filter(o => o.bitti);
         const govde = !c.testler.length ? '<div class="bos">Henüz test yok.</div>' : gor === 'tablo' ? ozet(l)      // önce: özet seçilen haftayı belirler, başlık ona göre
-          : (acik.map(kart).join('') || '<div class="bos">Bu sınıflarda açık test yok.</div>') + eskiBolum(eski, o => o.bitis, kart, 'Eski testler');
+          : (acik.map(kart).join('') || '<div class="bos">Bu sınıflarda açık test yok.</div>') + gecmisBolum('test', eski, o => o.bitis, kart);
         const fs = filtreSecenek(c.testler, f), gs = c.testler.length ? `<div class="secim sag">${[['kart', 'Kartlar'], ['tablo', 'Özet tablo']].map(x => `<button type="button" data-gor="${x[0]}" aria-pressed="${x[0] === gor}">${x[1]}</button>`).join('')}</div>` : '';
         ic().innerHTML = `<div class="satir" style="align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><h2 class="bas" style="margin:0">Online testler</h2><div class="dugmeler" style="margin:0">${c.testler.length ? '<button class="btn sade" id="pdfYaz">PDF / Yazdır</button>' : ''}<button class="btn sade" id="yokver">Bu hafta test yok</button>${TEST_YUKLE ? '<button class="btn sari" id="yeni">Yeni test</button>' : ''}</div></div>${baskiBas('Online testler · ' + filtreAd(f) + (gor === 'tablo' ? ` · ${yy ? 'Testi yapmayanlar' : 'Özet tablo'} · ${hf ? hfAd(hf) : ''}` : ''))}${TEST_YUKLE ? '' : '<p style="font-weight:700;color:#55555d;margin:-4px 0 14px">Testlerinizi PDF ve cevap anahtarıyla Fırat Hoca’ya gönderin; portala kurumdan yüklenir.</p>'}${yl.yok.filter(y => y.tur === 'test').map(yokKart).join('')}${oy.length ? `<h3 class="ara" style="margin-top:0">Onay bekleyen testler</h3>${oy.map(onayKart).join('')}<h3 class="ara">Yayındaki testler</h3>` : ''}${fs || gs ? `<div class="filtre">${fs}${gs}</div>` : ''}${govde}`;
       };

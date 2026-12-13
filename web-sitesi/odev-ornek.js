@@ -97,9 +97,12 @@
     });
     online.push({id: 'ornek-gecen', ders: 'Fen Bilimleri', baslik: 'Güneş Sistemi', soru: 12, bitis: iso(new Date(gecenPzt.getTime() + 6 * 864e5)) + 'T20:00', not: '', verildi: iso(gecenPzt),
       durum: 'yapildi', dogru: 9, yarim: 0, yanlis: 2, bos: 1, bekliyorPuan: 0, yuzde: 75, duzeltilen: 0});
+    const simdi = new Date(), gecti = s => simdi >= new Date(s);      // sunucudaki gecmis_mi() karşılığı
+    online.forEach(o => { o.gecmis = gecti(o.bitis + ':00'); });
     online.sort((a, b) => a.bitis < b.bitis ? 1 : -1);
     const kitap = [{id: 'ornek-kitap1', ders: 'Matematik', kitap: 'Fenomen Matematik', bolum: '21-24 arası testler', verildi: iso(gecenPzt), kontrol: iso(new Date(gecenPzt.getTime() + 5 * 864e5)), durum: 'yapti', not: ''},
                    {id: 'ornek-kitap2', ders: 'Türkçe', kitap: 'Fenomen Türkçe', bolum: 'Paragraf: Test 5-7', verildi: hg(0), kontrol: hg(5), durum: null, not: ''}];
+    kitap.forEach(o => { const d = new Date(o.kontrol + 'T12:00:00'); d.setDate(d.getDate() + (7 - d.getDay()) % 7); o.gecmis = gecti(iso(d) + 'T20:00:00'); });
     const program = [{id: 'ornek-prog', ders: 'Rehberlik', not: 'Günlük toplam 75 soru: 20 paragraf + 30 sayısal + 25 sözel.', verildi: hg(0), baslik: '6. sınıf çalışma programı', hafta: hg(0), sayfa: [], bireysel: false, sonuc: null,
                       gunler: programGunleri(pzt), hoca: '', sinifAd: '6. Sınıf', haftaNo: 1, haftaTop: 1},
                      {id: 'ornek-prog-gecen', ders: 'Rehberlik', not: '', verildi: iso(gecenPzt), baslik: '6. sınıf çalışma programı', hafta: iso(gecenPzt), sayfa: [], bireysel: false, sonuc: 85,

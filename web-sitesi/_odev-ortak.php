@@ -129,6 +129,15 @@ function hafta_sonu($bas) { return tarih_mi($bas) ? date('Y-m-d', strtotime($bas
 
 function grubunda($o, $grup) { return $grup !== '' && in_array($grup, $o['grup'] ?? [], true); }
 function bitti_mi($o) { return time() >= (int)strtotime($o['bitis'] ?? '1970-01-01'); }
+// Ödev "Geçmiş ödevler"e geçti mi? Online test: son gün ve saati dolunca. Kitap: kontrol gününün bulunduğu haftanın Pazar 20.00'sinde
+// (hafta içi kontrol edilen ödevin sonucu o hafta sonuna kadar ana listede görünür). Yalnız görünüm içindir; puan ve yüzdeyi etkilemez.
+function gecmis_mi($o) {
+    if (($o['tur'] ?? '') === 'online') return bitti_mi($o);
+    $t = (string)($o['kontrol'] ?? '');
+    if (!tarih_mi($t)) return false;
+    $g = strtotime($t . ' 12:00');
+    return time() >= strtotime(date('Y-m-d', strtotime('+' . (7 - (int)date('N', $g)) . ' days', $g)) . ' 20:00');
+}
 function yanit_yolu($id, $oid) { return odev_klasor() . '/yanit/' . $id . '/' . $oid . '.json'; }
 // Ödev öğrencinin mi? Süre bittiyse yalnız ödev verildiğinde listede olanlar sayılır (sonradan kayıt olan eski ödevlerden sorumlu değil).
 function sorumlu($o, $oid, $grup, $gecti) {

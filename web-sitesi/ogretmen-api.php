@@ -655,7 +655,7 @@ function kitap_gorunum($id, $o, $k) {
     $ad = ['yapmadi' => [], 'yarim' => []];
     foreach ($o['uyeler'] ?? [] as $oid) if (isset($ad[$s[$oid] ?? '']) && isset($adlar[$oid])) $ad[$s[$oid]][] = $adlar[$oid];
     return ['id' => (string)$id, 'grup' => $o['grup'], 'adlar' => $ad, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'kitap' => $o['kitap'], 'bolum' => $o['bolum'], 'not' => $o['not'] ?? '',
-            'verildi' => $o['verildi'], 'kontrol' => $o['kontrol'], 'ogrenci' => $n, 'isaretli' => array_sum($say), 'say' => (object)$say,
+            'verildi' => $o['verildi'], 'kontrol' => $o['kontrol'], 'gecmis' => gecmis_mi($o), 'ogrenci' => $n, 'isaretli' => array_sum($say), 'say' => (object)$say,
             'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $k['pid']];
 }
 function kitap_bul($g, $ben) {
