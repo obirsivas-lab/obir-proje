@@ -395,7 +395,7 @@ if ($islem === 'onlem_sil') {
 // ---------------- etütler ----------------
 // obir-odev/etut.json {id: {durum: bekliyor|planli, ogr: {oid: {d?: geldi|gelmedi, haber?: {kim,z}, tekrar?: id}}, ders, konu, sebep (yalnız kurum içi),
 //   isteyen: ogretmen|ogrenci|veli|rehberlik|idare, talepler: [oid] (grup etüdünde talep eden öğrenciler),
-//   hoca (pid|''), tarih, bas, bit, istek: {tarih, saat} (öğretmenin önerdiği gün), kim (isteyen/planlayan), z, onlem? (Deneme Analizi önlemi)}}
+//   hocaHaber: {kim,z} (öğretmene haber verildi), hoca (pid|''), tarih, bas, bit, istek: {tarih, saat} (öğretmenin önerdiği gün), kim (isteyen/planlayan), z, onlem? (Deneme Analizi önlemi)}}
 // Günü ve saati yalnız yönetim verir (öğretmen isteği beklemeden de planlar); ders öğretmeni istek bırakır, kendi etüdünün yoklamasını alır.
 const DERS_DK = 40, ETUT_EN_AZ = 20;                       // ders süresi; gösterilen en kısa boşluk (dakika)
 const ETUT_ACIK = ['hafta' => ['15:30', '20:00'], 'sonu' => ['09:00', '18:30']];      // boşluk aranan saatler; ders daha erken/geçse genişler
@@ -436,6 +436,18 @@ function etut_mesaji($oid, $ad, $e, $hoca) {
     return 'Sayın Velimiz, ' . $giris . ($giris !== '' && $i === 'ogrenci' ? '' : 'öğrencimiz ') . $ad . ' için ' . $e['ders'] . ' etüdü planlanmıştır.' . "\n" . tr_tarih($e['tarih']) . ', saat ' . str_replace(':', '.', $e['bas'] . ' – ' . $e['bit'])
          . ($e['konu'] !== '' ? "\nKonu: " . $e['konu'] : '') . ($hoca !== '' ? "\nÖğretmen: " . $hoca : '') . "\nBilginize sunarız. Obir Kurs Merkezi";
 }
+// Öğretmene giden mesaj: etüt başına bir tane, bütün öğrenciler sınıflarıyla. Kurum içi not yazılmaz (öğretmen portalda görür).
+function etut_hoca_mesaji($e, $hoca, array $ogrler) {
+    $l = [];
+    foreach ($e['ogr'] as $oid => $x) if (isset($ogrler[$oid])) $l[] = $ogrler[$oid]['ad'] . ($ogrler[$oid]['grup'] !== '' ? ' (' . grup_adi($ogrler[$oid]['grup']) . ')' : '');
+    return 'Sayın ' . $hoca . ', sizin için ' . $e['ders'] . ' etüdü planlanmıştır.' . "\n" . tr_tarih($e['tarih']) . ', saat ' . str_replace(':', '.', $e['bas'] . ' – ' . $e['bit'])
+         . ($e['konu'] !== '' ? "\nKonu: " . $e['konu'] : '') . "\n" . (count($l) > 1 ? 'Öğrenciler: ' : 'Öğrenci: ') . implode(', ', $l) . "\nBilginize sunarız. Obir Kurs Merkezi";
+}
+// Öğretmen telefonu: obir-odev/hoca-tel.json {pid: 905…}. personel.json'a yazılmaz, çünkü kadro yüklenince o dosya baştan yazılır. Yalnız yönetim görür.
+function cep_no($s) {
+    $n = preg_replace('/^(00)?(90)?0?(?=5\d{9}$)/', '', preg_replace('/\D/', '', (string)$s));
+    return preg_match('/^5\d{9}$/', $n) ? '90' . $n : '';
+}
 // Deneme Analizi'nde alınan "etüt" önlemi etüt listesine istek olarak düşer. Planlanmış etüde dokunulmaz.
 function etut_onlemden($anahtar, array &$onlem, $sil = false) {
     $et = dosya_json('etut.json'); $o = $onlem[$anahtar]; $id = $o['etut'] ?? '';
@@ -460,7 +472,7 @@ if (strncmp($islem, 'etut_', 5) === 0) {
     $ogrler = etut_ogrenciler();
     $kadro = kadro();
     $hocaAd = function ($p) use ($kadro) { return $kadro[$p]['ad'] ?? ''; };
-    $yazar = !in_array($islem, ['etut_liste', 'etut_bosluk', 'etut_veli'], true);
+    $yazar = !in_array($islem, ['etut_liste', 'etut_bosluk', 'etut_veli', 'etut_hoca'], true);
     $kilit = $yazar ? kilitle() : true;
     if (!$kilit) pdur('Kaydedilemedi.', 503);
     $et = dosya_json('etut.json');
@@ -488,7 +500,7 @@ if (strncmp($islem, 'etut_', 5) === 0) {
             if (!$gor($e) || ($e['durum'] === 'planli' && $e['tarih'] < $alt)) continue;
             $og = [];
             foreach ($e['ogr'] as $oid => $x) if (isset($ogrler[$oid])) $og[] = ['oid' => (string)$oid, 'ad' => $ogrler[$oid]['ad'], 'grupAd' => $ogrler[$oid]['grup'] !== '' ? grup_adi($ogrler[$oid]['grup']) : '', 'd' => $x['d'] ?? null, 'haber' => isset($x['haber']), 'tekrar' => isset($x['tekrar'])];
-            $l[] = ['id' => (string)$id, 'ogr' => $og, 'hocaAd' => $hocaAd($e['hoca']), 'kimAd' => $hocaAd($e['kim']), 'benim' => $e['hoca'] === $ben['pid'], 'istegim' => $e['kim'] === $ben['pid'], 'onlem' => isset($e['onlem'])]
+            $l[] = ['id' => (string)$id, 'ogr' => $og, 'hocaAd' => $hocaAd($e['hoca']), 'kimAd' => $hocaAd($e['kim']), 'benim' => $e['hoca'] === $ben['pid'], 'istegim' => $e['kim'] === $ben['pid'], 'onlem' => isset($e['onlem']), 'hocaHaber' => isset($e['hocaHaber'])]
                  + array_intersect_key($e, array_flip(['isteyen', 'talepler', 'durum', 'ders', 'konu', 'sebep', 'hoca', 'tarih', 'bas', 'bit', 'istek']));
         }
         usort($l, function ($a, $b) { return strcmp($a['tarih'] . $a['bas'], $b['tarih'] . $b['bas']); });
@@ -563,6 +575,9 @@ if (strncmp($islem, 'etut_', 5) === 0) {
         }
         $ayni = $e && $e['tarih'] === $yeni['tarih'] && $e['bas'] === $yeni['bas'] && $e['bit'] === $yeni['bit'] && $e['hoca'] === $yeni['hoca'];      // gün/saat/öğretmen değiştiyse yoklama ve "veliye haber" baştan
         foreach ($og as $oid) $yeni['ogr'][$oid] = $ayni && !empty($e['ogr'][$oid]) ? $e['ogr'][$oid] : [];
+        // öğretmene giden mesajda yazan bir şey (öğrenci, ders, konu dahil) değiştiyse "öğretmene haber" de baştan
+        $k1 = array_map('strval', array_keys($e['ogr'] ?? [])); $k2 = $og; sort($k1); sort($k2);
+        if ($ayni && isset($e['hocaHaber']) && $e['ders'] === $ders && $e['konu'] === $konu && $k1 === $k2) $yeni['hocaHaber'] = $e['hocaHaber'];
         if ($id === '') $id = 'et-' . bin2hex(random_bytes(5));
         $et[$id] = $yeni;
         dosya_yaz('etut.json', $et);
@@ -583,6 +598,25 @@ if (strncmp($islem, 'etut_', 5) === 0) {
         foreach ($et[$id]['ogr'] as $o => $x) if (isset($ogrler[$o])) $l[] = ['oid' => (string)$o, 'ad' => $ogrler[$o]['ad'], 'haber' => isset($x['haber']) ? $hocaAd($x['haber']['kim']) : '',
             'veli' => array_map(function ($v) use ($ogrler, $o, $et, $id, $hocaAd) { return ['ad' => $v['ad'], 'wa' => 'https://wa.me/' . $v['tel'] . '?text=' . rawurlencode(etut_mesaji($o, $ogrler[$o]['ad'], $et[$id], $hocaAd($et[$id]['hoca'])))]; }, $veli[$o] ?? [])];
         cevap(['ok' => true, 'ogrenciler' => $l, 'mesaj' => $l ? etut_mesaji($l[0]['oid'], $l[0]['ad'], $et[$id], $hocaAd($et[$id]['hoca'])) : '']);
+    }
+    if (in_array($islem, ['etut_hoca', 'etut_hoca_tel', 'etut_hoca_haber'], true)) {      // planlanan etüdü öğretmene haber verme; yalnız yönetim
+        if (!$yon) pdur('Bu bölüm için yetkiniz yok.', 403);
+        $h = $et[$id]['hoca'];
+        if (empty($kadro[$h])) pdur('Öğretmen bulunamadı.', 404);
+        $tl = dosya_json('hoca-tel.json');
+        if ($islem === 'etut_hoca_tel') {                           // {id, tel} ; boş gelirse numara silinir
+            $ham = metni($g['tel'] ?? '', 30); $no = cep_no($ham);
+            if ($ham !== '' && $no === '') pdur('Cep telefonunu 05xx xxx xx xx biçiminde yazın.');
+            if ($no === '') unset($tl[$h]); else $tl[$h] = $no;
+            dosya_yaz('hoca-tel.json', $tl);
+        } elseif ($islem === 'etut_hoca_haber') {                   // {id, geri?}
+            if (!empty($g['geri'])) unset($et[$id]['hocaHaber']); else $et[$id]['hocaHaber'] = ['kim' => $ben['pid'], 'z' => date('c')];
+            dosya_yaz('etut.json', $et);
+        }
+        $m = etut_hoca_mesaji($et[$id], $hocaAd($h), $ogrler); $no = $tl[$h] ?? '';
+        // numara yoksa WhatsApp mesajı açar, kişiyi gönderen seçer
+        cevap(['ok' => true, 'ad' => $hocaAd($h), 'tel' => $no !== '' ? '0' . substr($no, 2) : '', 'wa' => 'https://wa.me/' . $no . '?text=' . rawurlencode($m), 'mesaj' => $m,
+               'haber' => isset($et[$id]['hocaHaber']) ? $hocaAd($et[$id]['hocaHaber']['kim']) : '']);
     }
     if (!isset($et[$id]['ogr'][$oid])) pdur('Öğrenci bu etütte değil.', 404);
     if ($islem === 'etut_yoklama') {                                // {id, oid, d: geldi|gelmedi|null} ; etüdü yapan öğretmen ya da yönetim

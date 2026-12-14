@@ -414,6 +414,16 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/veli.json', $vl)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'ogrenci' => count($vl)]);
 
+    case 'hoca_tel_yaz':                   // {teller: {pid: 905XXXXXXXXX}} ; etütte "Öğretmene haber ver" için. Gönderilmeyen öğretmenin portaldan girilmiş numarası kalır
+        $kd = dosya_json('personel.json')['kisiler'] ?? []; $tl = dosya_json('hoca-tel.json'); $n = 0;
+        foreach (is_array($g['teller'] ?? null) ? $g['teller'] : [] as $pid => $t) {
+            if (!isset($kd[$pid]) || !is_string($t) || !preg_match('/^905\d{9}$/', $t)) hatali('Öğretmen ya da telefon hatalı; hiçbiri işlenmedi.');
+            $tl[$pid] = $t; $n++;
+        }
+        if (!$n) hatali('Telefon listesi boş.');
+        if (!json_yaz($k . '/hoca-tel.json', $tl)) hatali('Yazılamadı.', 500);
+        cevap(['ok' => true, 'ogretmen' => $n]);
+
     case 'havuz_yaz':                      // {id, havuz: {sinif, ders, ad, konular: [{ad, sorular: [...]}]}} ; öğretmen onayına düşer
         $id = kimlik($g); $h = $g['havuz'] ?? null;
         if (!is_array($h) || !is_int($h['sinif'] ?? null) || yazi($h['ders'] ?? '', 60) === '' || yazi($h['ad'] ?? '', 80) === '' || !is_array($h['konular'] ?? null) || !$h['konular']) hatali('Havuz bilgisi eksik.');

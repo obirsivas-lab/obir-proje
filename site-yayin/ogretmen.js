@@ -601,6 +601,7 @@
     if (c.planlar) d.push(`<button class="btn ${e.durum === 'bekliyor' ? 'sari' : 'sade'}" data-duz="${esc(e.id)}">${e.durum === 'bekliyor' ? 'Planla' : 'Değiştir'}</button>`);
     else if (e.durum === 'bekliyor' && e.istegim) d.push(`<button class="btn sade" data-duz="${esc(e.id)}">Düzenle</button>`);
     if (c.veli && e.durum === 'planli' && !gecmis) d.push(`<button class="btn ${hb < e.ogr.length ? 'sari' : 'sade'}" data-vel="${esc(e.id)}">${hb < e.ogr.length ? `Veliye haber ver${hb ? ` (${hb}/${e.ogr.length})` : ''}` : 'Veliye haber verildi ✓'}</button>`);
+    if (c.planlar && e.durum === 'planli' && !gecmis && !e.benim) d.push(`<button class="btn ${e.hocaHaber ? 'sade' : 'sari'}" data-hab="${esc(e.id)}">${e.hocaHaber ? 'Öğretmene haber verildi ✓' : 'Öğretmene haber ver'}</button>`);
     if (c.planlar || (e.durum === 'bekliyor' && e.istegim)) d.push(`<button class="btn sade" data-esil="${esc(e.id)}">Sil</button>`);
     return `<div class="kart et"><div class="satir"><div>${e.durum === 'planli' ? `<b class="et-saat">${nokta(e.bas)} – ${nokta(e.bit)}</b>` : ''}<h4>${esc(e.ders)}${e.konu ? ` · ${esc(e.konu)}` : ''}</h4>
       <p>${e.hocaAd ? esc(e.hocaAd) : 'Öğretmen seçilmedi'}${etIsteyen(c, e) ? ` · İsteyen: ${esc(etIsteyen(c, e))}` : ''}</p></div>${rz}</div>${og}
@@ -638,6 +639,7 @@
       if ((b = t('[data-bol]'))) { etBol = b.dataset.bol; return ciz(); }
       if ((b = t('[data-duz]'))) return etutForm(c, bul(b.dataset.duz));
       if ((b = t('[data-vel]'))) return etutVeli(b.dataset.vel, yenile);
+      if ((b = t('[data-hab]'))) return etutHoca(b.dataset.hab, yenile);
       if (mesgul) return;
       const yap = async (islem, ek, m) => { mesgul = true; try { await iste(islem, ek); await yenile(m); } catch (h) { bildir(h.message, true); } mesgul = false; };
       if ((b = t('[data-yok]'))) return yap('etut_yoklama', {id: b.dataset.yok, oid: b.dataset.o, d: b.getAttribute('aria-pressed') === 'true' ? null : b.dataset.d});
@@ -660,6 +662,32 @@
       const o = c.ogrenciler.find(x => x.oid === b.dataset.h);
       try { await iste('etut_haber', {id, oid: o.oid, geri: !!o.haber}); o.haber = o.haber ? '' : ben.kisi.ad; } catch (h) { bildir(h.message, true); }
       ciz();
+    };
+    pencere.addEventListener('close', () => { pencere.onclick = null; sonra(); }, {once: true});
+    ciz(); pencere.showModal();
+  }
+  // aynısı etüdü yapacak öğretmen için; numara bir kez girilir, girilmezse WhatsApp'ta kişi elle seçilir
+  async function etutHoca(id, sonra) {
+    let c, duz = false;
+    try { c = await iste('etut_hoca', {id}); } catch (h) { return bildir(h.message, true); }
+    const ciz = () => { pencere.innerHTML = `<h2>Öğretmene haber ver</h2><p>WhatsApp hazır mesajla açılır; gönderdikten sonra işaretleyin.</p>
+      <div class="ogr" style="margin-top:10px"><div class="ad"><span>${esc(c.ad)}</span>${c.haber ? '<span class="rozet iyi">Haber verildi</span>' : ''}</div>
+        <div class="velis"><div class="veli"><span>${c.tel ? esc(c.tel) : 'Numara kayıtlı değil; WhatsApp’ta kişiyi siz seçersiniz.'}</span><a class="btn wa kucuk" href="${esc(c.wa)}" target="_blank" rel="noopener">WhatsApp</a></div>
+        <button class="btn sade kucuk" data-hh="1">${c.haber ? 'İşareti kaldır' : 'Haber verdim, işaretle'}</button>${c.tel && !duz ? ' <button class="btn sade kucuk" data-hd="1">Numarayı değiştir</button>' : ''}</div></div>
+      ${!c.tel || duz ? `<div class="alan" style="margin-top:12px"><label for="htel">Cep telefonu (bir kez kaydedin, sonra hep hazır gelir)</label><input type="text" inputmode="tel" id="htel" maxlength="20" autocomplete="off" placeholder="05xx xxx xx xx" value="${esc(c.tel)}"><button class="btn sade kucuk" data-hk="1" style="margin-top:8px">Numarayı kaydet</button></div><p class="uyari" id="hu" role="alert"></p>` : ''}
+      <p class="kim" style="white-space:pre-line;margin-top:12px"><b>Mesaj:</b>\n${esc(c.mesaj)}</p><div class="dugmeler"><button class="btn sari" data-kapat="1">Tamam</button></div>`; };
+    pencere.onclick = async e => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.dataset.kapat) return pencere.close();
+      if (b.dataset.hd) { duz = true; ciz(); return el('htel').focus(); }
+      if (!b.dataset.hh && !b.dataset.hk) return;
+      b.disabled = true;
+      try {
+        if (b.dataset.hk) { c = await iste('etut_hoca_tel', {id, tel: el('htel').value.trim()}); duz = false; }
+        else c = await iste('etut_hoca_haber', {id, geri: !!c.haber});
+        ciz();
+      } catch (h) { b.disabled = false; if (b.dataset.hk) el('hu').textContent = h.message; else bildir(h.message, true); }
     };
     pencere.addEventListener('close', () => { pencere.onclick = null; sonra(); }, {once: true});
     ciz(); pencere.showModal();
