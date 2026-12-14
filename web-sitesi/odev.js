@@ -306,7 +306,7 @@
   }
   // ---- bugünün programı ----
   let seciliGun = null;
-  const DERS_RENK = [['türkçe', '#e58f8f'], ['matematik', '#6ea3e8'], ['paragraf', '#a98ae0'], ['fen', '#4fc0b0'], ['sosyal', '#86c67c'], ['inkılap', '#86c67c'], ['ingilizce', '#9a86e6'], ['din', '#f0a765']];
+  const DERS_RENK = [['türkçe', '#e58f8f'], ['matematik', '#6ea3e8'], ['paragraf', '#a98ae0'], ['fen', '#4fc0b0'], ['sosyal', '#86c67c'], ['inkılap', '#86c67c'], ['t.c.', '#86c67c'], ['ingilizce', '#9a86e6'], ['din', '#f0a765']];
   const dersRenk = d => (DERS_RENK.find(x => d.toLocaleLowerCase('tr').startsWith(x[0])) || [, '#c9c5b8'])[1];
   // ---- çalışma programından düşme ----
   // O gün portalda çözülen sorular (online test + soru havuzu) programdaki ilgili satırdan düşülür.
@@ -314,9 +314,10 @@
   // Türkçe küçültmeyi tanımayan tarayıcıda "İ" → "i̇" (noktalı i + birleşen nokta) olur; o nokta atılır, yoksa İnkılap/İngilizce eşleşmez.
   const kucuk = s => String(s || '').toLocaleLowerCase('tr').replace(/i̇/g, 'i');
   const DERS_KOK = [['paragraf', 'paragraf'], ['matematik', 'matematik'], ['türkçe', 'türkçe'], ['fen', 'fen'], ['sosyal', 'sosyal'], ['ingilizce', 'ingilizce'], ['din', 'din']];
+  // 8. sınıfın sosyal dersi İnkılap'tır: programda "Sosyal Bilgiler" yazsa da aynı satırdan düşer (_odev-ortak.php program_ders_kok ile aynı).
   // İnkılap her yazılışıyla: "T.C. İnkılap Tarihi", "İnkılap Tarihi", "T.C. İnkılap Tarihi ve Atatürkçülük", "TC İnkılap" …
   // "Yeni Nesil Matematik" ödevleri programdaki Matematik satırından düşer.
-  const dersKok = d => /ink[ıi]lap|atatürk|^t\.?\s?c\b/.test(kucuk(d)) ? 'inkılap' : /matematik/.test(kucuk(d)) ? 'matematik'
+  const dersKok = d => /ink[ıi]lap|atatürk|^t\.?\s?c\b/.test(kucuk(d)) ? 'sosyal' : /matematik/.test(kucuk(d)) ? 'matematik'
     : (DERS_KOK.find(k => kucuk(d).startsWith(k[0])) || [, ''])[1];
   const paragrafMi = (d, k) => /paragraf|okuduğunu anlama|okuma/.test(kucuk(d + ' ' + k));
   // Bütün program günleri birlikte hesaplanır: önce o gün çözülen test/havuz soruları, sonra kontrol edilen kitap ödevleri

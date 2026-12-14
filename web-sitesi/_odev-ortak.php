@@ -570,10 +570,21 @@ function tr_kucuk($s) {
 // odev.js dersKok / paragrafMi ile AYNI kural; biri değişirse diğeri de değişmeli
 function program_ders_kok($d) {
     $d = tr_kucuk($d);
-    if (preg_match('/ink[ıi]lap|atatürk|^t\.?\s?c\b/u', $d)) return 'inkılap';
+    if (preg_match('/ink[ıi]lap|atatürk|^t\.?\s?c\b/u', $d)) return 'sosyal';      // 8. sınıfın sosyal dersi İnkılap'tır; programda hangi adla yazılırsa yazılsın aynı satırdan düşer (2026-12-14)
     if (strpos($d, 'matematik') !== false) return 'matematik';
     foreach (['paragraf', 'türkçe', 'fen', 'sosyal', 'ingilizce', 'din'] as $x) if (strpos($d, $x) === 0) return $x;
     return '';
+}
+// 8. sınıfta Sosyal Bilgiler dersi yoktur: programda öyle yazılmış satır ve yazılılar İnkılap olarak gösterilir / kaydedilir
+function program_inkilap(array $gunler) {
+    $cev = function ($d) { return is_string($d) && strpos(tr_kucuk($d), 'sosyal') === 0 ? 'T.C. İnkılap Tarihi' : $d; };
+    foreach ($gunler as &$v) {
+        if (!is_array($v)) continue;
+        foreach ($v['isler'] ?? [] as $i => $x) $v['isler'][$i]['ders'] = $cev($x['ders'] ?? '');
+        foreach (['yazili', 'yarin'] as $a) if (isset($v[$a])) $v[$a] = array_map($cev, $v[$a]);
+    }
+    unset($v);
+    return $gunler;
 }
 function paragraf_mi($d, $k) { return (bool)preg_match('/paragraf|okuduğunu anlama|okuma/u', tr_kucuk($d . ' ' . $k)); }
 
@@ -651,7 +662,8 @@ function program_durumu($oid, $grup, $hafta, array $odevler, array &$onb) {
     }
     usort($pl, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
     $bu = null;
-    foreach ($pl as &$p) { $p['gunler'] = $oku($k . '/programgun/' . $p['id'] . '.json'); if (!$bu && $p['hafta'] === $hafta) $bu = $p; }
+    $sekiz = grup_sinifi($grup) === 8;
+    foreach ($pl as &$p) { $p['gunler'] = $oku($k . '/programgun/' . $p['id'] . '.json'); if ($sekiz) $p['gunler'] = program_inkilap($p['gunler']); if (!$bu && $p['hafta'] === $hafta) $bu = $p; }
     unset($p);
     // Önceki 3 hafta da okunur: iki haftaya yayılan kitap ödevinin payı önceki haftanın doluluğuna bağlı
     $alt = date('Y-m-d', strtotime($hafta . ' -21 days')); $son = hafta_sonu($hafta);

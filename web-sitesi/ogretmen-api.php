@@ -139,6 +139,11 @@ if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_s
     $gruplar = []; $ad = [];
     foreach ($ogrler as $o) if (!empty($o['oid'])) { $ad[$o['oid']] = $o['ad']; if (!empty($o['grup'])) $gruplar[$o['grup']] = ($gruplar[$o['grup']] ?? 0) + 1; }
     $adlar = array_map(function ($k) { return $k['ad']; }, kadro());
+    $sekizMi = function ($oids) use ($ogrler) {          // programın bütün öğrencileri 8. sınıf mı
+        $n = 0;
+        foreach ($ogrler as $o) if (!empty($o['oid']) && in_array($o['oid'], $oids, true)) { if (grup_sinifi($o['grup'] ?? '') !== 8) return false; $n++; }
+        return $n > 0;
+    };
 
     if ($islem === 'prg_liste') {
         $l = [];
@@ -219,6 +224,7 @@ if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_s
     if ($islem === 'prg_ac' || $islem === 'prg_yazdir') {          // {id} : düzenleme / kopyalama / yazdırma için
         $id = (string)($g['id'] ?? ''); $o = $prgBul($id);
         $gn = json_oku($kd . '/programgun/' . $id . '.json', []);
+        if (is_array($gn) && $sekizMi($o['uyeler'] ?? [])) $gn = program_inkilap($gn);
         $og = [];
         foreach ($o['uyeler'] ?? [] as $oid) if (isset($ad[$oid])) {
             $gr = ''; foreach ($ogrler as $x) if (($x['oid'] ?? '') === $oid) $gr = $x['grup'] ?? '';
@@ -255,6 +261,7 @@ if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_s
             $uyeler = [];
             foreach ($ogrler as $og) if (!empty($og['oid']) && ($oidler ? in_array($og['oid'], $oidler, true) : in_array($og['grup'] ?? '', $grup, true))) $uyeler[] = $og['oid'];
             if (!$uyeler) pdur('Seçilen sınıfta öğrenci bulunamadı.');
+            if ($sekizMi($uyeler)) $gunler = program_inkilap($gunler);
             $depo['odevler'][$id] = ['tur' => 'program', 'grup' => $grup, 'bireysel' => (bool)$oidler, 'ders' => 'Rehberlik',
                                      'baslik' => metni($g['sinifAd'] ?? '', 40) . ' çalışma programı' . (count($hl) > 1 ? ' (' . ($n + 1) . '. hafta / ' . count($hl) . ')' : ''),
                                      'not' => metni($g['not'] ?? '', 400), 'verildi' => min($bas, date('Y-m-d')), 'hafta' => $bas, 'sayfa' => [], 'uyeler' => $uyeler,

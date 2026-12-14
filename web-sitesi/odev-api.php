@@ -282,6 +282,7 @@ if ($islem === 'liste') {
             $y = is_array($sonuc) ? ($sonuc[$oid] ?? null) : null;
             if ($y === null && !program_sahibi($o, $oid, $grup)) continue;
             $gunler = hafta_sonu($o['hafta'] ?? '') >= $bugun || empty($o['sayfa']) ? json_oku($k . '/programgun/' . $id . '.json', []) : [];
+            if (is_array($gunler) && ogr_sinifi($ogr) === 8) $gunler = program_inkilap($gunler);
             if (!isset($kadroAd)) { $kp = json_oku($k . '/personel.json', []); $kadroAd = array_map(function ($x) { return $x['ad'] ?? ''; }, is_array($kp) ? ($kp['kisiler'] ?? []) : []); }
             $program[] = $ortak + ['gunler' => is_array($gunler) ? (object)$gunler : (object)[], 'baslik' => $o['baslik'] ?? '', 'hafta' => $o['hafta'] ?? '', 'sayfa' => $o['sayfa'] ?? [],
                                    'bireysel' => !empty($o['bireysel']), 'sonuc' => $y,

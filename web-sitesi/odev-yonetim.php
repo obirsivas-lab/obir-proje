@@ -621,11 +621,13 @@ switch ($g['islem'] ?? '') {
         };
         foreach (glob($k . '/kitap/*.json') ?: [] as $y) $kitap[basename($y, '.json')] = (object)$oku($y);
         foreach (glob($k . '/program/*.json') ?: [] as $y) $prog[basename($y, '.json')] = (object)$oku($y);
+        $pgun = [];                         // portalda hazırlanan programların günlük satırları
+        foreach (glob($k . '/programgun/*.json') ?: [] as $y) $pgun[basename($y, '.json')] = (object)$oku($y);
         foreach (glob($k . '/test/*.json') ?: [] as $y) $test[basename($y, '.json')] = $oku($y);
         $yar = [];                          // yarışma: cevaplar ve sonuçlar (yıldızların kaynağı); sorular yedeğe girmez
         foreach (array_merge(glob($k . '/yarisma/*.durum.json') ?: [], glob($k . '/yarisma/*.sonuc.json') ?: [], glob($k . '/yarisma/liste.json') ?: []) as $y) $yar[basename($y, '.json')] = $oku($y);
         foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'program' => (object)$prog, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar]);
+               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar]);
 }
 hatali('Bilinmeyen işlem.');
