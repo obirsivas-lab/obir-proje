@@ -55,6 +55,20 @@ function ozel_program(array $v) {
         if (empty($s['son'])) $l[] = ['g' => (int)$s['g'], 'saat' => $s['saat'], 'pid' => $p['hoca'], 'ad' => $o['ad'] . ' · ' . $p['ders'] . ($s['adet'] > 1 ? ' (' . $s['adet'] . ' ders)' : ''), 'ozel' => true];
     return $l;
 }
+// Ders programı dosyasındaki eski özel dersler; portala kaydı girilmiş olanlar çıkar (yoksa aynı ders iki kez görünür).
+// Aynı öğretmen + aynı gün + aynı öğrenci: saat tutmasa da portaldaki kayıt geçerlidir. Dosyada ad kısa yazılı ("Ayşe B"). Ad farklıysa yalnız birebir aynı saat elenir.
+function ozel_eski(array $kayitli) {       // $kayitli: [[gün, 'SS:DD', pid, öğrenci adı], …]
+    $kel = function ($ad) { return preg_split('/ +/', ad_duz($ad), -1, PREG_SPLIT_NO_EMPTY); };
+    $ayni = function ($kisa, $tam) use ($kel) {
+        $k = $kel($kisa); $t = $kel($tam);
+        foreach ($k as $a) { $b = false; foreach ($t as $i => $w) if (strncmp($w, $a, strlen($a)) === 0) { unset($t[$i]); $b = true; break; } if (!$b) return false; }
+        return (bool)$k;
+    };
+    return array_values(array_filter(ders_programi()['ozel'] ?? [], function ($x) use ($kayitli, $ayni) {
+        foreach ($kayitli as $y) if ($y[0] === (int)$x['g'] && $y[2] === $x['pid'] && ($y[1] === $x['saat'] || $ayni($x['ad'], $y[3]))) return false;
+        return true;
+    }));
+}
 function ozel_hocasi(array $v, $pid) {
     foreach ($v['ogr'] as $o) foreach ($o['planlar'] as $p) if ($p['hoca'] === $pid) return true;
     foreach ($v['kayit'] as $k) if ($k['hoca'] === $pid) return true;

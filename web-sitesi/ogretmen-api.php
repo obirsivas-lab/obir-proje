@@ -94,8 +94,8 @@ if ($islem === 'ben') {
     foreach (yetkili_gruplar($ben) as $gr => $d) $y[] = ['grup' => (string)$gr, 'ad' => grup_adi($gr), 'dersler' => $d, 'sayi' => count(grup_listesi($gr))];
     usort($y, function ($a, $b) { return strnatcmp($a['ad'], $b['ad']); });
     $ozd = ozel_oku(); $ozel = ozel_program($ozd); $ozVar = [];
-    foreach ($ozel as $x) $ozVar[$x['pid'] . '|' . $x['g'] . '|' . $x['saat']] = 1;      // ders programı dosyasındaki eski özel ders, aynı saatte kayıtlı ders varsa tekrarlanmaz
-    foreach (ders_programi()['ozel'] ?? [] as $x) if (!isset($ozVar[$x['pid'] . '|' . $x['g'] . '|' . $x['saat']])) $ozel[] = $x + ['ozel' => true];
+    foreach ($ozd['ogr'] as $o) if (empty($o['bitti'])) foreach ($o['planlar'] as $p) foreach ($p['saatler'] as $s) if (empty($s['son'])) $ozVar[] = [(int)$s['g'], $s['saat'], $p['hoca'], $o['ad']];
+    foreach (ozel_eski($ozVar) as $x) $ozel[] = $x + ['ozel' => true];
     $kendi = [];
     foreach ($dersler as $x) $kendi[$x['grup']][$x['ders']] = true;
     foreach ($y as &$s) { $s['kendi'] = isset($kendi[$s['grup']]); $s['kendiDers'] = array_keys($kendi[$s['grup']] ?? []); }
@@ -418,10 +418,10 @@ function etut_dolu($t, $pid, $oid, $grup, array $etut, $haric) {
     $g = (int)date('N', strtotime($t)); $dp = ders_programi(); $l = [];
     foreach ($dp['dersler'] ?? [] as $x) if ($x['g'] === $g && ($pid !== null ? ($x['pid'] ?? '') === $pid : ($grup !== '' && $x['grup'] === $grup)))
         $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + DERS_DK, $pid !== null ? grup_adi($x['grup']) : $x['ders']];
-    if ($pid !== null) foreach ($dp['ozel'] ?? [] as $x) if ($x['g'] === $g && $x['pid'] === $pid) $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + OZEL_DK, 'Özel ders'];
     static $ozd = null; if ($ozd === null) $ozd = ozel_oku();
-    $var = array_map(function ($x) { return $x[2] === 'Özel ders' ? $x[0] : -1; }, $l);
-    foreach (ozel_gunu($ozd, $t) as $x) if (($pid !== null ? $x[5] === $pid : ($x[6] !== '' && $x[6] === (string)$oid)) && !in_array($x[0], $var, true)) $l[] = [$x[0], $x[1], 'Özel ders'];
+    $gun = ozel_gunu($ozd, $t);
+    if ($pid !== null) foreach (ozel_eski(array_map(function ($x) use ($g) { return [$g, dk_saat($x[0]), $x[5], $x[2]]; }, $gun)) as $x) if ((int)$x['g'] === $g && $x['pid'] === $pid) $l[] = [saat_dk($x['saat']), saat_dk($x['saat']) + OZEL_DK, 'Özel ders'];
+    foreach ($gun as $x) if ($pid !== null ? $x[5] === $pid : ($x[6] !== '' && $x[6] === (string)$oid)) $l[] = [$x[0], $x[1], 'Özel ders'];
     $dersVar = (bool)$l;
     foreach ($etut as $id => $e) if ((string)$id !== $haric && $e['durum'] === 'planli' && $e['tarih'] === $t && ($pid !== null ? $e['hoca'] === $pid : isset($e['ogr'][$oid])))
         $l[] = [saat_dk($e['bas']), saat_dk($e['bit']), 'Etüt'];
