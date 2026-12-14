@@ -610,6 +610,13 @@ switch ($g['islem'] ?? '') {
     case 'eksik':
         cevap(['ok' => true] + eksik_odevler());
 
+    case 'ozel_program':                    // çarşaf PDF'i için haftalık özel ders saatleri; telefon, T.C. ve para bilgisi gitmez, hiçbir şey yazılmaz
+        require_once __DIR__ . '/_ozel-ders.php';
+        $l = [];
+        foreach (ozel_oku()['ogr'] as $o) if (empty($o['bitti'])) foreach ($o['planlar'] as $p) if (empty($p['bitti'])) foreach ($p['saatler'] as $s)
+            if (empty($s['son'])) $l[] = ['g' => (int)$s['g'], 'saat' => $s['saat'], 'adet' => (int)$s['adet'], 'ad' => $o['ad'], 'ders' => $p['ders'], 'pid' => $p['hoca'], 'ilk' => $s['ilk']];
+        cevap(['ok' => true, 'ozel' => $l]);
+
     case 'yedek':
         $dev = [];
         foreach (glob($k . '/devam/*.json') ?: [] as $y) $dev[basename($y, '.json')] = json_oku($y, null);
