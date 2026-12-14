@@ -147,7 +147,7 @@ if (in_array($islem, ['prg_liste', 'prg_ac', 'prg_ogrenci', 'prg_kaydet', 'prg_s
             $sn = json_oku($kd . '/program/' . $id . '.json', []);
             $l[] = ['id' => (string)$id, 'baslik' => $o['baslik'] ?? '', 'hafta' => $o['hafta'] ?? '', 'bireysel' => !empty($o['bireysel']),
                     'kime' => !empty($o['bireysel']) ? array_values(array_filter(array_map(function ($x) use ($ad) { return $ad[$x] ?? ''; }, $o['uyeler'] ?? []))) : array_map('grup_adi', $o['grup'] ?? []),
-                    'grup' => $o['grup'] ?? [], 'ogrenci' => count($o['uyeler'] ?? []), 'portal' => ($o['kaynak'] ?? '') === 'portal', 'kim' => $adlar[$o['kim'] ?? ''] ?? '',
+                    'grup' => $o['grup'] ?? [], 'ogrenci' => count(array_intersect($o['uyeler'] ?? [], array_keys($ad))), 'portal' => ($o['kaynak'] ?? '') === 'portal', 'kim' => $adlar[$o['kim'] ?? ''] ?? '',
                     'sonuc' => is_array($sn) && $sn, 'gun' => is_file($kd . '/programgun/' . $id . '.json')];
         }
         usort($l, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
@@ -645,13 +645,41 @@ if ($islem === 'havuz_ac' || $islem === 'havuz_onay') {
 }
 
 // ---------------- kitap ödevi ----------------
+// Kitap ödevinde kontrol edilecek öğrenciler. Ödev verilirken donan listeden (uyeler) şu farklarla çıkar:
+// · Kurstan ayrılıp öğrenci listesinden çıkan sayılmaz (ekranda görünmez, işaretlenemez; sayılırsa "kontrol bekliyor" hiç bitmez).
+// · Sınıfı değişen ve henüz işaretlenmemiş öğrenci, aynı ödev yeni sınıfına da verildiyse orada kontrol edilir; verilmediyse eski listede kalır.
+function ayni_kitap($a, $b) {
+    $d = function ($t) { return preg_replace('/\s+/', ' ', trim((string)$t)); };
+    return $a['tur'] === 'kitap' && $b['tur'] === 'kitap' && $a['ders'] === $b['ders'] && $d($a['kitap']) === $d($b['kitap']) && $d($a['bolum']) === $d($b['bolum'])
+        && abs(strtotime($a['kontrol']) - strtotime($b['kontrol'])) < 7 * 86400;
+}
+function kitap_isaret($id) { static $c = []; if (!isset($c[$id])) { $s = json_oku(odev_klasor() . '/kitap/' . $id . '.json', []); $c[$id] = is_array($s) ? $s : []; } return $c[$id]; }
+function kitap_uyeleri($id, $o) {
+    static $gr = null, $hepsi = [];
+    if ($gr === null) {
+        $gr = [];
+        foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $gr[$x['oid']] = (string)($x['grup'] ?? '');
+        $hepsi = array_filter(dosya_json('odevler.json', ['odevler' => []])['odevler'], function ($x) { return $x['tur'] === 'kitap'; });
+    }
+    $id = (string)$id; $es = null; $l = [];
+    $esler = function () use (&$es, $hepsi, $id, $o) { return $es ?? $es = array_filter($hepsi, function ($x, $i) use ($id, $o) { return (string)$i !== $id && ayni_kitap($x, $o); }, ARRAY_FILTER_USE_BOTH); };
+    foreach ($o['uyeler'] ?? [] as $oid) {
+        if (!isset($gr[$oid])) continue;
+        if ($gr[$oid] !== '' && !in_array($gr[$oid], $o['grup'], true) && !isset(kitap_isaret($id)[$oid])) foreach ($esler() as $x) if (in_array($gr[$oid], $x['grup'], true)) continue 2;
+        $l[] = (string)$oid;
+    }
+    foreach ($esler() as $i => $x) if (!array_intersect($x['grup'], $o['grup'])) foreach ($x['uyeler'] ?? [] as $oid)
+        if (in_array($gr[$oid] ?? '', $o['grup'], true) && !in_array((string)$oid, $l, true) && !isset(kitap_isaret((string)$i)[$oid])) $l[] = (string)$oid;
+    return $l;
+}
 function kitap_gorunum($id, $o, $k) {
     $s = json_oku(odev_klasor() . '/kitap/' . $id . '.json', []);
     if (!is_array($s)) $s = [];
-    $n = count($o['uyeler'] ?? []);
-    $say = array_count_values(array_intersect_key($s, array_flip($o['uyeler'] ?? [])));
     static $adlar = null;      // kartta "yapmayanlar" adları (yapmadı / yarım)
     if ($adlar === null) { $adlar = []; foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = $x['ad']; }
+    $o['uyeler'] = kitap_uyeleri($id, $o);
+    $n = count($o['uyeler']);
+    $say = array_count_values(array_intersect_key($s, array_flip($o['uyeler'])));
     $ad = ['yapmadi' => [], 'yarim' => []];
     foreach ($o['uyeler'] ?? [] as $oid) if (isset($ad[$s[$oid] ?? '']) && isset($adlar[$oid])) $ad[$s[$oid]][] = $adlar[$oid];
     $og = [];      // özet tablo: [ad, durum, oid]; durum null = henüz işaretlenmedi
@@ -763,9 +791,18 @@ if ($islem === 'kontrol_ac' || $islem === 'kontrol_yaz') {
         if (!rol($ben, 'yonetim') && $bugun > date('Y-m-d', strtotime($o['kontrol'] . ' +14 days'))) pdur('Kontrol süresi geçti; değişiklik için yönetime bildirin.', 403);
         $deg = is_array($g['sonuc'] ?? null) ? $g['sonuc'] : [];
         if (!$deg || count($deg) > 60) pdur('Geçersiz istek.');
+        $uy = kitap_uyeleri($id, $o); $tasi = [];      // $tasi: sınıfı değişip bu listeye yeni giren; ödevi eski sınıfından buraya alınır
         foreach ($deg as $oid => $d) {
-            if (!in_array((string)$oid, $o['uyeler'], true) || !in_array($d, ['yapti', 'yarim', 'yapmadi', 'gelmedi', null], true)) pdur('Geçersiz istek.');
+            if (!in_array((string)$oid, $o['uyeler'], true) && in_array((string)$oid, $uy, true)) $tasi[] = (string)$oid;
+            elseif (!in_array((string)$oid, $o['uyeler'], true)) pdur('Geçersiz istek.');
+            if (!in_array($d, ['yapti', 'yarim', 'yapmadi', 'gelmedi', null], true)) pdur('Geçersiz istek.');
             if ($d === null) unset($s[$oid]); else $s[$oid] = $d;
+        }
+        if ($tasi) {
+            foreach ($depo['odevler'] as $i => &$x) if ((string)$i !== $id && $x['tur'] === 'kitap' && ayni_kitap($x, $o) && !array_intersect($x['grup'], $o['grup'])) $x['uyeler'] = array_values(array_diff($x['uyeler'] ?? [], $tasi));
+            unset($x);
+            $depo['odevler'][$id]['uyeler'] = array_values(array_merge($o['uyeler'], $tasi));
+            dosya_yaz('odevler.json', $depo);
         }
         if ($s) dosya_yaz($yol, $s); else @unlink(odev_klasor() . '/' . $yol);
         $iz = dosya_json('kitap-iz/' . $id . '.json');
@@ -773,13 +810,14 @@ if ($islem === 'kontrol_ac' || $islem === 'kontrol_yaz') {
         dosya_yaz('kitap-iz/' . $id . '.json', array_slice($iz, -400));
         cevap(['ok' => true, 'isaretli' => count($s)]);
     }
-    $adlar = [];
-    foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = $x['ad'];
+    $adlar = $sinifi = [];
+    foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) { $adlar[$x['oid']] = $x['ad']; if (!empty($x['grup']) && !in_array($x['grup'], $o['grup'], true)) $sinifi[$x['oid']] = grup_adi($x['grup']); }
+    $uy = kitap_uyeleri($id, $o);
     $sira = array_keys(grup_listesi($o['grup'][0] ?? ''));
-    $oids = array_values(array_unique(array_merge(array_intersect($sira, $o['uyeler']), $o['uyeler'])));
+    $oids = array_values(array_unique(array_merge(array_intersect($sira, $uy), $uy)));
     $devam = dosya_json('devam/' . $o['kontrol'] . '.json', ['kayit' => []])['kayit'] ?? [];
     $l = [];
-    foreach ($oids as $oid) if (isset($adlar[$oid])) $l[] = ['oid' => $oid, 'ad' => $adlar[$oid], 'd' => $s[$oid] ?? null, 'yok' => ($devam[$oid]['d'] ?? '') === 'gelmedi'];
+    foreach ($oids as $oid) if (isset($adlar[$oid])) $l[] = ['oid' => $oid, 'ad' => $adlar[$oid], 'd' => $s[$oid] ?? null, 'yok' => ($devam[$oid]['d'] ?? '') === 'gelmedi', 'simdi' => $sinifi[$oid] ?? ''];
     cevap(['ok' => true, 'odev' => kitap_gorunum($id, $o, $ben), 'ogrenciler' => $l]);
 }
 
@@ -905,7 +943,7 @@ if ($islem === 'test_liste') {
         $og = [];      // öğrenci durumları: kartta "yapmayanlar", özet tabloda ✓/✗ (b: bitti, y: yarım, n: hiç başlamadı)
         foreach ($o['uyeler'] ?? [] as $oid) if (isset($adlar[$oid])) $og[] = [$adlar[$oid][0], $adlar[$oid][1], !isset($yn[$oid]) ? 'n' : (empty($yn[$oid]['gonderildi']) ? 'y' : 'b')];
         $l[] = ['id' => (string)$id, 'grup' => $o['grup'], 'ogr' => $og, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'baslik' => $o['baslik'], 'soru' => $o['soru'], 'bitis' => $o['bitis'],
-                'ogrenci' => count($o['uyeler'] ?? []), 'bitiren' => count($bt), 'ortalama' => $yz ? (int)round(array_sum($yz) / count($yz)) : null, 'supheli' => count(supheli_sorular($t, $yn)),
+                'ogrenci' => count($og), 'bitiren' => count(array_intersect_key($bt, $adlar)), 'ortalama' => $yz ? (int)round(array_sum($yz) / count($yz)) : null, 'supheli' => count(supheli_sorular($t, $yn)),
                 'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $ben['pid'], 'bitti' => time() >= strtotime($o['bitis'])];
     }
     usort($l, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });

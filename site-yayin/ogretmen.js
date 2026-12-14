@@ -1313,7 +1313,7 @@
     if (g !== gecerli) return;
     const L = c.ogrenciler;
     const say = () => { const n = L.filter(x => x.d).length; el('ks').textContent = `${n}/${L.length} işaretlendi`; el('kh').hidden = n === L.length; };
-    const satir = x => `<div class="ogr${x.d ? '' : ' isaretsiz'}" id="o-${x.oid}"><div class="ad"><span>${esc(x.ad)}</span>${x.yok ? '<small>O gün gelmedi</small>' : ''}</div><div class="dort">${D4.map(d => `<button class="s-${d[0]}" data-o="${x.oid}" data-d="${d[0]}" aria-pressed="${x.d === d[0]}">${d[1]}</button>`).join('')}</div></div>`;
+    const satir = x => `<div class="ogr${x.d ? '' : ' isaretsiz'}" id="o-${x.oid}"><div class="ad"><span>${esc(x.ad)}</span>${x.yok ? '<small>O gün gelmedi</small>' : ''}${x.simdi ? `<small>Şimdi ${esc(x.simdi)} sınıfında</small>` : ''}</div><div class="dort">${D4.map(d => `<button class="s-${d[0]}" data-o="${x.oid}" data-d="${d[0]}" aria-pressed="${x.d === d[0]}">${d[1]}</button>`).join('')}</div></div>`;
     ic().innerHTML = `<button class="geri" id="geri">‹ Ödevler</button><h2 class="bas">${esc(c.odev.grupAd)} · ${esc(c.odev.kitap)}</h2><p style="font-weight:700;margin:-6px 0 14px">${esc(c.odev.bolum)} · Kontrol: ${tarih(c.odev.kontrol)}</p><div id="kl">${L.map(satir).join('')}</div>
       <div class="alt-cubuk"><div><span id="ks"></span><button class="btn sari kucuk" id="kh">Kalanlar yaptı</button></div></div>`;
     say();
