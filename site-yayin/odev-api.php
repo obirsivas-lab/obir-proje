@@ -309,7 +309,70 @@ if ($islem === 'liste') {
     $taniyor = (is_array($hy) && $hy) || in_array('yapildi', array_column($online, 'durum'), true);
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
     tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
+           'etkinlikVar' => (bool)array_filter(etkinlik_hepsi(), function ($e) use ($ogr) { return ogr_sinifi($ogr) && (int)($e['sinif'] ?? 0) === ogr_sinifi($ogr); }),
            'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'tanit' => tanit_sayisi($oid, $taniyor), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
+}
+
+// ---- Etkinlikler (2026-12-15) ----  Cevaplar tarayıcıya gitmez; her cevap tek tek burada denetlenip kaydedilir.
+// etkinlik: sınıfın üniteleri ve öğrencinin ilerlemesi · etkinlik_ist: istasyonu açar (yeni oyun) · etkinlik_kontrol: tek cevap · etkinlik_bitir: yıldız
+if (in_array($islem, ['etkinlik', 'etkinlik_ist', 'etkinlik_kontrol', 'etkinlik_bitir'], true)) {
+    $sinif = ogr_sinifi($ogr);
+    $E = array_filter(etkinlik_hepsi(), function ($e) use ($sinif) { return $sinif && (int)($e['sinif'] ?? 0) === $sinif; });
+    $yol = etkinlik_yanit_yolu($oid);
+    $Y = json_oku($yol, []);
+    if (!is_array($Y)) ret('Kayıtların şu an okunamıyor. Lütfen biraz sonra tekrar deneyin.', 503);
+    $durum = function ($eid, $s) use (&$Y) {
+        $r = $Y[$eid . ':' . $s['id']] ?? [];
+        $m = (array)($r['m'] ?? []);
+        return ['id' => $s['id'], 'ad' => $s['ad'], 'ikon' => $s['ikon'] ?? '', 'toplam' => etkinlik_sayi($s), 'cozulen' => count($m), 'ilkDogru' => count(array_filter($m)), 'yildiz' => !empty($r['y'])];
+    };
+    if ($islem === 'etkinlik') {
+        $l = [];
+        foreach ($E as $eid => $e) {
+            $ist = array_map(function ($s) use ($durum, $eid) { return $durum($eid, $s); }, $e['istasyonlar']);
+            $l[] = ['id' => $eid, 'ders' => $e['ders'], 'unite' => $e['unite'], 'sinif' => (int)$e['sinif'], 'istasyonlar' => $ist,
+                    'yildiz' => count(array_filter(array_column($ist, 'yildiz'))), 'yildizMax' => count($ist)];
+        }
+        usort($l, function ($a, $b) { return strcmp($a['ders'], $b['ders']) ?: strnatcmp($a['unite'], $b['unite']); });
+        tamam(['uniteler' => $l, 'esik' => ETKINLIK_ESIK]);
+    }
+    $eid = (string)($_POST['u'] ?? ''); $sid = (string)($_POST['s'] ?? '');
+    $e = $E[$eid] ?? null; $s = $e ? etkinlik_istasyon($e, $sid) : null;
+    if (!$s) ret('Bu etkinlik bulunamadı.', 404);
+    $an = $eid . ':' . $sid;
+    $kilit = kilitle();
+    if (!$kilit) ret('Şu an kaydedilemiyor. Lütfen biraz sonra tekrar deneyin.', 503);
+    $Y = json_oku($yol, []);                // kilit altında yeniden oku
+    if (!is_array($Y)) ret('Kayıtların şu an okunamıyor.', 503);
+    $r = $Y[$an] ?? ['m' => [], 'r' => []];
+    [$gorunum, $cevap] = etkinlik_gorunum($s);
+    if ($islem === 'etkinlik_ist') {
+        $r['r'] = []; $Y[$an] = $r;          // yeni oyun: bu oyunun ilk cevapları baştan sayılır
+        if (!json_yaz($yol, $Y)) ret('Şu an kaydedilemiyor. Lütfen biraz sonra tekrar deneyin.', 500);
+        tamam(['istasyon' => $gorunum]);
+    }
+    if ($islem === 'etkinlik_kontrol') {
+        $k = (string)($_POST['k'] ?? '');
+        if (!isset($cevap[$k])) ret('Bu etkinlik değişmiş. İstasyonu kapatıp yeniden aç.', 409);
+        $c = json_decode((string)($_POST['c'] ?? ''), true);
+        $d = etkinlik_denetle($cevap[$k], $c);
+        if (!is_array($cevap[$k]['c']) || !$d['dogru'] || !empty($d['son'])) {     // sıralamada ara doğrular kaydedilmez
+            $z = $d['dogru'] ? 1 : 0;
+            if (!array_key_exists($k, (array)($r['m'] ?? []))) $r['m'][$k] = $z;
+            if (!array_key_exists($k, (array)($r['r'] ?? []))) $r['r'][$k] = $z;
+            $Y[$an] = $r;
+            if (!json_yaz($yol, $Y)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500);
+        }
+        unset($d['son']);
+        tamam($d);
+    }
+    if ($islem === 'etkinlik_bitir') {
+        $top = etkinlik_sayi($s); $oyun = (array)($r['r'] ?? []); $ilk = count(array_filter($oyun));
+        $hak = count($oyun) >= $top && $ilk * 100 >= ETKINLIK_ESIK * $top;
+        $yeni = $hak && empty($r['y']);
+        if ($yeni) { $r['y'] = date('Y-m-d'); $Y[$an] = $r; if (!json_yaz($yol, $Y)) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500); }
+        tamam(['toplam' => $top, 'ilkDogru' => $ilk, 'yildiz' => $hak || !empty($r['y']), 'yeniYildiz' => $yeni]);
+    }
 }
 
 // ---- bundan sonrası tek bir online testle ilgili ----

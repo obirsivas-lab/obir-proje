@@ -169,6 +169,7 @@
       <button class="od-sekme" type="button" data-b="ders" id="odSekmeDers" hidden>Dersler</button>
       <button class="od-sekme" type="button" data-b="test">Testler <b id="odSayiT" hidden></b></button>
       <button class="od-sekme" type="button" data-b="havuz" id="odSekmeHavuz" hidden><span>Soru<span class="od-genis"> Havuzu</span></span></button>
+      <button class="od-sekme" type="button" data-b="etkinlik" id="odSekmeEtk" hidden>Etkinlikler</button>
       <button class="od-sekme" type="button" data-b="yarisma" id="odSekmeYar" hidden>Yarışma</button>
       <button class="od-sekme" type="button" data-b="kitap"><span>Kitap<span class="od-genis"> Ödevleri</span></span> <b id="odSayiK" hidden></b></button>
       <button class="od-sekme" type="button" data-b="program">Rehberlik <b id="odSayiP" hidden></b></button>
@@ -189,11 +190,13 @@
   }
   setInterval(kaydirmaAc, 1500);
 
-  let acikSekme = 'deneme';
+  let acikSekme = 'deneme', etkOyun = null;
   function sekme(b) {
     kaydirmaAc();
     if (window.ObirYarisma) window.ObirYarisma.sekmeKapat();
     acikSekme = b;
+    etkOyun = null;                                  // Etkinlikler sekmesine dönünce baştan (istasyon haritası)
+    el('odAlan').classList.remove('et-kok');         // etkinlik.css düğme sıfırlaması öteki sekmelere geçmesin
     panel.classList.toggle('od-acik', b !== 'deneme');
     document.querySelectorAll('.od-sekme').forEach(x => {
       x.classList.toggle('aktif', x.dataset.b === b);
@@ -710,7 +713,18 @@
   // ---- canlı yarışma (yarisma-sekme.js) ----  Bütün sınıflar ilanları görür; odaya yalnız kendi sınıfınınkinden girilir (sunucu denetler)
   const yarVar = () => !!(window.ObirYarisma && veri && oturum !== 'ornek' && veri.havuzSinif);
   const yarSecenek = () => { const benim = nesil; return {sinif: veri.havuzSinif, jeton: () => benim === nesil ? oturum : 'bitti', jetonYaz: j => { if (benim === nesil) oturum = j; }, kapandi: bitti => { if (benim === nesil && bitti) listeGetir(true); }}; };
+  // ---- Etkinlikler (etkinlik.js, 2026-12-15) ----  Cevaplar sunucuda denetlenir; istasyon yıldızı liste yenilenince kutlanır
+  const etkVar = () => !!(window.ObirEtkinlik && veri && oturum !== 'ornek' && veri.etkinlikVar);
+  const etkKaynak = {
+    liste: () => iste('etkinlik'),
+    istasyon: async (u, s) => (await iste('etkinlik_ist', {u, s})).istasyon,
+    kontrol: (u, s, k, c) => iste('etkinlik_kontrol', {u, s, k, c: JSON.stringify(c)}),
+    bitir: (u, s) => iste('etkinlik_bitir', {u, s})
+  };
   function listeCiz() {
+    el('odSekmeEtk').hidden = !etkVar();
+    if (etkVar() && yVar()) YZ().etkinligiAc();
+    if (acikSekme === 'etkinlik' && etkVar()) { if (!etkOyun) etkOyun = window.ObirEtkinlik.baslat(alan, etkKaynak, {yildizKazandi: () => listeGetir(false)}); return; }
     el('odSekmeDers').hidden = !(veri.dersler.length || Object.keys(veri.devam).length);
     el('odSekmeHavuz').hidden = !veri.havuzSinif;
     const yar = yarVar(); el('odSekmeYar').hidden = !yar;

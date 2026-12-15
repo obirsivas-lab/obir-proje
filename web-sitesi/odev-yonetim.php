@@ -401,6 +401,76 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/grup.json', $gd) || !json_yaz($k . '/odevler.json', $depo)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'ogrenci' => count($oidler), 'eklenen' => $ekle, 'cikan' => $cikar, 'kalan' => $kalan]);
 
+    case 'etkinlik_yaz':                   // {id, icerik: {sinif, ders, unite, istasyonlar: [...]}} ; Etkinlikler sekmesi (2026-12-15). Öğretmen onayı yok (kullanıcı kararı)
+        $id = (string)($g['id'] ?? '');
+        if (!preg_match('/^[a-z0-9-]{3,40}$/', $id)) hatali('Geçersiz etkinlik kimliği.');
+        $e = $g['icerik'] ?? null;
+        if (!is_array($e) || !in_array((int)($e['sinif'] ?? 0), [3, 4, 5, 6, 7, 8], true) || yazi($e['ders'] ?? '', 60) === '' || yazi($e['unite'] ?? '', 120) === ''
+            || !is_array($e['istasyonlar'] ?? null) || !$e['istasyonlar']) hatali('Etkinlik başlığı eksik (sınıf, ders, ünite, istasyonlar).');
+        $temiz = ['sinif' => (int)$e['sinif'], 'ders' => yazi($e['ders'], 60), 'unite' => yazi($e['unite'], 120), 'istasyonlar' => []];
+        $sidler = [];
+        foreach ($e['istasyonlar'] as $si => $st) {
+            $sid = (string)($st['id'] ?? '');
+            if (!preg_match('/^[a-z0-9-]{1,20}$/', $sid) || isset($sidler[$sid]) || yazi($st['ad'] ?? '', 80) === '' || !is_array($st['etkinlikler'] ?? null) || !$st['etkinlikler'])
+                hatali('İstasyon hatalı: ' . ($si + 1));
+            $sidler[$sid] = 1;
+            $ts = ['id' => $sid, 'ad' => yazi($st['ad'], 80), 'ikon' => yazi($st['ikon'] ?? '', 8), 'etkinlikler' => []];
+            foreach ($st['etkinlikler'] as $ei => $x) {
+                $yer = $sid . ' / ' . ($ei + 1) . '. etkinlik';
+                $tur = $x['tur'] ?? '';
+                if (!in_array($tur, ['dy', 'bosluk', 'kutu', 'eslestir', 'sirala'], true) || !is_array($x['m'] ?? null) || !$x['m'] || count($x['m']) > 40) hatali('Etkinlik hatalı: ' . $yer);
+                $te = ['tur' => $tur, 'yonerge' => yazi($x['yonerge'] ?? '', 200), 'm' => []];
+                if ($tur === 'bosluk') {
+                    $hv = array_values(array_filter(array_map(function ($h) { return yazi($h, 60); }, is_array($x['havuz'] ?? null) ? $x['havuz'] : [])));
+                    if (count($hv) < 2 || count($hv) > 12 || count(array_unique($hv)) !== count($hv)) hatali('Kelime havuzu hatalı: ' . $yer);
+                    $te['havuz'] = $hv;
+                }
+                if ($tur === 'kutu') {
+                    $ku = array_values(array_filter(array_map(function ($h) { return yazi($h, 40); }, is_array($x['kutular'] ?? null) ? $x['kutular'] : [])));
+                    if (count($ku) < 2 || count($ku) > 4) hatali('Kutular hatalı: ' . $yer);
+                    $te['kutular'] = $ku;
+                }
+                foreach ($x['m'] as $mi => $m) {
+                    $mn = $yer . ', ' . ($mi + 1) . '. madde';
+                    if ($tur === 'dy') {
+                        if (yazi($m['t'] ?? '', 400) === '' || !is_bool($m['d'] ?? null)) hatali('Madde hatalı: ' . $mn);
+                        $te['m'][] = ['t' => yazi($m['t'], 400), 'd' => $m['d'], 'a' => yazi($m['a'] ?? '', 300)];
+                    } elseif ($tur === 'bosluk') {
+                        $t = yazi($m['t'] ?? '', 400); $c = yazi($m['c'] ?? '', 60);
+                        if (substr_count($t, '___') !== 1 || !in_array($c, $te['havuz'], true)) hatali('Madde hatalı (tek ___ ve havuzdaki cevap): ' . $mn);
+                        $te['m'][] = ['t' => $t, 'c' => $c, 'a' => yazi($m['a'] ?? '', 300)];
+                    } elseif ($tur === 'kutu') {
+                        if (yazi($m['t'] ?? '', 200) === '' || !is_int($m['k'] ?? null) || $m['k'] < 0 || $m['k'] >= count($te['kutular'])) hatali('Madde hatalı: ' . $mn);
+                        $te['m'][] = ['t' => yazi($m['t'], 200), 'k' => $m['k'], 'a' => yazi($m['a'] ?? '', 300)];
+                    } elseif ($tur === 'eslestir') {
+                        if (yazi($m['sol'] ?? '', 120) === '' || yazi($m['sag'] ?? '', 160) === '') hatali('Madde hatalı: ' . $mn);
+                        $te['m'][] = ['sol' => yazi($m['sol'], 120), 'sag' => yazi($m['sag'], 160)];
+                    } else {
+                        $ad = array_values(array_filter(array_map(function ($h) { return yazi($h, 120); }, is_array($m['adimlar'] ?? null) ? $m['adimlar'] : [])));
+                        if (count($ad) < 3 || count($ad) > 8 || count(array_unique($ad)) !== count($ad) || yazi($m['baslik'] ?? '', 120) === '') hatali('Madde hatalı: ' . $mn);
+                        $te['m'][] = ['baslik' => yazi($m['baslik'], 120), 'adimlar' => $ad];
+                    }
+                }
+                if ($tur === 'eslestir' && (count(array_unique(array_column($te['m'], 'sag'))) !== count($te['m']) || count($te['m']) > 8)) hatali('Eşleştirmede sağ taraf tekrar ediyor ya da 8 çiftten fazla: ' . $yer);
+                $ts['etkinlikler'][] = $te;
+            }
+            $temiz['istasyonlar'][] = $ts;
+        }
+        if (!json_yaz($k . '/etkinlik/' . $id . '.json', $temiz)) hatali('Yazılamadı.', 500);
+        $n = 0; foreach ($temiz['istasyonlar'] as $st) foreach ($st['etkinlikler'] as $x) $n += count($x['m']);
+        cevap(['ok' => true, 'id' => $id, 'istasyon' => count($temiz['istasyonlar']), 'madde' => $n]);
+
+    case 'etkinlik_sil':                   // {id} ; öğrencilerin kazandığı yıldızlar silinmez (etkinlik-yanit kalır)
+        $id = (string)($g['id'] ?? '');
+        if (!preg_match('/^[a-z0-9-]{3,40}$/', $id) || !is_file($k . '/etkinlik/' . $id . '.json')) hatali('Böyle bir etkinlik yok.', 404);
+        if (!@unlink($k . '/etkinlik/' . $id . '.json')) hatali('Silinemedi.', 500);
+        cevap(['ok' => true]);
+
+    case 'etkinlik_liste':
+        $l = [];
+        foreach (glob($k . '/etkinlik/*.json') ?: [] as $y) { $e = json_oku($y, null); if (is_array($e)) $l[] = ['id' => basename($y, '.json'), 'sinif' => $e['sinif'] ?? 0, 'ders' => $e['ders'] ?? '', 'unite' => $e['unite'] ?? '', 'istasyon' => count($e['istasyonlar'] ?? [])]; }
+        cevap(['ok' => true, 'etkinlikler' => $l]);
+
     case 'veli_yaz':                       // {veliler: {oid: [{ad, tel: 905XXXXXXXXX}]}}
         $vl = [];
         foreach (is_array($g['veliler'] ?? null) ? $g['veliler'] : [] as $oid => $l) {
@@ -660,7 +730,9 @@ switch ($g['islem'] ?? '') {
         $yar = [];                          // yarışma: cevaplar ve sonuçlar (yıldızların kaynağı); sorular yedeğe girmez
         foreach (array_merge(glob($k . '/yarisma/*.durum.json') ?: [], glob($k . '/yarisma/*.sonuc.json') ?: [], glob($k . '/yarisma/liste.json') ?: []) as $y) $yar[basename($y, '.json')] = $oku($y);
         foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
+        $etk = [];                          // etkinlik cevapları (etkinlik yıldızlarının kaynağı)
+        foreach (glob($k . '/etkinlik-yanit/*.json') ?: [] as $y) $etk[basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar]);
+               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar, 'etkinlikYanit' => (object)$etk]);
 }
 hatali('Bilinmeyen işlem.');

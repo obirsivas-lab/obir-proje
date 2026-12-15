@@ -405,6 +405,75 @@ function havuz_sayac(array $yanit) {
     return ['dogru' => $n, 'esik' => HAVUZ_ESIK, 'kalan' => HAVUZ_ESIK - $n % HAVUZ_ESIK, 'bugun' => $b, 'gunluk' => HAVUZ_GUNLUK];
 }
 
+// ---- Etkinlikler (kullanıcı kararı 2026-12-15) ----
+// Test olmayan, oyunlaştırılmış etkinlikler (doğru/yanlış, boşluk, eşleştirme, kutulara ayırma, sıralama); ünite → istasyon (konu).
+// etkinlik/<id>.json: cevaplı tam içerik (odev-yonetim etkinlik_yaz; öğretmen onayı YOK, kullanıcı kararı).
+// etkinlik-yanit/<oid>.json: {"<ünite>:<istasyon>": {m: {madde: 0|1} hiç yapılmamışken ilk cevap (öğretmen için),
+//   r: {madde: 0|1} süren oyundaki ilk cevap, y: 'Y-m-d' yıldız günü}}
+// Yıldız: bir oyunda (istasyon açılınca r sıfırlanır) bütün maddeler cevaplanıp ilk cevapların %ETKINLIK_ESIK'i doğruysa, istasyon başına BİR kez.
+// Ünite başına en çok istasyon sayısı kadar (6. sınıf fen 3. ünite: 6; kullanıcı 14'ü çok buldu).
+const ETKINLIK_ESIK = 80;
+function etkinlik_yanit_yolu($oid) { return odev_klasor() . '/etkinlik-yanit/' . $oid . '.json'; }
+function etkinlik_hepsi() {
+    static $l = null;
+    if ($l !== null) return $l;
+    $l = [];
+    foreach (glob(odev_klasor() . '/etkinlik/*.json') ?: [] as $y) {
+        if (!preg_match('/^([a-z0-9-]{3,40})\.json$/', basename($y), $m)) continue;
+        $e = json_oku($y, null);
+        if (is_array($e) && !empty($e['istasyonlar'])) $l[$m[1]] = $e;
+    }
+    return $l;
+}
+function etkinlik_istasyon(array $e, $sid) { foreach ($e['istasyonlar'] as $s) if ($s['id'] === $sid) return $s; return null; }
+function etkinlik_sayi(array $s) { $n = 0; foreach ($s['etkinlikler'] as $x) $n += count($x['m']); return $n; }
+// öğrenci görünümü (cevapsız; eşleştirmenin sağı ve sıralama adımları karışık) + cevap tablosu. etkinlik.js gorunum() ile aynı anahtarlar: "<etkinlik>.<madde>"
+function etkinlik_gorunum(array $s) {
+    $etk = []; $cevap = [];
+    foreach ($s['etkinlikler'] as $ei => $e) {
+        $v = ['tur' => $e['tur'], 'yonerge' => $e['yonerge'] ?? '', 'm' => []];
+        if ($e['tur'] === 'eslestir') {
+            foreach ($e['m'] as $i => $m) { $k = $ei . '.' . $i; $cevap[$k] = ['c' => $m['sag']]; $v['m'][] = ['k' => $k, 't' => $m['sol']]; }
+            $v['sag'] = array_column($e['m'], 'sag'); shuffle($v['sag']);
+        } elseif ($e['tur'] === 'sirala') {
+            foreach ($e['m'] as $i => $m) { $k = $ei . '.' . $i; $cevap[$k] = ['c' => $m['adimlar']]; $a = $m['adimlar']; shuffle($a); $v['m'][] = ['k' => $k, 'baslik' => $m['baslik'], 'adimlar' => $a]; }
+        } else {
+            if (isset($e['havuz'])) $v['havuz'] = $e['havuz'];
+            if (isset($e['kutular'])) $v['kutular'] = $e['kutular'];
+            foreach ($e['m'] as $i => $m) {
+                $k = $ei . '.' . $i;
+                $cevap[$k] = ['c' => $e['tur'] === 'dy' ? (bool)$m['d'] : ($e['tur'] === 'kutu' ? (int)$m['k'] : (string)$m['c']), 'a' => $m['a'] ?? ''];
+                $v['m'][] = ['k' => $k, 't' => $m['t']];
+            }
+        }
+        $etk[] = $v;
+    }
+    return [['ad' => $s['ad'], 'ikon' => $s['ikon'] ?? '', 'etkinlikler' => $etk], $cevap];
+}
+// tek cevabın denetimi; etkinlik.js denetle() ile aynı kural. Sıralamada c = {i, t}: i. sıradaki adım t mi
+function etkinlik_denetle(array $kayit, $c) {
+    if (is_array($kayit['c'])) {
+        $i = is_array($c) && isset($c['i']) && is_int($c['i']) ? $c['i'] : -1;
+        $d = $i >= 0 && isset($kayit['c'][$i]) && ($c['t'] ?? null) === $kayit['c'][$i];
+        return $d ? ['dogru' => true, 'son' => $i === count($kayit['c']) - 1] : ['dogru' => false, 'cevap' => $kayit['c'][$i] ?? null];
+    }
+    $d = $kayit['c'] === $c;
+    return $d ? ['dogru' => true] : ['dogru' => false, 'cevap' => $kayit['c'], 'aciklama' => $kayit['a'] ?? ''];
+}
+function etkinlik_yildizlari($oid) {
+    $y = json_oku(etkinlik_yanit_yolu($oid), []);
+    if (!is_array($y)) return [];
+    $E = etkinlik_hepsi(); $l = [];
+    foreach ($y as $anahtar => $r) {
+        if (empty($r['y']) || !tarih_mi($r['y'])) continue;
+        [$eid, $sid] = explode(':', (string)$anahtar) + ['', ''];
+        $e = $E[$eid] ?? null; $s = $e ? etkinlik_istasyon($e, $sid) : null;      // içerik kaldırılsa da kazanılan yıldız kalır
+        $l[] = ['k' => 'etkinlik:' . $anahtar, 'y' => 1, 'ad' => 'Etkinlik istasyonunu tamamladın' . ($s ? ': ' . $s['ad'] : ''), 't' => $r['y'],
+                'ref' => $e ? $e['ders'] . ' · ' . $e['unite'] : 'Etkinlikler'];
+    }
+    return $l;
+}
+
 // ---- havuz testleri (kullanıcı kararı 2026-12-06) ----
 // Öğrenci kartları: olağan kart yalnız kazanım soruları; bağlam temelli ve Altın Sorular (5-8. sınıf) dersin LGS Seviyesi kartında toplanır.
 // Sorular havuz dosyasında kalır (cevap anahtarı "<havuz>:<no>" ve öğretmen onayı değişmez); gruplama yalnız gösterimdedir.
@@ -560,6 +629,7 @@ function ogrenci_yildizlari($oid, $grup, array $odevler, array &$onb = []) {
     $hy = json_oku(havuz_yanit_yolu($oid), []);
     $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
     $yildiz = array_merge($yildiz, yarisma_yildizlari($oid));       // canlı yarışma (_yarisma.php)
+    $yildiz = array_merge($yildiz, etkinlik_yildizlari($oid));      // Etkinlikler sekmesi
     return array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
 }
 
