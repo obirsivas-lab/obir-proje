@@ -461,11 +461,13 @@ function havuz_parca($n, $lgs) {
 function havuz_testleri(array $refs, $lgs) {
     $l = []; $i = 0;
     $n = count($refs);
-    // MEB örnek soru havuzları (id "-meb" ile biter): testler 10'ar soru, artan sorular son testlere eklenir (en çok 12; 53 → 10+10+10+11+12),
+    // MEB örnek soru havuzları (id "-meb" ile biter): testler 10'ar soru, artan sorular son testlere eklenir (en çok 12; 53 → 10+10+10+11+12, 54 → 10+10+11+11+12),
     // cılız son test olmaz. Artan 12'lik sınıra sığmazsa eşit bölünür (29 → 10+10+9). Kullanıcı kararı 2026-12-15.
     if ($n && preg_match('/-meb$/', (string)($refs[0]['h'] ?? ''))) {
         $t = max(1, intdiv($n, 10)); $ek = $n - 10 * $t;
-        if ($ek <= 2 * $t) { $p = array_fill(0, $t, 10); for ($k = $t - 1; $ek > 0; $k--) { $e = min(2, $ek); $p[$k] += $e; $ek -= $e; } }
+        // artan: önce son test 12'ye, sonra öncekiler sondan başlayarak 1'er (54 → 10+10+11+11+12; kullanıcı seçimi 2026-12-15)
+        if ($ek <= 2 * $t) { $p = array_fill(0, $t, 10); $e = min(2, $ek); $p[$t - 1] += $e; $ek -= $e;
+            while ($ek > 0) for ($k = $t - 2; $k >= 0 && $ek > 0; $k--) if ($p[$k] < 12) { $p[$k]++; $ek--; } }
         else { $t = (int)ceil($n / 10); $p = []; for ($k = 0; $k < $t; $k++) $p[] = intdiv($n, $t) + ($k < $n % $t ? 1 : 0); }
     }
     else $p = havuz_parca($n, $lgs);
