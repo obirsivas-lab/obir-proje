@@ -1,7 +1,7 @@
 <?php
 // Özel dersler: öğrenci kaydı, ders işaretleme, ödemeler, ders başı ücretli öğretmen hesabı. Doğrudan açılmaz.
 // obir-odev/ozel-ders.json: {ogr: {id: {...kimlik, veliler[], odeme, devir, bas, bitti?, planlar: {pl: {ders, hoca, ucretler: [{bas, ucret}], saatler: [{g, saat, adet, ilk, son?}], bitti?}}}},
-//   kayit: {id: {o, plan, hoca, tarih, slot, saat, adet, d, telafi, ucretli, not, kim, z}}, odeme: {id: {o, tarih, tutar, yol, not, kim, z}},
+//   kayit: {id: {o, plan, hoca, tarih, slot, saat, adet, d, telafi, ucretli, not, kim, z, veliNot?: {m, kim, z}, veliHaber?: {kim, z}}}, odeme: {id: {o, tarih, tutar, yol, not, kim, z}},
 //   hocaUcret: {pid: [{bas, ucret}]}, hocaOdeme: {id: {hoca, tarih, tutar, not, kim, z}}}
 // T.C., doğum tarihi, telefon ve para bilgisi yalnız yönetime gider; öğretmen yalnız kendi derslerini görür.
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_response_code(404); exit; }
@@ -118,14 +118,15 @@ function ozel_tablo(array $v, $id) {
     $l = []; $var = [];
     foreach ($v['kayit'] as $kid => $k) if ($k['o'] === $id) {
         if ($k['slot'] !== '') $var[$k['plan'] . $k['tarih'] . $k['slot']] = 1;
-        $l[] = ['id' => (string)$kid, 'plan' => $k['plan'], 'hoca' => $k['hoca'], 'tarih' => $k['tarih'], 'slot' => $k['slot'], 'saat' => $k['saat'], 'adet' => $k['adet'], 'h' => $k['d'], 'telafi' => $k['telafi'], 'not' => $k['not'], 'tutar' => ozel_tutar($v, $k)];
+        $l[] = ['id' => (string)$kid, 'plan' => $k['plan'], 'hoca' => $k['hoca'], 'tarih' => $k['tarih'], 'slot' => $k['slot'], 'saat' => $k['saat'], 'adet' => $k['adet'], 'h' => $k['d'], 'telafi' => $k['telafi'], 'not' => $k['not'], 'tutar' => ozel_tutar($v, $k),
+                'veliNot' => isset($k['veliNot']), 'veliHaber' => isset($k['veliHaber'])];
     }
     foreach ($o['planlar'] as $pl => $p) foreach ($p['saatler'] as $s) {
         $t = max($alt, $s['ilk']); $t = date('Y-m-d', strtotime($t . ' 12:00 +' . (((int)$s['g'] - (int)date('N', strtotime($t . ' 12:00')) + 7) % 7) . ' days'));
         for (; $t <= $ust; $t = date('Y-m-d', strtotime($t . ' 12:00 +7 days'))) {
             if (!ozel_saat_gecerli($o, $s, $t) || isset($var[$pl . $t . $s['saat']])) continue;
             $var[$pl . $t . $s['saat']] = 1;
-            $l[] = ['id' => '', 'plan' => (string)$pl, 'hoca' => $p['hoca'], 'tarih' => $t, 'slot' => $s['saat'], 'saat' => $s['saat'], 'adet' => $s['adet'], 'h' => $t < $bugun || ($t === $bugun && $s['saat'] <= $simdi) ? 'bekliyor' : 'planli', 'telafi' => false, 'not' => '',
+            $l[] = ['id' => '', 'plan' => (string)$pl, 'hoca' => $p['hoca'], 'tarih' => $t, 'slot' => $s['saat'], 'saat' => $s['saat'], 'adet' => $s['adet'], 'h' => $t < $bugun || ($t === $bugun && $s['saat'] <= $simdi) ? 'bekliyor' : 'planli', 'telafi' => false, 'not' => '', 'veliNot' => false, 'veliHaber' => false,
                     'tutar' => $s['adet'] * ozel_ucret($p['ucretler'], $t)];
         }
     }
@@ -184,11 +185,34 @@ function ozel_tel($t) {
     $r = (string)preg_replace('/^(90|0)(?=\d{10}$)/', '', $r);
     return preg_match('/^[2-5]\d{9}$/', $r) ? $r : '';
 }
+// Velinin göreceği ders notu: satır sonları kalır, öteki denetim karakterleri atılır
+function ozel_not_metni($v, $n = 1500) {
+    if (!is_string($v)) return '';
+    $v = str_replace(["\r\n", "\r"], "\n", $v);
+    $v = (string)preg_replace(['/[\x00-\x09\x0B-\x1F]+/', '/[ ]+\n/', '/\n{3,}/'], [' ', "\n", "\n\n"], $v);
+    $v = trim($v);
+    return preg_match('/^.{0,' . $n . '}/us', $v, $m) ? rtrim($m[0]) : '';
+}
+// Yapılan özel dersten sonra veliye giden WhatsApp mesajı (yönetim gönderir)
+function ozel_veli_mesaji(array $v, array $k, $hoca) {
+    $o = $v['ogr'][$k['o']]; $p = $o['planlar'][$k['plan']];
+    return "Sayın Velimiz,\n" . (string)preg_replace('/ (\S+)$/', ' ' . substr($k['tarih'], 0, 4) . ' $1', tr_tarih($k['tarih'])) . ', saat ' . str_replace(':', '.', $k['saat']) . "\n"
+         . 'Öğrencimiz ' . $o['ad'] . ' ile ' . $p['ders'] . ' birebir dersimiz' . ($k['adet'] > 1 ? ' (' . $k['adet'] . ' ders)' : '') . ' yapılmıştır. Ders ile ilgili öğretmen notu aşağıdaki gibidir:' . "\n\n"
+         . $k['veliNot']['m'] . "\n\n" . ($hoca !== '' ? 'Öğretmen: ' . $hoca . "\n" : '') . 'Obir Kurs Merkezi';
+}
+// Veli telefonları: özel ders kaydındaki veliler; yoksa kurumda kayıtlı öğrencinin velileri. Yalnız cep numarası WhatsApp'a gider.
+function ozel_veli_wa(array $o, $m) {
+    $l = [];
+    foreach ($o['veliler'] as $w) if (preg_match('/^5\d{9}$/', $w['tel'])) $l[] = ['ad' => $w['ad'] ?: ($w['yakin'] ?: 'Veli'), 'tel' => '90' . $w['tel']];
+    if (!$l && ($o['oid'] ?? '') !== '') foreach (dosya_json('veli.json')[$o['oid']] ?? [] as $w) if (preg_match('/^905\d{9}$/', (string)($w['tel'] ?? ''))) $l[] = ['ad' => $w['ad'] ?: 'Veli', 'tel' => $w['tel']];
+    if (!$l) $l[] = ['ad' => 'Kayıtlı cep telefonu yok; kişiyi WhatsApp’ta siz seçin', 'tel' => ''];
+    return array_map(function ($w) use ($m) { return ['ad' => $w['ad'], 'wa' => 'https://wa.me/' . $w['tel'] . '?text=' . rawurlencode($m)]; }, $l);
+}
 function ozel_para($x, $enCok = 1000000) { return is_int($x) && $x > 0 && $x <= $enCok ? $x : null; }
 
 function ozel_islem($islem, array $g, array $ben) {
     $bugun = date('Y-m-d'); $yon = rol($ben, 'yonetim');
-    $yazar = !in_array($islem, ['ozd_liste', 'ozd_ogr', 'ozd_aktar', 'ozd_hatirlat', 'ozd_durum'], true);
+    $yazar = !in_array($islem, ['ozd_liste', 'ozd_ogr', 'ozd_aktar', 'ozd_hatirlat', 'ozd_durum', 'ozd_veli_mesaj'], true);
     $kilit = $yazar ? kilitle() : true;
     if (!$kilit) pdur('Kaydedilemedi.', 503);
     $v = ozel_oku();
@@ -202,7 +226,9 @@ function ozel_islem($islem, array $g, array $ben) {
     $kayitGor = function ($id, $k) use ($v, $yon, $ad, $ben, $gunOnce) {
         $o = $v['ogr'][$k['o']];
         return ['id' => (string)$id, 'ad' => $o['ad'], 'ders' => $o['planlar'][$k['plan']]['ders'], 'hocaAd' => $ad($k['hoca']), 'kimAd' => $k['kim'] !== $k['hoca'] ? $ad($k['kim']) : '',
-                'duzenle' => $yon || $k['tarih'] >= $gunOnce(OZEL_GERI)]
+                'duzenle' => $yon || $k['tarih'] >= $gunOnce(OZEL_GERI),
+                'veliNot' => $k['veliNot']['m'] ?? '', 'veliNotAd' => isset($k['veliNot']) ? $ad($k['veliNot']['kim']) : '',
+                'veliHaber' => isset($k['veliHaber']) ? ['ad' => $ad($k['veliHaber']['kim']), 'z' => substr($k['veliHaber']['z'], 0, 16)] : null]
             + array_intersect_key($k, array_flip(['o', 'plan', 'hoca', 'tarih', 'slot', 'saat', 'adet', 'd', 'telafi', 'not'])) + ($yon ? ['ucretli' => $k['ucretli'], 'tutar' => ozel_tutar($v, $k)] : []);
     };
     $yeniUstte = function ($a, $b) { return strcmp($b['tarih'] . ($b['saat'] ?? ''), $a['tarih'] . ($a['saat'] ?? '')); };
@@ -251,7 +277,14 @@ function ozel_islem($islem, array $g, array $ben) {
             $pr = [];
             foreach (portal_ogrenciler() as $o) if (!empty($o['oid'])) $pr[] = ['oid' => $o['oid'], 'ad' => $o['ad'], 'grupAd' => ($o['grup'] ?? '') !== '' ? grup_adi($o['grup']) : ''];
             usort($pr, function ($a, $b) { return strnatcmp($a['grupAd'], $b['grupAd']) ?: strcasecmp($a['ad'], $b['ad']); });
-            $c += ['hocalar' => $hl, 'hocaHesap' => $hs, 'portal' => $pr, 'odemeler' => OZEL_ODEME, 'yollar' => OZEL_YOL];
+            // ders notu yazılmış, veliye daha gönderilmemiş dersler (son 60 gün): WhatsApp bağlantısı hazır gelir, tek dokunuşla açılır
+            $vg = [];
+            foreach ($v['kayit'] as $id => $k) if ($k['d'] === 'yapildi' && isset($k['veliNot']) && !isset($k['veliHaber']) && $k['tarih'] >= $gunOnce(OZEL_GERI_YON)) {
+                $m = ozel_veli_mesaji($v, $k, $ad($k['hoca']));
+                $vg[] = $kayitGor($id, $k) + ['mesaj' => $m, 'veli' => ozel_veli_wa($v['ogr'][$k['o']], $m)];
+            }
+            usort($vg, $yeniUstte);
+            $c += ['veliGonder' => $vg, 'hocalar' => $hl, 'hocaHesap' => $hs, 'portal' => $pr, 'odemeler' => OZEL_ODEME, 'yollar' => OZEL_YOL];
         }
         cevap($c);
     }
@@ -277,8 +310,10 @@ function ozel_islem($islem, array $g, array $ben) {
         if ($yon && is_bool($g['ucretli'] ?? null)) $uc = $g['ucretli'];
         if ($id === '') $id = $kid('ok');
         $v['kayit'][$id] = ['o' => $o, 'plan' => $pl, 'hoca' => $e['hoca'] ?? $p['hoca'], 'tarih' => $t, 'slot' => $slot, 'saat' => $s, 'adet' => $a, 'd' => $d, 'telafi' => !empty($g['telafi']), 'ucretli' => $uc,
-                            'not' => metni($g['not'] ?? '', 200), 'kim' => $ben['pid'], 'z' => date('c')];
-        $bitir();
+                            'not' => metni($g['not'] ?? '', 200), 'kim' => $ben['pid'], 'z' => date('c')]
+                           + ($e && $d === 'yapildi' ? array_intersect_key($e, ['veliNot' => 1, 'veliHaber' => 1]) : []);      // düzeltmede veli notu ve gönderildi işareti kalır
+        ozel_kaydet($v);
+        cevap(['ok' => true, 'id' => $id]);
     }
     if ($islem === 'ozd_kayit_sil') {
         $k = $v['kayit'][$gid] ?? null;
@@ -288,7 +323,32 @@ function ozel_islem($islem, array $g, array $ben) {
         $bitir();
     }
 
+    if ($islem === 'ozd_veli_not') {               // {id, m} ; dersi yapan öğretmen (son OZEL_GERI gün) ya da yönetim. Boş m notu siler.
+        $k = $v['kayit'][$gid] ?? null;
+        if (!$k || (!$yon && $k['hoca'] !== $ben['pid'])) pdur('Kayıt bulunamadı; sayfayı yenileyin.', 404);
+        if ($k['d'] !== 'yapildi') pdur('Ders notu yalnız yapılan derse yazılır.', 409);
+        if (!$yon && $k['tarih'] < $gunOnce(OZEL_GERI)) pdur('Eski dersin notunu yalnız yönetim değiştirir.', 403);
+        if (!$yon && isset($k['veliHaber'])) pdur('Bu not veliye gönderildi; değişiklik için yönetime haber verin.', 409);
+        $m = ozel_not_metni($g['m'] ?? '');
+        if ($m === '') unset($v['kayit'][$gid]['veliNot'], $v['kayit'][$gid]['veliHaber']);
+        else $v['kayit'][$gid]['veliNot'] = ['m' => $m, 'kim' => $ben['pid'], 'z' => date('c')];
+        $bitir();
+    }
+
     if (!$yon) pdur('Bu işlemi yönetim yapar.', 403);
+
+    if ($islem === 'ozd_veli_haber') {             // {id, geri?} ; veliye gönderildi işareti
+        $k = $v['kayit'][$gid] ?? null;
+        if (!$k || !isset($k['veliNot'])) pdur('Ders notu bulunamadı; sayfayı yenileyin.', 404);
+        if (!empty($g['geri'])) unset($v['kayit'][$gid]['veliHaber']); else $v['kayit'][$gid]['veliHaber'] = ['kim' => $ben['pid'], 'z' => date('c')];
+        $bitir();
+    }
+    if ($islem === 'ozd_veli_mesaj') {             // öğrenci kartından: bir dersin veli mesajı ve WhatsApp bağlantıları
+        $k = $v['kayit'][$gid] ?? null;
+        if (!$k || !isset($k['veliNot'])) pdur('Ders notu bulunamadı; sayfayı yenileyin.', 404);
+        $m = ozel_veli_mesaji($v, $k, $ad($k['hoca']));
+        cevap(['ok' => true, 'mesaj' => $m, 'veli' => ozel_veli_wa($v['ogr'][$k['o']], $m)]);
+    }
 
     $tablo = function ($id) use ($v, $ad) {
         $t = ozel_tablo($v, $id);
