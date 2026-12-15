@@ -125,7 +125,7 @@ if ($islem === 'oneri') {
 
 // ---- soru havuzu (öğrenci) ----  Doğru cevap ve çözüm, test bitip kontrol edilmeden tarayıcıya gitmez.
 // Akış (2026-12-06): öğrenci testin bütün sorularını işaretler → "Testi bitir" (havuz_bitir) hepsini birlikte kontrol eder;
-// yanlış ya da boş sorularda ipucuyla bir düzeltme hakkı (havuz_duzelt; yıldız getirmez). Günde en çok 100 soru (HAVUZ_GUN_SINIR):
+// yanlış ya da boş sorularda ipucuyla bir düzeltme hakkı (havuz_duzelt; yıldız getirmez). Günde en çok 150 soru (HAVUZ_GUN_SINIR):
 // sınır havuz_set'te denetlenir, başlanan test yarıda kesilmez.
 if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true)) {
     $sinif = ogr_sinifi($ogr);
@@ -137,6 +137,7 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true
         $s = $r['s'];
         $v = ['id' => $r['h'], 'no' => $r['no'], 'tur' => $s['tur'], 'konu' => $s['konu'], 'kazanim' => $s['kazanim'] ?? '', 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'], 'sec' => $s['sec']];
         foreach (['gorsel', 'galt', 'grafik', 'puan'] as $x) if (isset($s[$x])) $v[$x] = $s[$x];
+        if (isset($s['resim'])) $v['resim'] = havuz_resim_veri($r['h'], $s);     // base64 JPEG (2026-12-15)
         return $v;
     };
     $kayit = function ($r) use (&$hy) { return $hy[$r['h'] . ':' . $r['no']] ?? null; };

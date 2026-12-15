@@ -284,6 +284,9 @@ dialog.od-pencere::backdrop{background:rgba(20,20,24,.6)}
 .odh-m table{border-collapse:collapse;width:100%;font-size:15px;margin-bottom:9px}
 .odh-m th,.odh-m td{border:1px solid var(--cizgi);padding:7px 8px;text-align:left}.odh-m th{background:#faf9f5;font-weight:900}
 .odh-g{display:block;width:100%;max-width:560px;height:auto;margin:6px auto 9px}
+.odh-rz{display:block;width:100%;overflow:auto;margin:6px 0 10px;padding:0;border:0;border-radius:10px;background:#fff;cursor:zoom-in}
+.odh-rz img{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
+.odh-rz.buyuk{cursor:zoom-out}.odh-rz.buyuk img{width:190%;max-width:none;margin:0}
 svg.odh-g text{font:800 16px Nunito,sans-serif;fill:#1f1f24}
 .odh-kok p{margin-bottom:6px}.odh-kok u,.odh-m u{text-underline-offset:4px;text-decoration-thickness:2px}
 .odh-secler .od-sec span p{margin:0}

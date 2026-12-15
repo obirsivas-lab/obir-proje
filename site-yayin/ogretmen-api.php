@@ -668,7 +668,8 @@ if ($islem === 'havuz_ac' || $islem === 'havuz_onay') {
     if (!$y) pdur('Bu havuzu göremezsiniz.', 403);
     $onay = dosya_json('havuz/' . $id . '.onay.json');
     $ss = havuz_sorulari($h, $onay);
-    if ($islem === 'havuz_ac') cevap(['ok' => true, 'id' => $id, 'ad' => $h['ad'], 'yetki' => $y, 'sorular' => $ss]);
+    if ($islem === 'havuz_ac') cevap(['ok' => true, 'id' => $id, 'ad' => $h['ad'], 'yetki' => $y,
+        'sorular' => array_map(function ($s) use ($id) { if (isset($s['resim'])) $s['resim'] = havuz_resim_veri($id, $s); return $s; }, $ss)]);
     if ($y !== 'onay') pdur('Soruları yalnız dersin öğretmeni onaylar.', 403);
     $d = $g['d'] ?? null; $not = metni($g['not'] ?? '', 500);
     if (!in_array($d, ['onay', 'duzelt', null], true)) pdur('Geçersiz istek.');

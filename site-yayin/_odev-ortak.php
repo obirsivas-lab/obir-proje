@@ -268,16 +268,16 @@ function yildiz_program($id, $hafta, $ref, $sonuc) {
 
 // Soru havuzu (öğrenci ekranı açılınca bağlanacak): ödevden daha zor kazanılır.
 // Yalnız İLK kez DOĞRU çözülen sorular sayılır (aynı soruyu tekrar çözmek, yanlış ya da boş sayılmaz).
-// Her 15 doğru = +1 yıldız; günde en çok 4 havuz yıldızı. Kısa testler tek başına yıldız getirmez, sayaç dönem boyunca birikir.
+// Her 15 doğru = +1 yıldız; günde en çok 5 havuz yıldızı (75 doğru; 2026-12-14 öncesi günlerde 4, geçmiş yıldızlar değişmesin diye). Kısa testler tek başına yıldız getirmez, sayaç dönem boyunca birikir.
 // $dogrular: ilk kez doğru çözülen her soru için çözüldüğü gün ('Y-m-d'), herhangi bir sırada.
-const HAVUZ_ESIK = 15, HAVUZ_GUNLUK = 4;
+const HAVUZ_ESIK = 15, HAVUZ_GUNLUK = 5, HAVUZ_GUNLUK_ESKI = 4, HAVUZ_GUNLUK_YENI_BAS = '2026-12-14';
 function yildiz_havuz(array $dogrular) {
     sort($dogrular);
     $l = []; $say = 0; $gunde = [];
     foreach ($dogrular as $g) {
         if (++$say < HAVUZ_ESIK) continue;
         $say = 0;
-        if (($gunde[$g] ?? 0) >= HAVUZ_GUNLUK) continue;      // o günün sınırı dolduysa bu 20 soru yıldızsız geçer
+        if (($gunde[$g] ?? 0) >= ($g < HAVUZ_GUNLUK_YENI_BAS ? HAVUZ_GUNLUK_ESKI : HAVUZ_GUNLUK)) continue;      // o günün sınırı dolduysa bu 15 doğru yıldızsız geçer
         $gunde[$g] = ($gunde[$g] ?? 0) + 1;
         $l[] = ['k' => 'havuz:' . (count($l) + 1), 'y' => 1, 'ad' => HAVUZ_ESIK . ' doğru topladın', 't' => $g, 'ref' => 'Soru havuzu'];
     }
@@ -354,6 +354,15 @@ function havuz_idleri() {
 }
 // ipucu özete girmez: sonradan ipucu eklemek öğretmen onayını düşürmez
 function havuz_ozet($s) { unset($s['ipucu']); return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
+// soru resmi (2026-12-15, MEB kitabındaki fotoğraflı/taranmış sorular): havuz-resim/<havuz>/<no>-<özet>.jpg (odev-yonetim havuz_resim).
+// Soruda yalnız resmin 16 haneli özeti durur; havuz dosyası her istekte okunduğu için resim içine gömülmez, yalnız açılan sorulara eklenir.
+function havuz_resim_yolu($hid, $no, $oz) { return odev_klasor() . '/havuz-resim/' . $hid . '/' . $no . '-' . $oz . '.jpg'; }
+function havuz_resim_veri($hid, array $s) {
+    $oz = (string)($s['resim'] ?? ''); $no = (string)($s['no'] ?? '');
+    if (!preg_match('/^[a-f0-9]{16}$/', $oz) || !preg_match('/^[a-z0-9-]{4,40}$/', (string)$hid) || !preg_match('/^[A-Z]{1,3}\d{1,3}$/', $no)) return '';
+    $b = @file_get_contents(havuz_resim_yolu($hid, $no, $oz));
+    return $b === false ? '' : base64_encode($b);
+}
 // grubun sınıf seviyesi: 3. ve 4. sınıf kulüplerinin kodu 5_ ile başlar (5_3_MAT, 5_4A_MAT, 5_4B_MAT)
 function grup_sinifi($g) { return (int)(preg_match('/^5_([34])/', $g, $m) ? $m[1] : $g); }
 // 3-4. sınıfta "Okuduğunu Anlama ve Mantık" dersi Türkçe havuzuna girer
@@ -400,8 +409,8 @@ function havuz_sayac(array $yanit) {
 // Öğrenci kartları: olağan kart yalnız kazanım soruları; bağlam temelli ve Altın Sorular (5-8. sınıf) dersin LGS Seviyesi kartında toplanır.
 // Sorular havuz dosyasında kalır (cevap anahtarı "<havuz>:<no>" ve öğretmen onayı değişmez); gruplama yalnız gösterimdedir.
 // Her konu sabit testlere bölünür: olağan 10'ar soru, LGS Seviyesi en az 6 soru.
-// Günde en çok 100 soru; başlanan test yarıda kesilmez, bittikten sonra "yarın gel" denir.
-const HAVUZ_GUN_SINIR = 100;
+// Günde en çok 150 soru (2026-12-14; önce 100); başlanan test yarıda kesilmez, bittikten sonra "yarın gel" denir.
+const HAVUZ_GUN_SINIR = 150;
 // Paragraf (kullanıcı kararı 2026-12-07): 5-8. sınıfta ayrı ders kartı. Paragraf havuzu (<sınıf>-paragraf-1) ile Türkçe havuzlarındaki
 // paragraf konuları (LGS Seviyesi havuzundakiler dahil) burada toplanır; taşıma yalnız gösterimdedir, cevap anahtarı ve onay değişmez.
 // Paragraf kartında bağlam / Altın Sorular kendi testlerinde kalır, LGS kartına gitmez.
@@ -451,7 +460,16 @@ function havuz_parca($n, $lgs) {
 }
 function havuz_testleri(array $refs, $lgs) {
     $l = []; $i = 0;
-    foreach (havuz_parca(count($refs), $lgs) as $b) { $l[] = array_slice($refs, $i, $b); $i += $b; }
+    $n = count($refs);
+    // MEB örnek soru havuzları (id "-meb" ile biter): testler 10'ar soru, artan sorular son testlere eklenir (en çok 12; 53 → 10+10+10+11+12),
+    // cılız son test olmaz. Artan 12'lik sınıra sığmazsa eşit bölünür (29 → 10+10+9). Kullanıcı kararı 2026-12-15.
+    if ($n && preg_match('/-meb$/', (string)($refs[0]['h'] ?? ''))) {
+        $t = max(1, intdiv($n, 10)); $ek = $n - 10 * $t;
+        if ($ek <= 2 * $t) { $p = array_fill(0, $t, 10); for ($k = $t - 1; $ek > 0; $k--) { $e = min(2, $ek); $p[$k] += $e; $ek -= $e; } }
+        else { $t = (int)ceil($n / 10); $p = []; for ($k = 0; $k < $t; $k++) $p[] = intdiv($n, $t) + ($k < $n % $t ? 1 : 0); }
+    }
+    else $p = havuz_parca($n, $lgs);
+    foreach ($p as $b) { $l[] = array_slice($refs, $i, $b); $i += $b; }
     return $l;
 }
 // düzeltmede gösterilecek ipucu: soruda yazılı ipucu (yöntemi anlatır, cevabı söylemez); yazılmamışsa kazanıma dayalı yol gösterme.
@@ -459,7 +477,7 @@ function havuz_testleri(array $refs, $lgs) {
 function havuz_ipucu(array $s) {
     if (trim((string)($s['ipucu'] ?? '')) !== '') return (string)$s['ipucu'];
     $kz = trim(preg_replace('/^[^·]*·\s*/u', '', (string)($s['kazanim'] ?? '')));
-    $gor = isset($s['gorsel']) || isset($s['grafik']);
+    $gor = isset($s['gorsel']) || isset($s['grafik']) || isset($s['resim']);
     $bas = $kz !== '' ? 'Bu soru şunu ölçüyor: ' . rtrim($kz, '.') . '. ' : '';
     if (trim((string)($s['metin'] ?? '')) !== '' || $gor)
         return $bas . ($gor ? 'Görseldeki bilgileri tek tek oku; ' : 'Metne dön; ') . 'soru kökünün tam olarak ne istediğinin altını çiz. Sonra her şıkkı verilenlerle karşılaştır: seçtiğin şıkta verilenlerle çelişen ya da metinde dayanağı olmayan bir parça var mı?';

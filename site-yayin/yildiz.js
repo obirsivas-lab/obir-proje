@@ -452,7 +452,7 @@
           <li><span>Tam hafta: haftanın bütün test ve kitap ödevleri yapıldı</span>${y(2)}</li></ul>
         <h3>Rehberlik çalışma programı <small>her kontrolde</small></h3>
         <ul class="oy-kural"><li><span>Programın %50'sini yap</span>${y(1)}</li><li><span>Programın %75'ini yap</span>${y(2)}</li><li><span>Programın %90'ını yap</span>${y(3)}</li></ul>
-        ${havuzAcik ? `<h3>Soru havuzu</h3><ul class="oy-kural"><li><span>Her 15 soruyu doğru çöz (sayaç birikir; günde en çok 4 yıldız)</span>${y(1)}</li></ul>` : ''}
+        ${havuzAcik ? `<h3>Soru havuzu</h3><ul class="oy-kural"><li><span>Her 15 soruyu doğru çöz (sayaç birikir; günde en çok 5 yıldız)</span>${y(1)}</li></ul>` : ''}
         <h3>Canlı yarışma <small>yarışma olan sınıflarda</small></h3>
         <ul class="oy-kural"><li><span>Yarışmayı sonuna kadar bitir</span>${y(1)}</li><li><span>Her 5 doğru</span>${y(1)}</li><li><span>Altın Soruyu bil</span>${y(1)}</li>
           <li><span>Sınıfça %70 doğruya ulaşın (bitiren herkese)</span>${y(1)}</li><li><span>İlk üç: 1. olana 3, 2. olana 2, 3. olana 1 yıldız</span>${y(3)}</li></ul>

@@ -424,6 +424,17 @@ switch ($g['islem'] ?? '') {
         if (!json_yaz($k . '/hoca-tel.json', $tl)) hatali('Yazılamadı.', 500);
         cevap(['ok' => true, 'ogretmen' => $n]);
 
+    case 'havuz_resim':                    // {id: havuz, no, veri: base64 JPEG} ; soru resmi (2026-12-15). Özet döner; havuz_yaz'da soruya 'resim' olarak yazılır
+        $id = kimlik($g); $no = (string)($g['no'] ?? '');
+        $ham = base64_decode((string)($g['veri'] ?? ''), true);
+        $b = $ham === false ? false : @getimagesizefromstring($ham);
+        if (!preg_match('/^[A-Z]{1,3}\d{1,3}$/', $no) || !$b || $b[2] !== IMAGETYPE_JPEG || strlen($ham) > 400000 || $b[0] < 120 || $b[1] < 20 || $b[0] > 2000 || $b[1] > 3000) hatali('Soru resmi geçersiz: ' . yazi($no, 8));
+        $oz = substr(hash('sha256', $ham), 0, 16); $yol = havuz_resim_yolu($id, $no, $oz);
+        if (!is_dir(dirname($yol)) && !@mkdir(dirname($yol), 0700, true)) hatali('Yazılamadı.', 500);
+        if (!is_file($yol) && @file_put_contents($yol, $ham) !== strlen($ham)) hatali('Yazılamadı.', 500);
+        @chmod($yol, 0600);
+        cevap(['ok' => true, 'resim' => $oz]);
+
     case 'havuz_yaz':                      // {id, havuz: {sinif, ders, ad, konular: [{ad, sorular: [...]}]}} ; öğretmen onayına düşer
         $id = kimlik($g); $h = $g['havuz'] ?? null;
         if (!is_array($h) || !is_int($h['sinif'] ?? null) || yazi($h['ders'] ?? '', 60) === '' || yazi($h['ad'] ?? '', 80) === '' || !is_array($h['konular'] ?? null) || !$h['konular']) hatali('Havuz bilgisi eksik.');
@@ -448,6 +459,11 @@ switch ($g['islem'] ?? '') {
                     $sv = (string)$s['gorsel'];
                     if (strncmp($sv, '<svg ', 5) !== 0 || strlen($sv) > 40000 || preg_match('/<(script|foreignObject|image|use|style|a)\b|\bon\w+\s*=|href|url\(|<!/i', $sv)) hatali('Görsel kabul edilmedi: ' . $no);
                     $t['gorsel'] = $sv; $t['galt'] = yazi($s['galt'] ?? '', 500);
+                }
+                if (isset($s['resim'])) {          // önce havuz_resim ile yüklenmiş olmalı
+                    $oz = (string)$s['resim'];
+                    if (!preg_match('/^[a-f0-9]{16}$/', $oz) || !is_file(havuz_resim_yolu($id, $no, $oz))) hatali('Soru resmi yüklenmemiş: ' . $no);
+                    $t['resim'] = $oz; $t['galt'] = yazi($s['galt'] ?? '', 500);
                 }
                 if (isset($s['grafik'])) {
                     $gr = $s['grafik']; $et = array_map(function ($x) { return yazi($x, 40); }, is_array($gr['etiket'] ?? null) ? $gr['etiket'] : []); $sr = [];
