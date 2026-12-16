@@ -997,17 +997,20 @@
     if (ilk) el('ozv').textContent = 'Sonra yazarım';
     setTimeout(() => el('ozvn') && el('ozvn').focus(), 50);
   }
-  // mesaj önizlemesi + veli WhatsApp düğmeleri; düğmeye basınca "gönderildi" işaretlenir
+  // mesaj önizlemesi + veli WhatsApp düğmeleri. WhatsApp'ı açmak "gönderildi" saymaz (2026-12-15: mesaj gitmeden işaretleniyordu);
+  // gönderdikten sonra "Gönderdim, işaretle" ile işaretlenir
   function ozVeliPencere(k, x, sonra) {
     pencere.innerHTML = `<h2>Veliyi bilgilendir</h2><p>${esc(k.ad)} · ${esc(k.ders)} · ${tarih(k.tarih)}</p><div class="oz-mesaj">${esc(x.mesaj)}</div>
       <div class="velis" style="margin-top:12px">${x.veli.map(v => `<div class="veli"><span>${esc(v.ad)}</span><a class="btn wa kucuk" href="${esc(v.wa)}" target="_blank" rel="noopener" data-vwa>WhatsApp</a></div>`).join('')}</div>
-      <p class="uyari" id="ozu" role="alert"></p><div class="dugmeler">${k.veliHaber ? '<button class="btn sade" id="ozvg">Gönderildi işaretini kaldır</button>' : ''}<button class="btn sade" id="ozvdz">Notu düzelt</button><button class="btn sade" id="ozv">Kapat</button></div>`;
+      ${k.veliHaber ? `<p class="oz-dip">Veliye gönderildi olarak işaretli${k.veliHaber.ad ? ` · ${esc(k.veliHaber.ad)}` : ''}${k.veliHaber.z ? ` · ${ozGun(k.veliHaber.z.slice(0, 10))} ${nokta(k.veliHaber.z.slice(11, 16))}` : ''}</p>` : '<p class="oz-dip" id="ozvb">Önce WhatsApp’ta mesajı gönderin, sonra “Gönderdim, işaretle”ye basın.</p>'}
+      <p class="uyari" id="ozu" role="alert"></p><div class="dugmeler">${k.veliHaber ? '<button class="btn sade" id="ozvg">Gönderildi işaretini kaldır</button>' : '<button class="btn sade" id="ozvev">Gönderdim, işaretle</button>'}<button class="btn sade" id="ozvdz">Notu düzelt</button><button class="btn sade" id="ozv">Kapat</button></div>`;
     pencere.onclick = async e => {
       if (e.target.closest('#ozv')) return pencere.close();
       if (e.target.closest('#ozvdz')) { pencere.close(); return ozVeliNotPencere(k, sonra); }
+      if (e.target.closest('[data-vwa]')) { const b = el('ozvev'); if (b) { b.className = 'btn sari'; el('ozvb').textContent = 'WhatsApp açıldı. Mesaj gittiyse “Gönderdim, işaretle”ye basın.'; } return; }
       const geri = !!e.target.closest('#ozvg');
-      if (!geri && !e.target.closest('[data-vwa]')) return;
-      try { await iste('ozd_veli_haber', {id: k.id, geri}); if (geri) { pencere.close(); sonra('İşaret kaldırıldı'); } else setTimeout(() => { pencere.close(); sonra('Veliye gönderildi olarak işaretlendi'); }, 600); }
+      if (!geri && !e.target.closest('#ozvev')) return;
+      try { await iste('ozd_veli_haber', {id: k.id, geri}); pencere.close(); sonra(geri ? 'İşaret kaldırıldı; not yeniden “Veliye gönderilecek” listesinde' : 'Veliye gönderildi olarak işaretlendi'); }
       catch (h) { el('ozu').textContent = h.message; }
     };
     pencere.showModal();
@@ -1035,7 +1038,9 @@
       const vgKart = k => `<div class="kart oz-vg"><div class="satir"><div><h4>${esc(k.ad)}</h4><p>${esc(k.ders)} · ${ozGun(k.tarih)} ${nokta(k.saat)} · ${esc(k.hocaAd)}</p></div></div><div class="oz-mesaj kisa">${esc(k.veliNot)}</div>
         <div class="velis">${k.veli.map(v => `<div class="veli"><span>${esc(v.ad)}</span><a class="btn wa kucuk" href="${esc(v.wa)}" target="_blank" rel="noopener" data-vwa="${esc(k.id)}">Veliyi bilgilendir</a></div>`).join('')}</div>
         <div class="dugmeler"><button class="btn sade kucuk" data-vtam="${esc(k.id)}">Mesajın tamamı</button><button class="btn sade kucuk" data-vnot="${esc(k.id)}">Notu düzelt</button><button class="btn sade kucuk" data-vel="${esc(k.id)}">Gönderdim, işaretle</button></div></div>`;
-      const vBol = y ? `${vg.length ? `<h3 class="ara">Veliye gönderilecek ders notları (${vg.length})</h3>${vg.map(vgKart).join('')}` : ''}${notsuz.length ? `<p class="oz-dip oz-bekle">Öğretmen notu bekleniyor: ${esc(notsuz.slice(0, 6).map(k => `${k.ad} (${ozGun(k.tarih)})`).join(', '))}${notsuz.length > 6 ? ` ve ${notsuz.length - 6} ders daha` : ''}</p>` : ''}`
+      const gt = y ? (c.veliGitti || []).filter(uy) : [];
+      const gtSat = k => `<div class="oz-kayit"><div><b>${esc(k.ad)} · ${esc(k.ders)}</b><span>Ders ${ozGun(k.tarih)} · gönderildi işaretleyen ${esc(k.veliHaber.ad || '?')}, ${ozGun(k.veliHaber.z.slice(0, 10))} ${nokta(k.veliHaber.z.slice(11, 16))}</span></div><button class="btn sade kucuk" data-vtam="${esc(k.id)}">Mesaj</button><button class="btn sade kucuk" data-vgeri="${esc(k.id)}">Gönderilmedi, geri al</button></div>`;
+      const vBol = y ? `${vg.length ? `<h3 class="ara">Veliye gönderilecek ders notları (${vg.length})</h3>${vg.map(vgKart).join('')}` : ''}${gt.length ? `<details class="eski"><summary>Son 7 günde veliye gönderildi işaretlenenler (${gt.length})</summary><div class="kart oz-liste">${gt.map(gtSat).join('')}</div></details>` : ''}${notsuz.length ? `<p class="oz-dip oz-bekle">Öğretmen notu bekleniyor: ${esc(notsuz.slice(0, 6).map(k => `${k.ad} (${ozGun(k.tarih)})`).join(', '))}${notsuz.length > 6 ? ` ve ${notsuz.length - 6} ders daha` : ''}</p>` : ''}`
         : notsuz.length ? `<h3 class="ara">Ders notu yazılmamış dersler (${notsuz.length})</h3><div class="kart oz-liste">${notsuz.map(k => `<div class="oz-kayit"><div><b>${ozGun(k.tarih)} ${nokta(k.saat)} · ${esc(k.ad)}</b><span>${esc(k.ders)} · Velinin göreceği ders notunu girin</span></div><button class="btn sari kucuk" data-vnot="${esc(k.id)}">Ders notu yaz</button></div>`).join('')}</div>` : '';
       return `${vBol}${hl.length > 1 ? `<div class="filtre"><select id="ozh" aria-label="Öğretmen"><option value="">Tüm öğretmenler</option>${hl.map(h => `<option value="${esc(h[0])}"${h[0] === ozHoca ? ' selected' : ''}>${esc(h[1])}</option>`).join('')}</select></div>` : ''}
         ${gunlu.length ? `<h3 class="ara">İşaretlenmemiş dersler (${esk.length})</h3>${gunlu.map(x => `<p class="oz-gun">${tarih(x[0])}</p>${x[1].map(kart).join('')}`).join('')}` : ''}
@@ -1084,8 +1089,9 @@
       if (t('#ozyaz')) return yazdir();
       if ((b = t('[data-kduz]'))) return ozDersPencere(c, c.kayitlar.find(k => k.id === b.dataset.kduz), yenile);
       if ((b = t('[data-vnot]'))) return ozVeliNotPencere([...(c.veliGonder || []), ...c.kayitlar].find(k => k.id === b.dataset.vnot), yenile);
-      if ((b = t('[data-vtam]'))) { const k = c.veliGonder.find(x => x.id === b.dataset.vtam); return ozVeliPencere(k, k, yenile); }
-      if ((b = t('[data-vwa]'))) { const id = b.dataset.vwa; iste('ozd_veli_haber', {id}).then(() => setTimeout(() => yenile('Veliye gönderildi olarak işaretlendi'), 800), h => bildir(h.message, true)); return; }
+      if ((b = t('[data-vtam]'))) { const k = [...(c.veliGonder || []), ...(c.veliGitti || [])].find(x => x.id === b.dataset.vtam); return ozVeliPencere(k, k, yenile); }
+      // WhatsApp'ı açmak "gönderildi" saymaz; kartın "Gönderdim, işaretle" düğmesi öne çıkar
+      if ((b = t('[data-vwa]'))) { const d = b.closest('.oz-vg') && b.closest('.oz-vg').querySelector('[data-vel]'); if (d) d.className = 'btn sari kucuk'; bildir('WhatsApp açıldı. Mesaj gittiyse “Gönderdim, işaretle”ye basın.'); return; }
       if ((b = t('[data-kart]'))) return ozelKart(c, b.dataset.kart);
       if ((b = t('[data-ode]'))) return ozOdemePencere(c, c.ogrenciler.find(o => o.id === b.dataset.ode), yenile);
       if ((b = t('[data-hode]')) || (b = t('[data-huc]'))) return ozHocaPencere(c, c.hocaHesap.find(h => h.pid === (b.dataset.hode || b.dataset.huc)), !!b.dataset.huc, yenile);
@@ -1099,6 +1105,7 @@
         return;
       }
       if ((b = t('[data-vel]'))) return yap(() => iste('ozd_veli_haber', {id: b.dataset.vel}), 'Veliye gönderildi olarak işaretlendi');
+      if ((b = t('[data-vgeri]'))) return yap(() => iste('ozd_veli_haber', {id: b.dataset.vgeri, geri: true}), 'İşaret kaldırıldı; not yeniden “Veliye gönderilecek” listesinde');
       if ((b = t('[data-hsil]'))) { if (await sor('Ödeme silinsin mi?', 'Öğretmene yapılan bu ödeme kayıttan çıkar.', 'Sil')) yap(() => iste('ozd_hoca_odeme_sil', {id: b.dataset.hsil}), 'Silindi'); return; }
       if (t('#ozakt')) {
         try {

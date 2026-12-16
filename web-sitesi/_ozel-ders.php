@@ -284,7 +284,14 @@ function ozel_islem($islem, array $g, array $ben) {
                 $vg[] = $kayitGor($id, $k) + ['mesaj' => $m, 'veli' => ozel_veli_wa($v['ogr'][$k['o']], $m)];
             }
             usort($vg, $yeniUstte);
-            $c += ['veliGonder' => $vg, 'hocalar' => $hl, 'hocaHesap' => $hs, 'portal' => $pr, 'odemeler' => OZEL_ODEME, 'yollar' => OZEL_YOL];
+            // son 7 günde "gönderildi" işaretlenenler: yanlışlıkla işaretleneni geri almak ya da yeniden göndermek için
+            $gt = []; $yedi = date('Y-m-d', strtotime('-7 days'));
+            foreach ($v['kayit'] as $id => $k) if (isset($k['veliNot'], $k['veliHaber']) && substr($k['veliHaber']['z'], 0, 10) >= $yedi) {
+                $m = ozel_veli_mesaji($v, $k, $ad($k['hoca']));
+                $gt[] = $kayitGor($id, $k) + ['mesaj' => $m, 'veli' => ozel_veli_wa($v['ogr'][$k['o']], $m)];
+            }
+            usort($gt, function ($a, $b) { return strcmp($b['veliHaber']['z'], $a['veliHaber']['z']); });
+            $c += ['veliGonder' => $vg, 'veliGitti' => $gt, 'hocalar' => $hl, 'hocaHesap' => $hs, 'portal' => $pr, 'odemeler' => OZEL_ODEME, 'yollar' => OZEL_YOL];
         }
         cevap($c);
     }
