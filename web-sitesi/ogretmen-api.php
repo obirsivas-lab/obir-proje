@@ -974,7 +974,7 @@ if ($islem === 'onay_karar') {                  // {id, karar: 'onay' | 'duzelt'
     cevap(['ok' => true, 'durum' => 'onaylandi', 'ogrenci' => count($o['uyeler']), 'verildi' => $o['verildi']]);
 }
 if ($islem === 'test_liste') {
-    $l = []; $adlar = [];
+    $l = []; $adlar = []; $kad = kadro();          // kadro bir kez okunur (eskiden her test için personel.json yeniden okunuyordu)
     foreach (portal_ogrenciler() as $x) if (!empty($x['oid'])) $adlar[$x['oid']] = [$x['ad'], $x['grup'] ?? ''];
     foreach (dosya_json('odevler.json', ['odevler' => []])['odevler'] as $id => $o) {
         if ($o['tur'] !== 'online' || !odev_yetkisi($ben, $o) || substr($o['bitis'], 0, 10) < date('Y-m-d', strtotime('-60 days'))) continue;
@@ -986,7 +986,7 @@ if ($islem === 'test_liste') {
         foreach ($o['uyeler'] ?? [] as $oid) if (isset($adlar[$oid])) $og[] = [$adlar[$oid][0], $adlar[$oid][1], !isset($yn[$oid]) ? 'n' : (empty($yn[$oid]['gonderildi']) ? 'y' : 'b')];
         $l[] = ['id' => (string)$id, 'grup' => $o['grup'], 'ogr' => $og, 'grupAd' => implode(', ', array_map('grup_adi', $o['grup'])), 'ders' => $o['ders'], 'baslik' => $o['baslik'], 'soru' => $o['soru'], 'bitis' => $o['bitis'],
                 'ogrenci' => count($og), 'bitiren' => count(array_intersect_key($bt, $adlar)), 'ortalama' => $yz ? (int)round(array_sum($yz) / count($yz)) : null, 'supheli' => count(supheli_sorular($t, $yn)),
-                'kim' => kadro()[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $ben['pid'], 'bitti' => time() >= strtotime($o['bitis'])];
+                'kim' => $kad[$o['kim'] ?? '']['ad'] ?? '', 'benim' => ($o['kim'] ?? '') === $ben['pid'], 'bitti' => time() >= strtotime($o['bitis'])];
     }
     usort($l, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
     cevap(['ok' => true, 'bugun' => $bugun, 'testler' => $l]);

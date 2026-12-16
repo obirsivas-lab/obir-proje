@@ -164,24 +164,35 @@
   async function bugunCiz() {
     const g = bekle(), n = no(gn(ben.bugun));
     const d = ben.dersler.filter(x => x.g === n).sort((a, b) => a.saat < b.saat ? -1 : 1);
+    const ro = ben.kisi.roller, yon = ro.includes('yonetim'), sn = ben.siniflar.length > 0, genis = sn || ro.includes('rehberlik') || yon;
+    const selam = `<h2 class="bas">Merhaba, ${esc(ben.kisi.ad.split(' ')[0])}</h2>`;
+    const dersler = `<h3 class="ara">Bugünkü derslerim · ${tarih(ben.bugun)}</h3>${d.map(dersSatir).join('') || '<div class="bos">Bugün dersiniz yok.</div>'}`;
+    // selam ve bugünkü dersler beklemeden görünür; hatırlatma kartları gelince araya girer
+    ic().innerHTML = `${selam}<p class="yukleniyor">Hatırlatmalar yükleniyor…</p>${dersler}`;
     try {
-      const k = ben.siniflar.length ? await iste('kitap_liste') : {odevler: []};
-      const dv = ben.kisi.roller.includes('devamsizlik') ? await iste('devam_ozet') : null;
-      const ek = ben.kisi.roller.includes('yonetim') ? await iste('eksik') : null;
-      const ts = ben.siniflar.length ? (await iste('test_liste')).testler.filter(x => x.supheli && (x.benim || ben.kisi.roller.includes('yonetim'))) : [];
-      const oy = ben.siniflar.length || ben.kisi.roller.includes('yonetim') ? (await iste('onay_liste').catch(() => ({testler: []}))).testler.filter(x => x.benim || !ben.kisi.roller.includes('yonetim') || x.durum === 'bekliyor') : [];
-      const hv = ben.havuz ? (await iste('havuz_liste')).havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
-      const an = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('analiz').catch(() => null) : null;
-      const et = ben.siniflar.length || ben.kisi.roller.includes('rehberlik') || ben.kisi.roller.includes('yonetim') ? await iste('etut_liste').catch(() => null) : null;
-      const oz = ben.ozd ? await iste('ozd_liste').catch(() => null) : null;
+      // istekler sırayla değil aynı anda gider (sırayla ~10 gidiş-dönüş, ara ara biri 10 sn takılınca 20 sn'yi buluyordu)
+      const [k, dv, ek, tl, ol, hl, an, et, oz] = await Promise.all([
+        sn ? iste('kitap_liste') : {odevler: []},
+        ro.includes('devamsizlik') ? iste('devam_ozet') : null,
+        yon ? iste('eksik') : null,
+        sn ? iste('test_liste') : null,
+        sn || yon ? iste('onay_liste').catch(() => ({testler: []})) : null,
+        ben.havuz ? iste('havuz_liste') : null,
+        genis ? iste('analiz').catch(() => null) : null,
+        genis ? iste('etut_liste').catch(() => null) : null,
+        ben.ozd ? iste('ozd_liste').catch(() => null) : null,
+      ]);
       if (g !== gecerli) return;
+      const ts = tl ? tl.testler.filter(x => x.supheli && (x.benim || yon)) : [];
+      const oy = ol ? ol.testler.filter(x => x.benim || !yon || x.durum === 'bekliyor') : [];
+      const hv = hl ? hl.havuzlar.filter(x => x.yetki === 'onay' && x.bekliyor) : [];
       const ozB = oz ? oz.bekleyen.filter(x => !x.sonra).length : 0, ozV = oz && oz.yonetim ? oz.ogrenciler.filter(o => o.hesap.vade).length : 0;
       const etB = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih === ben.bugun && (x.benim || et.planlar)) : [], etBek = et && et.planlar ? et.etutler.filter(x => x.durum === 'bekliyor').length : 0;
       const etY = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih < ben.bugun && x.tarih >= gunEk(ben.bugun, -14) && x.benim && x.ogr.some(o => !o.d)).length : 0;
       const bek = k.odevler.filter(o => o.kontrol <= k.bugun && o.isaretli < o.ogrenci && (o.benim || !ben.kisi.roller.includes('yonetim')));
       const eksik = dv ? dv.gunler.flatMap(x => x.siniflar.filter(s => !s.bitti).map(s => ({...s, t: x.t, gun: x.ad}))) : [];
       const mesaj = dv ? dv.gunler.reduce((a, x) => a + x.siniflar.reduce((b, s) => b + s.mesajsiz, 0), 0) : 0;
-      ic().innerHTML = `<h2 class="bas">Merhaba, ${esc(ben.kisi.ad.split(' ')[0])}</h2>
+      ic().innerHTML = `${selam}
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
         ${etB.length || etBek || etY ? `<div class="kart"><h4>Etütler</h4>${etB.map(x => `<p><b>${nokta(x.bas)} – ${nokta(x.bit)}</b> · ${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''} · ${esc(x.ogr.map(o => o.ad).join(', '))}${x.benim ? '' : ` · ${esc(x.hocaAd)}`}</p>`).join('')}${etBek ? `<p>${etBek} etüt isteği gün bekliyor</p>` : ''}${etY ? `<p>${etY} etüdünüzün yoklaması bekliyor</p>` : ''}<div class="dugmeler"><button class="btn ${etBek || etY ? 'sari' : 'sade'}" data-git="etut">Etütlere git</button></div></div>` : ''}
@@ -191,7 +202,7 @@
         ${hv.map(x => `<div class="kart"><h4>Soru havuzu: ${esc(x.ad)}</h4><p>${x.bekliyor} soru onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="havuz">Soruları incele</button></div></div>`).join('')}
         ${ts.map(x => `<div class="kart" style="border-color:#d2493c"><h4>Cevap anahtarı şüpheli: ${esc(x.baslik)}</h4><p>${esc(x.grupAd)} · ${x.supheli} soru</p><div class="dugmeler"><button class="btn sari" data-rapor="${esc(x.id)}">İncele</button></div></div>`).join('')}
         ${gecKontrol(bek.filter(kontrolsuz))}${bek.filter(o => !kontrolsuz(o)).map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
-        <h3 class="ara">Bugünkü derslerim · ${tarih(ben.bugun)}</h3>${d.map(dersSatir).join('') || '<div class="bos">Bugün dersiniz yok.</div>'}`;
+        ${dersler}`;
       ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); const oc = e.target.closest('[data-onay]'); if (oc) return onayCiz(oc.dataset.onay); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
     } catch (h) { hataCiz(g, h); }
   }
