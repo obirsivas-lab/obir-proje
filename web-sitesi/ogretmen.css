@@ -314,6 +314,9 @@ dialog p{font-weight:700;color:#55555d;line-height:1.5}
 .bs-s{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px dashed var(--cizgi)}
 .bs-s:first-child{border-top:0}.bs-s b{font-weight:900}.bs-s small{display:block;color:var(--soluk);font-weight:700;font-size:13px}
 .bs-s .btn{white-space:nowrap;flex:none}
+.bs-iz-bas{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.bs-iz-bas b{display:block;font-weight:900;font-size:17px}.bs-iz-bas small{display:block;color:var(--soluk);font-weight:800;font-size:13px}
+.bs-iz-not{margin:10px 0;font-size:13px;color:var(--soluk);font-weight:700}.bs-iz-et{flex:none;font-size:18px}
 
 /* ödev listeleri: sınıf filtresi, yapmayanlar, eski ödevler, özet tablo */
 .filtre{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}

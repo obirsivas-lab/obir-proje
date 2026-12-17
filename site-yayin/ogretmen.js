@@ -2202,7 +2202,7 @@
   async function bursCiz() {
     const g = bekle();
     if (!bsOturum) bsOturum = bsVarsayilan();
-    let veri = null, akis = null, son = {t: '', z: 0}, bekliyor = false, aramaMetni = '';
+    let veri = null, akis = null, son = {t: '', z: 0}, bekliyor = false, aramaMetni = '', izAcik = false, izSekme = 'acmayan';
     const dur = () => { if (akis) { akis.getTracks().forEach(t => t.stop()); akis = null; } };
     const canli = () => g === gecerli && ben;
     async function yenile() {
@@ -2270,6 +2270,19 @@
       el('bsListe').innerHTML = `<div class="secim" role="group" aria-label="Liste"><button type="button" data-bl="gelmeyen" aria-pressed="${bsSekme === 'gelmeyen'}">Gelmeyenler (${gelmeyen.length})</button><button type="button" data-bl="gelen" aria-pressed="${bsSekme === 'gelen'}">Gelenler (${gelen.length})</button></div>
         <div class="kart">${gs.map(sat).join('') || `<div class="bos">${bsSekme === 'gelen' ? 'Henüz giriş yok.' : 'Bu oturumdaki herkes geldi. 🎉'}</div>`}</div>`;
       aramaCiz();
+      izCiz();
+    }
+    // Belge takibi: veli linki açınca / "Takvime ekle"ye basınca belge.php kaydeder (17 Aralık 2026'dan itibaren)
+    function izCiz() {
+      const k = el('bsIz'); if (!k) return;
+      const l = veri.ogrenciler, acan = l.filter(o => o.acti), acmayan = l.filter(o => !o.acti), tk = l.filter(o => o.takvim);
+      const zm = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('tr-TR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}); };
+      const gs = izSekme === 'acan' ? acan : izSekme === 'takvim' ? tk : acmayan;
+      const sat = o => `<div class="bs-s"><div><b>${esc(o.ad)}</b><small>${o.sinif}. sınıf · ${esc(o.no)} · oturum ${esc(o.saat)}${o.acti ? ` · ilk açış ${esc(zm(o.acti))}${o.acma > 1 ? ` · ${o.acma} kez` : ''}` : ''}${o.takvim ? ` · takvim ${esc(zm(o.takvim))}` : ''}</small></div>${o.takvim ? '<span class="bs-iz-et">📅</span>' : ''}</div>`;
+      k.innerHTML = `<div class="kart"><button type="button" class="bs-iz-bas" data-izac="1" aria-expanded="${izAcik}"><span><b>Belge takibi</b><small>Belgeyi açan ${acan.length} / ${l.length} · Takvime ekle'ye basan ${tk.length}</small></span><span aria-hidden="true">${izAcik ? '▲' : '▼'}</span></button>
+        ${izAcik ? `<p class="bs-iz-not">17 Aralık 2026'dan önceki açılışlar sayılmadı. "Takvime ekle"ye basmak, takvime kaydettiği anlamına gelmez; telefon sorunca vazgeçmiş olabilir.${veri.iz_okunamadi ? ' <b>Takip kaydı şu an okunamadı.</b>' : ''}</p>
+        <div class="secim" role="group" aria-label="Belge takibi"><button type="button" data-izs="acmayan" aria-pressed="${izSekme === 'acmayan'}">Açmayanlar (${acmayan.length})</button><button type="button" data-izs="acan" aria-pressed="${izSekme === 'acan'}">Açanlar (${acan.length})</button><button type="button" data-izs="takvim" aria-pressed="${izSekme === 'takvim'}">Takvim (${tk.length})</button></div>
+        ${gs.map(sat).join('') || '<div class="bos">Liste boş.</div>'}` : ''}</div>`;
     }
     function aramaCiz() {
       const q = aramaMetni.toLocaleLowerCase('tr').trim(), k = el('bsBul');
@@ -2279,6 +2292,7 @@
       k.innerHTML = `<div class="kart">${m.map(o => `<div class="bs-s"><div><b>${esc(o.ad)}</b><small>${o.sinif}. sınıf · ${esc(o.no)} · oturum ${esc(o.saat)}${o.giris ? ` · geldi ${esc(o.giris)}` : ''}</small></div>${o.giris ? `<button class="btn sade kucuk" data-geri="${esc(o.no)}">Geri al</button>` : `<button class="btn kucuk" data-al="${esc(o.no)}">Giriş yap</button>`}</div>`).join('') || '<div class="bos">Eşleşen başvuru yok.</div>'}</div>`;
     }
     ic().innerHTML = `<h2 class="bas">Bursluluk Sınavı · Giriş</h2>
+      <div id="bsIz"></div>
       <div class="secim" role="group" aria-label="Oturum">${BS_OTURUM.map(x => `<button type="button" data-bo="${x}" aria-pressed="${x === bsOturum}">${x} oturumu</button>`).join('')}</div>
       <div class="kart bs-sayi" id="bsSayi"></div>
       <div class="kart bs-okut"><button class="btn sari tam" id="bsKam">📷 Kamerayı aç</button><video id="bsVideo" playsinline muted hidden></video>
@@ -2291,7 +2305,9 @@
     el('bsKam').onclick = kamera;
     el('bsAra').oninput = e => { aramaMetni = e.target.value; aramaCiz(); };
     ic().onclick = async e => {
-      const t = e.target.closest('[data-bo],[data-bl],[data-al],[data-geri],[data-zorla],[data-kapat]'); if (!t) return;
+      const t = e.target.closest('[data-bo],[data-bl],[data-al],[data-geri],[data-zorla],[data-kapat],[data-izac],[data-izs]'); if (!t) return;
+      if (t.dataset.izac) { izAcik = !izAcik; return izCiz(); }
+      if (t.dataset.izs) { izSekme = t.dataset.izs; return izCiz(); }
       if (t.dataset.bo) { bsOturum = t.dataset.bo; ic().querySelectorAll('[data-bo]').forEach(x => x.setAttribute('aria-pressed', x === t)); return listeCiz(); }
       if (t.dataset.bl) { bsSekme = t.dataset.bl; return listeCiz(); }
       if (t.dataset.kapat) { el('bsSonuc').hidden = true; return; }

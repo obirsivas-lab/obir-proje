@@ -1247,12 +1247,15 @@ if (strncmp($islem, 'burs_', 5) === 0) {
     $noya = [];
     foreach ($bl as $k => $b) $noya[(string)$b['no']] = (string)$k;
     $gy = odev_klasor() . '/burs-giris.json';
-    $liste = function ($gr) use ($bl) {
+    // iz: belge.php'nin yazdığı belge takibi (anahtar => a1/a/an = açılış, t1/t/tn = "Takvime ekle"ye basış)
+    $liste = function ($gr, $iz = []) use ($bl) {
         $l = [];
-        foreach ($bl as $b) {
+        foreach ($bl as $k => $b) {
             $x = $gr[$b['no']] ?? null;
+            $i = is_array($iz[$k] ?? null) ? $iz[$k] : [];
             $l[] = ['no' => $b['no'], 'ad' => $b['ad'], 'sinif' => (int)$b['sinif'], 'saat' => $b['saat'],
-                    'giris' => $x ? $x['z'] : null, 'kim' => $x ? $x['kim'] : '', 'farkli' => $x ? ($x['oturum'] !== $b['saat']) : false];
+                    'giris' => $x ? $x['z'] : null, 'kim' => $x ? $x['kim'] : '', 'farkli' => $x ? ($x['oturum'] !== $b['saat']) : false,
+                    'acti' => $i['a1'] ?? null, 'acma' => (int)($i['an'] ?? 0), 'takvim' => $i['t1'] ?? null];
         }
         usort($l, function ($a, $b) { return strcmp($a['saat'], $b['saat']) ?: strcmp($a['ad'], $b['ad']); });
         return $l;
@@ -1260,7 +1263,8 @@ if (strncmp($islem, 'burs_', 5) === 0) {
     if ($islem === 'burs_durum') {
         $gr = json_oku($gy, []);
         if (!is_array($gr)) pdur('Giriş kayıtları şu an okunamıyor.', 503);
-        cevap(['ok' => true, 'saat' => date('H:i'), 'ogrenciler' => $liste($gr)]);
+        $iz = json_oku(odev_klasor() . '/belge-iz.json', []);
+        cevap(['ok' => true, 'saat' => date('H:i'), 'ogrenciler' => $liste($gr, is_array($iz) ? $iz : []), 'iz_okunamadi' => !is_array($iz)]);
     }
     if ($islem === 'burs_okut' || $islem === 'burs_geri') {
         // kod: kare koddan okunan link, 10 harflik anahtar ya da başvuru no (BS27-XXXXX)

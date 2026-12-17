@@ -31,6 +31,42 @@ function ek_al($ad, $tur) {
 }
 function dk($saat, $fark) { [$s, $d] = array_map('intval', explode(':', $saat)); $t = $s * 60 + $d + $fark; return sprintf('%02d:%02d', intdiv($t, 60), $t % 60); }
 
+// Belge takibi: sayfa açılınca ("ac") ve "Takvime ekle"ye basılınca ("takvim") tarayıcı buraya kısa bir POST atar.
+// Yalnız geçerli anahtar için obir-odev/belge-iz.json'a ilk/son zaman ve sayı yazılır; IP, telefon, cihaz bilgisi tutulmaz.
+// Sayfa sunucuda açılınca değil tarayıcıda çalışınca sayılır: WhatsApp'ın link önizlemesi "açtı" saymasın.
+function iz_yaz($k, $iz) {
+    $kok = !empty($_SERVER['DOCUMENT_ROOT']) ? dirname(rtrim($_SERVER['DOCUMENT_ROOT'], '/\\')) : dirname(__DIR__);
+    if (!is_dir($kok . '/obir-odev')) return;
+    $f = @fopen($kok . '/obir-odev/belge-iz.json', 'c+');
+    if (!$f) return;
+    if (flock($f, LOCK_EX)) {
+        $m = stream_get_contents($f);
+        $v = $m === '' ? [] : json_decode($m, true);
+        if (is_array($v)) {   // okunamayan dosyanın üzerine yazma
+            date_default_timezone_set('Europe/Istanbul');
+            $s = date('c');
+            $x = $v[$k] ?? [];
+            $o = $iz === 'takvim' ? 't' : 'a';
+            if (empty($x[$o . '1'])) $x[$o . '1'] = $s;
+            $x[$o] = $s;
+            $x[$o . 'n'] = (int)($x[$o . 'n'] ?? 0) + 1;
+            $v[$k] = $x;
+            ftruncate($f, 0); rewind($f);
+            fwrite($f, json_encode($v, JSON_UNESCAPED_UNICODE));
+            fflush($f);
+        }
+        flock($f, LOCK_UN);
+    }
+    fclose($f);
+}
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $k = (string)($_GET['k'] ?? '');
+    $iz = (string)($_POST['iz'] ?? '');
+    if (($iz === 'ac' || $iz === 'takvim') && belge_bul($k)) iz_yaz($k, $iz);
+    http_response_code(204);
+    exit;
+}
+
 $k = (string)($_GET['k'] ?? '');
 $b = belge_bul($k);
 if (!$b) usleep(400000);   // anahtar denemeyi yavaşlat
@@ -301,7 +337,16 @@ sayacGuncelle(); setInterval(sayacGuncelle, 30000);
 
 $('#pdfBtn').addEventListener('click', () => print());
 
+// Belge takibi (yönetim, idare portalı Bursluluk sekmesinde görür): açıldı / takvime ekle'ye basıldı
+function iz(t) {
+  const v = new URLSearchParams({iz: t}), u = 'belge.php?k=' + encodeURIComponent(B.k);
+  try { if (navigator.sendBeacon && navigator.sendBeacon(u, v)) return; } catch (_) {}
+  fetch(u, {method: 'POST', body: v, keepalive: true}).catch(() => {});
+}
+iz('ac');
+
 $('#takvimBtn').addEventListener('click', () => {
+  iz('takvim');
   const z = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Obir Kurs Merkezi//TR', 'BEGIN:VEVENT',
     'UID:' + B.no + '@obirkurs.com.tr', 'DTSTAMP:' + z(new Date()), 'DTSTART:' + z(SINAV), 'DTEND:' + z(new Date(+SINAV + 90 * 6e4)),
