@@ -16,6 +16,10 @@
     {ad: 'Takımyıldız', alt: 50, renk: '#3d6fd6'},
     {ad: 'Süpernova', alt: 90, renk: '#d2493c'},
     {ad: 'Galaksi', alt: 150, renk: '#7b5cd6'},
+    {ad: 'Kuasar', alt: 250, renk: '#0f9bb5'},
+    {ad: 'Kara Delik', alt: 400, renk: '#56618a'},
+    {ad: 'Galaksi Kümesi', alt: 600, renk: '#c2468f'},
+    {ad: 'Kozmik Fırtına', alt: 850, renk: '#1f8a5b'},
   ];
   function seviye(n) {
     let i = 0;
@@ -91,6 +95,10 @@
       `<g stroke="#fff" stroke-width="2" opacity=".85"><path d="M20 52L34 28L50 40L62 22"/></g><use href="#oyY" x="12" y="44" width="16" height="16"/><use href="#oyY" x="26" y="20" width="16" height="16"/><use href="#oyY" x="42" y="32" width="16" height="16"/><use href="#oyY" x="54" y="14" width="16" height="16"/>`,
       `<path d="M40 8l6 18 18-8-8 18 18 6-18 6 8 18-18-8-6 18-6-18-18 8 8-18-18-6 18-6-8-18 18 8z" fill="#fff"/><circle cx="40" cy="40" r="11" fill="#F6D70C"/>`,
       `<path d="M40 40m-3 0a3 3 0 1 1 6 0a8 8 0 1 1-16 0a14 14 0 1 1 28 0a20 20 0 1 1-40 0a26 26 0 0 1 26-26" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="62" cy="20" r="2.6" fill="#fff"/><circle cx="16" cy="60" r="2.2" fill="#fff"/><circle cx="66" cy="58" r="1.8" fill="#fff"/>`,
+      `<path d="M40 8L45 34H35zM40 72L45 46H35z" fill="#fff"/><ellipse cx="40" cy="40" rx="27" ry="9" fill="none" stroke="#fff" stroke-width="4" transform="rotate(-18 40 40)"/><circle cx="40" cy="40" r="8" fill="#F6D70C"/>`,
+      `<circle cx="40" cy="40" r="19" fill="none" stroke="#f0a765" stroke-width="6"/><circle cx="40" cy="40" r="15" fill="#000"/><path d="M10 44Q40 60 70 36" fill="none" stroke="#F6D70C" stroke-width="5" stroke-linecap="round"/><circle cx="20" cy="20" r="2.2" fill="#fff"/><circle cx="60" cy="62" r="2.2" fill="#fff"/>`,
+      `<g transform="translate(27 27) rotate(-25) scale(1)"><ellipse rx="14" ry="5.5" fill="none" stroke="#fff" stroke-width="3.4"/><circle r="4.2" fill="#F6D70C"/></g><g transform="translate(54 38) rotate(30) scale(0.95)"><ellipse rx="14" ry="5.5" fill="none" stroke="#fff" stroke-width="3.4"/><circle r="4.2" fill="#F6D70C"/></g><g transform="translate(30 55) rotate(12) scale(1.05)"><ellipse rx="14" ry="5.5" fill="none" stroke="#fff" stroke-width="3.4"/><circle r="4.2" fill="#F6D70C"/></g>`,
+      `<g fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"><path d="M16 26H54a7 7 0 1 0-7-7"/><path d="M12 38H62"/><path d="M18 50H50a7 7 0 1 1-7 7"/></g><use href="#oyY" x="54" y="44" width="18" height="18"/>`,
     ][i] || '';
     return `<svg class="oy-rozet" width="${boy}" height="${boy}" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle cx="40" cy="40" r="38" fill="${s.renk}"/><circle cx="40" cy="40" r="38" fill="none" stroke="${B}" stroke-opacity=".12" stroke-width="4"/><circle cx="40" cy="40" r="31" fill="rgba(0,0,0,.12)"/>${ic}</svg>`;
   }

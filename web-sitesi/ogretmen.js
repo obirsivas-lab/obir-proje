@@ -2140,6 +2140,10 @@
     {ad: 'Takımyıldız', alt: 50, renk: '#3d6fd6'},
     {ad: 'Süpernova', alt: 90, renk: '#d2493c'},
     {ad: 'Galaksi', alt: 150, renk: '#7b5cd6'},
+    {ad: 'Kuasar', alt: 250, renk: '#0f9bb5'},
+    {ad: 'Kara Delik', alt: 400, renk: '#56618a'},
+    {ad: 'Galaksi Kümesi', alt: 600, renk: '#c2468f'},
+    {ad: 'Kozmik Fırtına', alt: 850, renk: '#1f8a5b'},
   ];
   const ysev = n => { let i = 0; while (i + 1 < YSEVIYE.length && n >= YSEVIYE[i + 1].alt) i++; return {i, ...YSEVIYE[i], sonraki: YSEVIYE[i + 1] || null}; };
   let ySecim = '';                                   // '' genel liste, yoksa grup kodu
