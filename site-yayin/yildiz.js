@@ -445,7 +445,7 @@
 
   // Kurallar ve seviye merdiveni
   // havuz: soru havuzu öğrenciye açıldığında true (o zamana kadar kural listesinde görünmez)
-  let havuzAcik = false, etkinlikAcik = false;      // etkinlikAcik: öğrencinin sınıfında Etkinlikler sekmesi varsa
+  let havuzAcik = false, etkinlikAcik = false, yaziliAcik = false;      // etkinlikAcik: öğrencinin sınıfında Etkinlikler sekmesi varsa
   function kurallar(toplam = 0) {
     return sirala(async () => {
       const s = seviye(toplam);
@@ -461,6 +461,7 @@
         <h3>Rehberlik çalışma programı <small>her kontrolde</small></h3>
         <ul class="oy-kural"><li><span>Programın %50'sini yap</span>${y(1)}</li><li><span>Programın %75'ini yap</span>${y(2)}</li><li><span>Programın %90'ını yap</span>${y(3)}</li></ul>
         ${havuzAcik ? `<h3>Soru havuzu</h3><ul class="oy-kural"><li><span>Her 15 soruyu doğru çöz (sayaç birikir; günde en çok 5 yıldız)</span>${y(1)}</li></ul>` : ''}
+        ${yaziliAcik ? `<h3>Yazılıya Hazırlanıyorum</h3><ul class="oy-kural"><li><span>Çalışmayı bitir (ilk puanın en az 50 olsun)</span>${y(1)}</li><li><span>İlk puanın 70 ve üstü olsun</span>${y(1)}</li><li><span>İlk puanın 85 ve üstü olsun</span>${y(2)}</li><li><span>İlk puanın 100 olsun</span>${y(3)}</li><li><span>Düzelterek puanını yükselt ve 85'i bul</span>${y(1)}</li></ul>` : ''}
         ${etkinlikAcik ? `<h3>Etkinlikler</h3><ul class="oy-kural"><li><span>Bir istasyonu bitir, o oyunda ilk cevaplarının %80'i doğru olsun (istasyon başına bir kez)</span>${y(1)}</li></ul>` : ''}
         <h3>Canlı yarışma <small>yarışma olan sınıflarda</small></h3>
         <ul class="oy-kural"><li><span>Yarışmayı sonuna kadar bitir</span>${y(1)}</li><li><span>Her 5 doğru</span>${y(1)}</li><li><span>Altın Soruyu bil</span>${y(1)}</li>
@@ -491,6 +492,7 @@
   window.ObirYildiz = {SEVIYE, seviye, rozet, kategori, kutla, bildir, seviyeAtla, tanit, kurallar, pop, programDus,
     havuzuAc: () => { havuzAcik = true; },   // soru havuzu ekranı yüklenince çağrılır
     etkinligiAc: () => { etkinlikAcik = true; },
+    yaziliyiAc: () => { yaziliAcik = true; },
     bitince: () => sira,        // açık ve sıradaki bütün yıldız ekranları kapanınca çözülür
     temizle,                    // çıkışta / başka öğrenci girerken
     ikon: (boy = 18) => (sprite(), `<svg class="oy-ikon" viewBox="0 0 24 24" width="${boy}" height="${boy}" aria-hidden="true"><use href="#oyY" width="24" height="24"/></svg>`)};

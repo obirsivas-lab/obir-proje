@@ -466,6 +466,8 @@ switch ($g['islem'] ?? '') {
         if (!@unlink($k . '/etkinlik/' . $id . '.json')) hatali('Silinemedi.', 500);
         cevap(['ok' => true]);
 
+    case 'yazili_yaz': case 'yazili_takvim': case 'yazili_durum': yazili_yonetim((string)$g['islem'], $g);      // _yazili.php
+
     case 'etkinlik_liste':
         $l = [];
         foreach (glob($k . '/etkinlik/*.json') ?: [] as $y) { $e = json_oku($y, null); if (is_array($e)) $l[] = ['id' => basename($y, '.json'), 'sinif' => $e['sinif'] ?? 0, 'ders' => $e['ders'] ?? '', 'unite' => $e['unite'] ?? '', 'istasyon' => count($e['istasyonlar'] ?? [])]; }
@@ -730,9 +732,11 @@ switch ($g['islem'] ?? '') {
         $yar = [];                          // yarışma: cevaplar ve sonuçlar (yıldızların kaynağı); sorular yedeğe girmez
         foreach (array_merge(glob($k . '/yarisma/*.durum.json') ?: [], glob($k . '/yarisma/*.sonuc.json') ?: [], glob($k . '/yarisma/liste.json') ?: []) as $y) $yar[basename($y, '.json')] = $oku($y);
         foreach (glob($k . '/yanit/*/*.json') ?: [] as $y) $yanit[basename(dirname($y))][basename($y, '.json')] = $oku($y);
+        $yzl = [];                          // Yazılıya Hazırlanıyorum cevapları ve puanları (yıldızların kaynağı)
+        foreach (glob($k . '/yazili-yanit/*.json') ?: [] as $y) $yzl[basename($y, '.json')] = $oku($y);
         $etk = [];                          // etkinlik cevapları (etkinlik yıldızlarının kaynağı)
         foreach (glob($k . '/etkinlik-yanit/*.json') ?: [] as $y) $etk[basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar, 'etkinlikYanit' => (object)$etk]);
+               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar, 'etkinlikYanit' => (object)$etk, 'yaziliYanit' => (object)$yzl]);
 }
 hatali('Bilinmeyen işlem.');

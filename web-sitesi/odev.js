@@ -169,6 +169,7 @@
       <button class="od-sekme" type="button" data-b="ders" id="odSekmeDers" hidden>Dersler</button>
       <button class="od-sekme" type="button" data-b="test">Testler <b id="odSayiT" hidden></b></button>
       <button class="od-sekme" type="button" data-b="havuz" id="odSekmeHavuz" hidden><span>Soru<span class="od-genis"> Havuzu</span></span></button>
+      <button class="od-sekme" type="button" data-b="yazili" id="odSekmeYaz" hidden><span>Yazılı<span class="od-genis">ya Hazırlanıyorum</span></span></button>
       <button class="od-sekme" type="button" data-b="etkinlik" id="odSekmeEtk" hidden>Etkinlikler</button>
       <button class="od-sekme" type="button" data-b="yarisma" id="odSekmeYar" hidden>Yarışma</button>
       <button class="od-sekme" type="button" data-b="kitap"><span>Kitap<span class="od-genis"> Ödevleri</span></span> <b id="odSayiK" hidden></b></button>
@@ -190,12 +191,14 @@
   }
   setInterval(kaydirmaAc, 1500);
 
-  let acikSekme = 'deneme', etkOyun = null;
+  let acikSekme = 'deneme', etkOyun = null, yazOyun = null;
   function sekme(b) {
     kaydirmaAc();
     if (window.ObirYarisma) window.ObirYarisma.sekmeKapat();
     acikSekme = b;
     etkOyun = null;                                  // Etkinlikler sekmesine dönünce baştan (istasyon haritası)
+    if (yazOyun) { yazOyun.kapat(); yazOyun = null; }
+    el('odAlan').classList.remove('yz-kok');
     el('odAlan').classList.remove('et-kok');         // etkinlik.css düğme sıfırlaması öteki sekmelere geçmesin
     panel.classList.toggle('od-acik', b !== 'deneme');
     document.querySelectorAll('.od-sekme').forEach(x => {
@@ -723,7 +726,17 @@
     kontrol: (u, s, k, c) => iste('etkinlik_kontrol', {u, s, k, c: JSON.stringify(c)}),
     bitir: (u, s) => iste('etkinlik_bitir', {u, s})
   };
+  // ---- Yazılıya Hazırlanıyorum (yazili.js, 2026-12-21) ----  Puanlama sunucuda; ölçütler ve örnek cevaplar bitmeden gelmez
+  const yazVar = () => !!(window.ObirYazili && veri && oturum !== 'ornek' && veri.yaziliVar);
+  const yazKaynak = {
+    liste: () => iste('yazili'), ac: c => iste('yazili_ac', {c}), gun: (ders, t) => iste('yazili_gun', {ders, t}),
+    taslak: (c, a, s) => iste('yazili_taslak', {c, a, s: JSON.stringify(s)}),
+    bitir: (c, s) => iste('yazili_bitir', {c, s: JSON.stringify(s)}), duzelt: (c, s) => iste('yazili_duzelt', {c, s: JSON.stringify(s)})
+  };
   function listeCiz() {
+    el('odSekmeYaz').hidden = !yazVar();
+    if (yazVar() && yVar()) YZ().yaziliyiAc();
+    if (acikSekme === 'yazili' && yazVar()) { if (!yazOyun) yazOyun = window.ObirYazili.baslat(alan, yazKaynak, {bitti: () => listeGetir(false)}); return; }
     el('odSekmeEtk').hidden = !etkVar();
     if (etkVar() && yVar()) YZ().etkinligiAc();
     if (acikSekme === 'etkinlik' && etkVar()) { if (!etkOyun) etkOyun = window.ObirEtkinlik.baslat(alan, etkKaynak, {yildizKazandi: () => listeGetir(false)}); return; }

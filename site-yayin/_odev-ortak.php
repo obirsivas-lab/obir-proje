@@ -5,6 +5,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_r
 
 date_default_timezone_set('Europe/Istanbul');
 require_once __DIR__ . '/_yarisma.php';
+require_once __DIR__ . '/_yazili.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
@@ -630,6 +631,7 @@ function ogrenci_yildizlari($oid, $grup, array $odevler, array &$onb = []) {
     $yildiz = array_merge($yildiz, havuz_yildizlari(is_array($hy) ? $hy : []));
     $yildiz = array_merge($yildiz, yarisma_yildizlari($oid));       // canlı yarışma (_yarisma.php)
     $yildiz = array_merge($yildiz, etkinlik_yildizlari($oid));      // Etkinlikler sekmesi
+    $yildiz = array_merge($yildiz, yazili_yildizlari($oid));        // Yazılıya Hazırlanıyorum
     return array_merge($yildiz, yildiz_hafta($haftaDurum, $bugun));
 }
 

@@ -321,8 +321,11 @@ if ($islem === 'liste') {
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
     tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
            'etkinlikVar' => (bool)array_filter(etkinlik_hepsi(), function ($e) use ($ogr) { return ogr_sinifi($ogr) && (int)($e['sinif'] ?? 0) === ogr_sinifi($ogr); }),
+           'yaziliVar' => (bool)yazili_sinif(ogr_sinifi($ogr)),
            'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'tanit' => tanit_sayisi($oid, $taniyor), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
 }
+
+if (preg_match('/^yazili(_|$)/', $islem)) yazili_islem($islem, $ogr, $oid, ogr_sinifi($ogr));      // Yazılıya Hazırlanıyorum (_yazili.php)
 
 // ---- Etkinlikler (2026-12-15) ----  Cevaplar tarayıcıya gitmez; her cevap tek tek burada denetlenip kaydedilir.
 // etkinlik: sınıfın üniteleri ve öğrencinin ilerlemesi · etkinlik_ist: istasyonu açar (yeni oyun) · etkinlik_kontrol: tek cevap · etkinlik_bitir: yıldız
