@@ -3,6 +3,7 @@
   'use strict';
   const el = id => document.getElementById(id);
   const kok = el('kok'), pencere = el('pencere');
+  const PANEL = document.body.dataset.panel === 'yonetim';      // yonetim.html: aynı kod, gruplu menü (2026-12-22)
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const AY = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
   const GUN = ['', 'Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
@@ -13,10 +14,10 @@
   const foto = (k, c = '') => k.foto ? `<img class="foto ${c}" src="${esc(k.foto)}" alt="">` : `<span class="foto ${c}" aria-hidden="true">${esc(k.ad.split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`;
   let ben = null, aktif = '', gecerli = 0, bildZ = null;
 
-  async function iste(islem, ek = {}) {
+  async function iste(islem, ek = {}, api = 'ogretmen-api.php') {
     let c = null;
     try {
-      const r = await fetch('ogretmen-api.php', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Obir': '1'}, body: JSON.stringify({islem, ...ek}), cache: 'no-store', credentials: 'same-origin'});
+      const r = await fetch(api, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Obir': '1'}, body: JSON.stringify({islem, ...ek}), cache: 'no-store', credentials: 'same-origin'});
       c = await r.json();
     } catch (_) { throw new Error('Bağlantı kurulamadı. İnterneti kontrol edip tekrar deneyin.'); }
     if (!c.ok) {
@@ -43,7 +44,7 @@
   function girisCiz(kur = false) {
     gecerli++;
     const k = kur ? null : tanidik();
-    kok.innerHTML = `<div class="giris"><div><a href="index.html" class="logo-a" aria-label="Ana sayfaya dön"><img class="logo" src="assets/obir-logo.svg" alt="Obir Kurs Merkezi"></a><h1>Öğretmen Girişi</h1><p class="alt">${kur ? 'İlk girişte size verilen davet kodu gerekir' : 'Yalnız kurum öğretmenleri içindir'}</p>
+    kok.innerHTML = `<div class="giris"><div><a href="index.html" class="logo-a" aria-label="Ana sayfaya dön"><img class="logo" src="assets/obir-logo.svg" alt="Obir Kurs Merkezi"></a><h1>${PANEL ? 'Yönetim Paneli' : 'Öğretmen Girişi'}</h1><p class="alt">${kur ? 'İlk girişte size verilen davet kodu gerekir' : PANEL ? 'Yalnız kurum yönetimi içindir' : 'Yalnız kurum öğretmenleri içindir'}</p>
       <form class="sifre-kutu" id="gf" novalidate>${k ? `${foto(k)}<h2>${esc(k.ad)}</h2><input type="text" name="username" autocomplete="username" value="${esc(k.ad)}" hidden>`
         : '<label for="ad" style="margin-top:0">Adınız</label><input id="ad" name="username" autocomplete="username" autocapitalize="words" spellcheck="false" maxlength="80">'}
       ${kur ? `<label for="kod">Davet kodu</label><input id="kod" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
@@ -71,26 +72,46 @@
   async function basla() {
     ben = await iste('ben');
     tani(ben.kisi);
-    const r = ben.kisi.roller, s = [];
-    s.push(['bugun', 'Bugün']);
-    if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık']);
-    if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevi']);
-    if (ben.siniflar.length) s.push(['test', 'Online Test']);
-    if (r.includes('yonetim')) s.push(['eksik', 'Eksik Ödevler']);
-    if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['analiz', 'Deneme Analizi']);
-    if (ben.siniflar.length || r.includes('rehberlik') || r.includes('yonetim')) s.push(['etut', 'Etütler']);
-    if (ben.ozd) s.push(['ozel', 'Özel Dersler']);
-    if (r.includes('rehberlik') || r.includes('yonetim')) s.push(['prg', 'Çalışma Programı']);
-    if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
-    if (r.includes('yonetim') || r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
-    if (r.includes('yonetim')) s.push(['yildiz', 'Yıldızlar']);
-    if (r.includes('yonetim')) s.push(['burs', 'Bursluluk']);
-    s.push(['yarisma', 'Yarışma']);
-    s.push(['program', 'Programım']);
-    if (r.includes('yonetim')) s.push(['tum', 'Tüm Program']);
-    kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/obir-logo-kucuk.svg" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div><button class="cikis" id="cikis">Çıkış</button></div></header>
-      <nav class="sekmeler" aria-label="Bölümler"><div>${s.map(x => `<button class="sekme" data-s="${x[0]}">${x[1]}</button>`).join('')}</div></nav><div id="ozhat" role="status" hidden></div><main id="ic"></main>`;
+    const r = ben.kisi.roller, s = [], yon = r.includes('yonetim');
+    // Yönetim, öğretmen portalının dışında: yönetim sekmeleri yalnız yonetim.html'de (2026-12-22). Öğretmen rolü olmayan yönetici panele gider.
+    if (PANEL && !yon) return location.replace('ogretmen.html');
+    if (!PANEL && yon && !r.includes('ogretmen')) return location.replace('yonetim.html');
+    if (PANEL) {
+      s.push(['bugun', 'Bugün', 'bugun']);
+      if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık', 'ogrenci']);
+      s.push(['etut', 'Etütler', 'ogrenci']);
+      if (ben.ozd) s.push(['ozel', 'Özel Dersler', 'ogrenci']);
+      s.push(['eksik', 'Eksik Ödevler', 'akademik'], ['analiz', 'Deneme Analizi', 'akademik'], ['prg', 'Çalışma Programı', 'akademik'],
+             ['hvh', 'Havuz Hareketleri', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
+      if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevleri', 'akademik'], ['test', 'Online Testler', 'akademik']);
+      if (ben.havuz) s.push(['havuz', 'Soru Havuzu', 'akademik']);
+      s.push(['tum', 'Tüm Program', 'program'], ['program', 'Programım', 'program'], ['burs', 'Bursluluk', 'etkinlik'], ['yarisma', 'Yarışma', 'etkinlik']);
+      finYetki = '';
+      try { finYetki = (await iste('durum', {}, 'finans-api.php')).yetki || ''; } catch (_) {}   // sunucu izin vermezse grup hiç çıkmaz
+      if (finYetki === 'tam') s.push(['finans', 'Finans Özeti', 'finans']);
+      if (finYetki) s.push(['tahsilat', 'Tahsilat', 'finans'], ['kayit', 'Yeni Kayıt', 'finans']);   // yeni kayıt Finans altında (karar 2026-12-22)
+    } else {
+      s.push(['bugun', 'Bugün']);
+      if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık']);
+      if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevi']);
+      if (ben.siniflar.length) s.push(['test', 'Online Test']);
+      if (ben.siniflar.length || r.includes('rehberlik') || yon) s.push(['analiz', 'Deneme Analizi']);
+      if (ben.siniflar.length || r.includes('rehberlik') || yon) s.push(['etut', 'Etütler']);
+      if (ben.ozd) s.push(['ozel', 'Özel Dersler']);
+      if (r.includes('rehberlik')) s.push(['prg', 'Çalışma Programı']);
+      if (ben.havuz) s.push(['havuz', 'Soru Havuzu']);
+      if (r.includes('rehberlik')) s.push(['hvh', 'Havuz Hareketleri']);
+      s.push(['yarisma', 'Yarışma']);
+      s.push(['program', 'Programım']);
+    }
+    sekmeListe = s;
+    const gecis = PANEL ? (r.includes('ogretmen') ? '<a class="gecis" href="ogretmen.html">Öğretmen portalı</a>' : '')
+                        : (yon ? '<a class="gecis" href="yonetim.html">Yönetim paneli</a>' : '');
+    kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/obir-logo-kucuk.svg" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div>${gecis}<button class="cikis" id="cikis">Çıkış</button></div></header>
+      ${PANEL ? `<nav class="gruplar" aria-label="Bölüm grupları"><div>${GRUPLAR.filter(g => s.some(x => x[2] === g[0])).map(g => `<button class="grup" data-g="${g[0]}">${g[1]}</button>`).join('')}</div></nav>` : ''}
+      <nav class="sekmeler" aria-label="Bölümler"><div>${PANEL ? '' : s.map(x => `<button class="sekme" data-s="${x[0]}">${x[1]}</button>`).join('')}</div></nav><div id="ozhat" role="status" hidden></div><main id="ic"></main>`;
     kok.querySelector('.sekmeler').onclick = e => { const b = e.target.closest('[data-s]'); if (b) ac(b.dataset.s); };
+    if (PANEL) { aktifGrup = ''; kok.querySelector('.gruplar').onclick = e => { const b = e.target.closest('[data-g]'); if (b) ac(s.find(x => x[2] === b.dataset.g)[0]); }; }
     kok.querySelector('.ana-logo').onclick = e => { e.preventDefault(); ac('bugun'); window.scrollTo(0, 0); };
     el('cikis').onclick = async () => { try { await iste('cikis'); } catch (_) {} ben = null; girisCiz(); };
     ozHat = []; document.title = BASLIK;
@@ -104,7 +125,7 @@
     if (Date.now() - surumZ < 60000) return;
     surumZ = Date.now();
     try {
-      const m = /ogretmen\.js\?v=(\d+)/.exec(await (await fetch('ogretmen.html', {cache: 'no-store'})).text());
+      const m = /ogretmen\.js\?v=(\d+)/.exec(await (await fetch(PANEL ? 'yonetim.html' : 'ogretmen.html', {cache: 'no-store'})).text());
       if (m && m[1] !== SURUM && !el('surum')) { const d = document.createElement('div'); d.id = 'surum'; d.innerHTML = '<span>Portalın yeni sürümü var.</span><button class="btn sari kucuk">Yenile</button>'; d.querySelector('button').onclick = () => location.reload(); document.body.append(d); }
     } catch (_) {}
   }
@@ -113,13 +134,46 @@
     surumBak();
     const ce = el('cer'); if (ce) { ce.remove(); document.body.style.overflow = ''; }
     aktif = s; gecerli++;
+    if (PANEL) altSekmeler(s);
     document.querySelectorAll('.sekme').forEach(x => { x.classList.toggle('aktif', x.dataset.s === s); x.setAttribute('aria-current', x.dataset.s === s ? 'page' : 'false'); });
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
+  // ---- Yönetim paneli: üstte 6 grup, altta seçili grubun sekmeleri ----
+  const GRUPLAR = [['bugun', 'Bugün'], ['ogrenci', 'Öğrenciler'], ['akademik', 'Akademik Takip'], ['program', 'Program ve Kadro'], ['etkinlik', 'Etkinlik ve Tanıtım'], ['finans', 'Finans']];
+  let sekmeListe = [], aktifGrup = '', finYetki = '';
+  function altSekmeler(s) {
+    const x = sekmeListe.find(y => y[0] === s); if (!x) return;
+    document.querySelectorAll('.grup').forEach(b => { b.classList.toggle('aktif', b.dataset.g === x[2]); b.setAttribute('aria-current', b.dataset.g === x[2] ? 'page' : 'false'); });
+    const ag = document.querySelector('.grup.aktif'); if (ag) ag.parentElement.scrollLeft = ag.offsetLeft - 40;
+    if (x[2] === aktifGrup) return;
+    aktifGrup = x[2];
+    const l = sekmeListe.filter(y => y[2] === x[2]), nav = document.querySelector('.sekmeler');
+    nav.hidden = l.length < 2;                                   // tek sekmeli grupta ikinci satır yok
+    nav.firstElementChild.innerHTML = l.map(y => `<button class="sekme" data-s="${y[0]}">${y[1]}</button>`).join('');
+  }
+  // Finans: veriler yalnız finans-api.php'den gelir; sunucu kişiye göre izin verir (tam: Fırat Bey, giris: Müjgan Hanım). Menüde görünmemek kilit değildir.
+  async function finansCiz(bol) {
+    const g = bekle();
+    try {
+      const c = await iste('durum', {}, 'finans-api.php');
+      if (g !== gecerli || !ben) return;
+      const kart = (b, a) => `<div class="kart"><h3 style="margin:0 0 6px">${b}</h3><p style="margin:0;color:#55555d">${a}</p></div>`;
+      const hazir = m => `<div class="bos" style="text-align:left;margin-bottom:14px"><b>Hazırlanıyor.</b> ${m}</div>`;
+      ic().innerHTML = bol === 'ozet' && c.yetki === 'tam'
+        ? `<h2 class="bas">Finans Özeti</h2>${hazir('K12net verisi (2026-2027: 139 sözleşme, 337 tahsilat) aktarıldı ve kurucu raporuyla birebir tuttu; onayınızla buraya yüklenecek.')}`
+          + kart('Kurucu Raporu', 'Tek tuşla; ciro, tahsilat, kalan, geciken, sınıf seviyelerine göre kayıt ve hedef tablosu.')
+          + kart('Sözleşmeler', 'Eğitim yılı seçimi, ücret kalemleri, indirim, taksit planı, veli ödeme geçmişi.')
+          + kart('Kasalar', 'Nakit, POS, İBAN M, İBAN B, İBAN R.')
+          + kart('Raporlar', 'Beklenen ödemeler, geciken ödemeler, öğrenci alacakları, günlük ve aylık tahsilat, gider ve maaş.')
+        : bol === 'tahsilat'
+        ? `<h2 class="bas">Tahsilat</h2>${hazir('Öğrenciyi seçin; o öğrencinin taksitleri, ödedikleri ve kalan borcu görünür. Fazla ödeme sonraki taksitten düşer, eksik ödeme kalan olarak görünür; makbuz çıktısı alınır.')}`
+        : `<h2 class="bas">Yeni Kayıt</h2>${hazir('Adımlar: 1) Öğrenci ve veli bilgileri, adres, okul (öğrenci numarası kendiliğinden verilir) · 2) Eğitim yılı ve ücret kalemleri (sınıf seviyesine göre kendiliğinden gelir; fiyat düzenlenir, indirim TL ya da %) · 3) Peşin ya da taksit, taksit sayısı, ilk taksit; kalanı eşit bölünür ya da elle düzenlenir · 4) Kayıt sözleşmesi çıktısı.')}`;
+    } catch (h) { hataCiz(g, h); }
+  }
   // canlı yarışma: ekran yarisma-hoca.js'te
   function yarismaCiz() { const g = bekle(); window.ObirYarismaHoca.ciz({ic, esc, sor, bildir, yonetim: ben.kisi.roller.includes('yonetim'), gecerli: () => g === gecerli && !!ben}); }
   const bekle = () => { ic().innerHTML = '<p class="yukleniyor">Yükleniyor…</p>'; return gecerli; };

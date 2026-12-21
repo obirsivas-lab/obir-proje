@@ -46,6 +46,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .sekmeler>div{max-width:900px;margin:0 auto;padding:0 10px;display:flex;overflow-x:auto;scrollbar-width:none}
 .sekme{color:#b9b6ab;font-weight:800;font-size:15px;padding:13px 12px 10px;border-bottom:3px solid transparent;white-space:nowrap}
 .sekme.aktif{color:#fff;border-bottom-color:var(--sari)}
+/* yönetim paneli (yonetim.html): üstte grup satırı, altında seçili grubun sekmeleri */
+.gruplar{background:var(--ink);border-top:1px solid #2b2b31}
+.gruplar>div{max-width:900px;margin:0 auto;padding:8px 10px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.grup{color:#d8d5ca;font-weight:900;font-size:14.5px;padding:9px 14px;border-radius:999px;border:1px solid #3d3d44;white-space:nowrap}
+.grup.aktif{background:var(--sari);color:var(--ink);border-color:var(--sari)}
+.grup[data-g="finans"]::before{content:"🔒 "}
+.gruplar+.sekmeler{background:#26262b}
+.ust .gecis{color:var(--sari);font-weight:800;font-size:13px;padding:9px 11px;border:1px solid #3d3d44;border-radius:10px;text-decoration:none;white-space:nowrap}
+@media (max-width:560px){.ust .gecis{display:none}}
 /* fareli ekranda yana kaydırma yok: sekmeler alt satıra geçer, hepsi görünür (telefonda kaydırma kalır) */
 @media (hover:hover) and (pointer:fine){.sekmeler>div{flex-wrap:wrap;overflow:visible}.sekme{padding:11px 11px 9px}}
 main{max-width:900px;margin:0 auto;padding:18px 16px 90px}
