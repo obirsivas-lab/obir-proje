@@ -81,11 +81,11 @@
       if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık', 'ogrenci']);
       s.push(['etut', 'Etütler', 'ogrenci']);
       if (ben.ozd) s.push(['ozel', 'Özel Dersler', 'ogrenci']);
-      s.push(['eksik', 'Eksik Ödevler', 'akademik'], ['analiz', 'Deneme Analizi', 'akademik'], ['prg', 'Çalışma Programı', 'akademik'],
+      s.push(['eksik', 'Eksik Ödevler', 'akademik'], ['analiz', 'Deneme Analizi', 'akademik'],
              ['hvh', 'Havuz Hareketleri', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
       if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevleri', 'akademik'], ['test', 'Online Testler', 'akademik']);
       if (ben.havuz) s.push(['havuz', 'Soru Havuzu', 'akademik']);
-      s.push(['tum', 'Tüm Program', 'program'], ['program', 'Programım', 'program'], ['burs', 'Bursluluk', 'etkinlik'], ['yarisma', 'Yarışma', 'etkinlik']);
+      s.push(['tum', 'Tüm Program', 'program'], ['program', 'Programım', 'program'], ['prg', 'Çalışma Programı', 'program'], ['burs', 'Bursluluk', 'etkinlik'], ['yarisma', 'Yarışma', 'etkinlik']);
       finYetki = '';
       try { finYetki = (await iste('durum', {}, 'finans-api.php')).yetki || ''; } catch (_) {}   // sunucu izin vermezse grup hiç çıkmaz
       if (finYetki === 'tam') s.push(['finans', 'Finans Özeti', 'finans']);
