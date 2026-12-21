@@ -291,21 +291,23 @@
   }
   alan.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.gec; if (k) gecAcik[k] = e.target.open; }, true);
   // ---- rehberlik ----
+  // Oran: rehberliğin girdiği yüzde; girilmediyse biten haftanın otomatik oranı (p.oto, sunucu hesaplar). İkisi de yoksa null.
+  const pOto = p => p.sonuc === null && typeof p.oto === 'number', pOran = p => typeof p.sonuc === 'number' ? p.sonuc : pOto(p) ? p.oto : null;
   function programOzet() {
-    const L = veri.program.filter(p => typeof p.sonuc === 'number'), bd = donem(veri.bugun), ay = veri.bugun.slice(0, 7);
-    const ort = l => l.length ? Math.round(l.reduce((a, p) => a + p.sonuc, 0) / l.length) : null;
-    const kutu = (ad, l) => { const y = ort(l); return `<div><span>${ad}</span><b${y === null ? '' : ` class="${renk(y)}"`}>${y === null ? '–' : '%' + y}</b></div>`; };
+    const L = veri.program.filter(p => pOran(p) !== null), bd = donem(veri.bugun), ay = veri.bugun.slice(0, 7);
+    const ort = l => l.length ? Math.round(l.reduce((a, p) => a + pOran(p), 0) / l.length) : null;
+    const kutu = (ad, l) => { const y = ort(l); return `<div><span>${ad}</span><b${y === null ? '' : ` class="${renk(y)}"`}>${y === null ? '–' : '%' + y + (l.some(pOto) ? '<sup style="font-size:.5em;line-height:0">*</sup>' : '')}</b></div>`; };
     const son = L.filter(p => donem(haftaSon(p.hafta)) === bd);
     const cubuk = [...son].sort((a, b) => a.hafta < b.hafta ? -1 : 1).slice(-12).map(p =>
-      `<li><b>%${p.sonuc}</b><div><i class="${renk(p.sonuc)}" style="height:${Math.max(4, p.sonuc)}%"></i></div><small>${gun(p.hafta).getDate()} ${AY[gun(p.hafta).getMonth()].slice(0, 3)}</small></li>`).join('');
+      `<li><b>%${pOran(p)}${pOto(p) ? '*' : ''}</b><div><i class="${renk(pOran(p))}" style="height:${Math.max(4, pOran(p))}%"></i></div><small>${gun(p.hafta).getDate()} ${AY[gun(p.hafta).getMonth()].slice(0, 3)}</small></li>`).join('');
     return `<section class="od-karne"><h4>Program yapma durumu</h4><div class="od-ozet">${kutu('Son hafta', L.slice(0, 1))}${kutu(AY[+ay.slice(5) - 1], L.filter(p => haftaSon(p.hafta).slice(0, 7) === ay))}${kutu(bd.slice(-1) + '. dönem', son)}</div>${
-      cubuk ? `<h5 class="od-alt">Haftalık program düzeni</h5><ol class="od-cubuk">${cubuk}</ol>` : ''}<p>Yüzdeyi rehberlik öğretmenimiz kitapları kontrol ederek belirler. Derse gelinmeyen hafta ortalamaya girmez.</p></section>`;
+      cubuk ? `<h5 class="od-alt">Haftalık program düzeni</h5><ol class="od-cubuk">${cubuk}</ol>` : ''}${son.some(pOto) || L.slice(0, 1).some(pOto) ? '<p><b>* Otomatik oran:</b> Online testlerden, soru havuzundan ve yaptığın kitap ödevlerinden hesaplanır. Kendi kaynağından çözdüklerin, rehber öğretmenin kontrol edince eklenir.</p>' : ''}<p>Son yüzdeyi rehberlik öğretmenimiz kitapları kontrol ederek belirler. Derse gelinmeyen hafta ortalamaya girmez.</p></section>`;
   }
   function programKart(p) {
     const r = typeof p.sonuc === 'number' ? [`%${p.sonuc} yapıldı`, renk(p.sonuc)] : p.sonuc === 'gelmedi' ? ['Derse gelmedi', '']
-      : p.hafta > veri.bugun ? [`${tarih(p.hafta)} başlıyor`, ''] : haftaSon(p.hafta) >= veri.bugun ? ['Devam ediyor', 'orta'] : ['Kontrol bekleniyor', ''];
+      : p.hafta > veri.bugun ? [`${tarih(p.hafta)} başlıyor`, ''] : haftaSon(p.hafta) >= veri.bugun ? ['Devam ediyor', 'orta'] : pOto(p) ? [`%${p.oto} · otomatik`, renk(p.oto)] : ['Kontrol bekleniyor', ''];
     return `<article class="od-kart ${p.sonuc === null && haftaSon(p.hafta) >= veri.bugun ? 'bekliyor' : ''}"><div class="od-ust"><div><div class="od-ders">${p.bireysel ? 'Sana özel program' : 'Sınıf programı'}</div><h5>${esc(p.baslik)}</h5></div><span class="od-rozet ${r[1]}">${r[0]}</span></div>
-      ${p.not ? `<p>${esc(p.not)}</p>` : ''}${typeof p.sonuc === 'number' ? `<div class="od-ilerle"><i class="${renk(p.sonuc)}" style="width:${p.sonuc}%"></i></div>` : ''}<button class="od-btn sari" type="button" data-prog="${esc(p.id)}">Programı görüntüle</button></article>`;
+      ${p.not ? `<p>${esc(p.not)}</p>` : ''}${pOran(p) !== null ? `<div class="od-ilerle"><i class="${renk(pOran(p))}" style="width:${pOran(p)}%"></i></div>` : ''}<button class="od-btn sari" type="button" data-prog="${esc(p.id)}">Programı görüntüle</button></article>`;
   }
   // ---- bugünün programı ----
   let seciliGun = null;

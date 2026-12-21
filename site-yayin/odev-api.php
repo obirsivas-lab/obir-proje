@@ -300,6 +300,17 @@ if ($islem === 'liste') {
         unset($program[$i]);
     }
     usort($program, function ($a, $b) { return strcmp($b['hafta'] . $b['id'], $a['hafta'] . $a['id']); });
+    // Biten haftada rehberlik sonucu girilmemişse portalın otomatik oranı (test + havuz + yapılan kitap ödevi) gösterilir; kaydedilmez,
+    // hoca yüzde girince onunki geçerli olur. Aynı haftada birden çok program varsa oran yalnız geçerli olana yazılır (kullanıcı kararı, 2026-12-21).
+    $sonuclu = []; $otoHafta = []; $onb = [];
+    foreach ($program as $x) if ($x['sonuc'] !== null) $sonuclu[$x['hafta']] = 1;
+    foreach ($program as $x) if (!isset($sonuclu[$x['hafta']]) && $x['hafta'] !== '' && hafta_sonu($x['hafta']) < $bugun) $otoHafta[$x['hafta']] = 1;
+    foreach (array_slice(array_map('strval', array_keys($otoHafta)), 0, 20) as $h) {
+        $pd = program_durumu($oid, $grup, $h, $odevler, $onb);
+        if (!$pd || !$pd['hedef']) continue;
+        foreach ($program as &$x) if ($x['id'] === $pd['id']) $x['oto'] = $pd['oto'];
+        unset($x);
+    }
     usort($kitap, function ($a, $b) { return strcmp($b['kontrol'] . $b['id'], $a['kontrol'] . $a['id']); });
     usort($online, function ($a, $b) { return strcmp($b['bitis'] . $b['id'], $a['bitis'] . $a['id']); });
     $hy = json_oku(havuz_yanit_yolu($oid), []);
