@@ -407,7 +407,7 @@ switch ($g['islem'] ?? '') {
         $e = $g['icerik'] ?? null;
         if (!is_array($e) || !in_array((int)($e['sinif'] ?? 0), [3, 4, 5, 6, 7, 8], true) || yazi($e['ders'] ?? '', 60) === '' || yazi($e['unite'] ?? '', 120) === ''
             || !is_array($e['istasyonlar'] ?? null) || !$e['istasyonlar']) hatali('Etkinlik başlığı eksik (sınıf, ders, ünite, istasyonlar).');
-        $temiz = ['sinif' => (int)$e['sinif'], 'ders' => yazi($e['ders'], 60), 'unite' => yazi($e['unite'], 120), 'istasyonlar' => []];
+        $temiz = ['sinif' => (int)$e['sinif'], 'ders' => yazi($e['ders'], 60), 'unite' => yazi($e['unite'], 120)] + (($e['grup'] ?? '') === 'proje' ? ['grup' => 'proje'] : []) + ['istasyonlar' => []];
         $sidler = [];
         foreach ($e['istasyonlar'] as $si => $st) {
             $sid = (string)($st['id'] ?? '');
@@ -415,6 +415,7 @@ switch ($g['islem'] ?? '') {
                 hatali('İstasyon hatalı: ' . ($si + 1));
             $sidler[$sid] = 1;
             $ts = ['id' => $sid, 'ad' => yazi($st['ad'], 80), 'ikon' => yazi($st['ikon'] ?? '', 8), 'etkinlikler' => []];
+            if (preg_match('/^20\d\d-\d\d-\d\d$/', (string)($st['islenir'] ?? ''))) $ts['islenir'] = $st['islenir'];     // en geç işlenen konunun haftası (cuma)
             foreach ($st['etkinlikler'] as $ei => $x) {
                 $yer = $sid . ' / ' . ($ei + 1) . '. etkinlik';
                 $tur = $x['tur'] ?? '';
@@ -526,6 +527,7 @@ switch ($g['islem'] ?? '') {
                 $nolar[$no] = 1;
                 $t = ['no' => $no, 'tur' => $s['tur'], 'kazanim' => yazi($s['kazanim'] ?? '', 200), 'metin' => $guvenli($s['metin'] ?? ''), 'kok' => $guvenli($s['kok']), 'sec' => array_map($guvenli, $sec), 'dogru' => $d, 'cozum' => $guvenli($s['cozum'])];
                 if ((int)($s['puan'] ?? 1) === 2) $t['puan'] = 2;          // bağlam temelli X soru: ilk denemede doğrusu 2 doğru sayılır (2026-12-04)
+                if (preg_match('/^20\d\d-\d\d-\d\d$/', (string)($s['islenir'] ?? ''))) $t['islenir'] = $s['islenir'];   // konunun okulda ilk işlendiği haftanın cuması (yıllık plan); yalnız varsa yazılır, onay özetleri değişmesin (2026-12-21)
                 if (trim((string)($s['ipucu'] ?? '')) !== '') $t['ipucu'] = $guvenli($s['ipucu']);   // düzeltmede gösterilir; onay özetine girmez (2026-12-06)
                 if (isset($s['gorsel'])) {         // SVG yalnız <img> içinde gösterilir (betik çalışamaz); yine de dış bağlantı / betik kabul edilmez
                     $sv = (string)$s['gorsel'];
@@ -549,7 +551,8 @@ switch ($g['islem'] ?? '') {
             $konular[] = ['ad' => yazi($kn['ad'], 80), 'sorular' => $sl];
         }
         // seviye 'lgs': ayrı renkte "LGS Seviyesi" havuzu (zor, LGS tarzı sorular); yoksa olağan havuz
-        $sev = ($h['seviye'] ?? '') === 'lgs' ? ['seviye' => 'lgs'] : [];
+        $sev = in_array($h['seviye'] ?? '', ['lgs', 'proje'], true) ? ['seviye' => $h['seviye']] : [];     // 'proje': 4. sınıf "Proje ve Bursluluk" sekmesi (2026-12-20)
+        if ((($h['seviye'] ?? '') === 'proje') !== (bool)preg_match('/^\d-proje-/', $id)) hatali('Proje havuzunun kimliği "<sınıf>-proje-" ile başlamalı.');
         if (!json_yaz($k . '/havuz/' . $id . '.json', ['sinif' => $h['sinif'], 'ders' => yazi($h['ders'], 60), 'ad' => yazi($h['ad'], 80)] + $sev + ['konular' => $konular, 'zaman' => date('c')])) hatali('Yazılamadı.', 500);
         // kurum_onay: kurum kararıyla öğretmen onayı beklenmeden öğrenciye açılır (her havuzda); öğretmen sonradan "düzeltilecek" diyebilir
         if (!empty($g['kurum_onay'])) {

@@ -30,6 +30,11 @@
 
     const yukari = () => { if (alan.getBoundingClientRect().top < 0) alan.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 
+    // konunun okulda ilk işlendiği hafta (sunucu yalnız henüz işlenmemişse gönderir); c: cuma
+    const hafta = c => { const b = new Date(c + 'T12:00'), a = new Date(b); a.setDate(a.getDate() - 4);
+      const y = (d, o) => d.toLocaleDateString('tr-TR', o), g = { day: 'numeric' }, ga = { day: 'numeric', month: 'long' };
+      return `${y(a, a.getMonth() === b.getMonth() ? g : ga)}–${y(b, ga)}`; };
+
     function uniteCiz() {
       const dersler = {};
       liste.uniteler.forEach(u => (dersler[u.ders] = dersler[u.ders] || []).push(u));
@@ -58,7 +63,7 @@
             <span class="et-ikon">${esc(s.ikon || '📘')}</span>
             <span class="et-ist-yazi"><small>${i + 1}. istasyon</small><b>${esc(s.ad)}</b>
               <span class="et-cubuk"><i style="width:${s.toplam ? Math.round(s.cozulen / s.toplam * 100) : 0}%"></i></span>
-              <em>${s.cozulen ? `İlk oyunda %${yuzde} doğru` : `${s.toplam} etkinlik`}</em></span>
+              <em>${s.cozulen ? `İlk oyunda %${yuzde} doğru` : `${s.toplam} etkinlik`}</em>${s.islenir ? `<em class="et-erken">📅 İleri konu var: okulda en geç ${hafta(s.islenir)} haftasında işlenecek</em>` : ''}</span>
             <span class="et-ist-y">${s.yildiz ? '⭐' : '☆'}</span></button>`;
         }).join('')}</div>`;
       const g = alan.querySelector('[data-geri]'); if (g) g.onclick = uniteCiz;

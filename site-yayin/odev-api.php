@@ -81,7 +81,7 @@ if ($islem === 'oneri') {
     $hk = [];
     if ($sinif) foreach (havuz_idleri() as $hid) {
         [$h, $sl] = havuz_onayli($hid);
-        if (!$h || (int)$h['sinif'] !== $sinif || ($h['seviye'] ?? '') === 'lgs') continue;     // öneri olağan havuzdan; LGS Seviyesi öğrencinin kendi seçimi
+        if (!$h || (int)$h['sinif'] !== $sinif || in_array($h['seviye'] ?? '', ['lgs', 'proje'], true)) continue;     // öneri olağan havuzdan; LGS Seviyesi öğrencinin kendi seçimi
         foreach ($sl as $no => $s) {
             $kk = $h['ders'] . '|' . $s['konu'];
             if (!isset($hk[$kk])) $hk[$kk] = ['id' => $hid, 'toplam' => 0, 'yeni' => 0];
@@ -137,6 +137,7 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true
         $s = $r['s'];
         $v = ['id' => $r['h'], 'no' => $r['no'], 'tur' => $s['tur'], 'konu' => $s['konu'], 'kazanim' => $s['kazanim'] ?? '', 'metin' => $s['metin'] ?? '', 'kok' => $s['kok'], 'sec' => $s['sec']];
         foreach (['gorsel', 'galt', 'grafik', 'puan'] as $x) if (isset($s[$x])) $v[$x] = $s[$x];
+        if (islenmedi_mi($s)) $v['islenir'] = $s['islenir'];
         if (isset($s['resim'])) $v['resim'] = havuz_resim_veri($r['h'], $s);     // base64 JPEG (2026-12-15)
         return $v;
     };
@@ -147,9 +148,10 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true
         foreach ($kartlar as $c) {
             $lgs = $c['seviye'] === 'lgs'; $kon = [];
             foreach ($c['konular'] as $kn) {
-                $k = ['ad' => $kn['ad'], 'toplam' => 0, 'cozulen' => 0, 'dogru' => 0, 'yanlis' => 0, 'testler' => []];
+                $k = ['ad' => $kn['ad'], 'toplam' => 0, 'cozulen' => 0, 'dogru' => 0, 'yanlis' => 0, 'erken' => 0, 'testler' => []];
                 foreach (havuz_testleri($kn['refs'], $lgs) as $i => $t) {
-                    $tt = ['n' => $i + 1, 'soru' => count($t), 'cozulen' => 0, 'dogru' => 0];
+                    $tt = ['n' => $i + 1, 'soru' => count($t), 'cozulen' => 0, 'dogru' => 0, 'erken' => 0];
+                    foreach ($t as $r) if (islenmedi_mi($r['s']) && !$kayit($r)) { $tt['erken']++; $k['erken']++; }
                     foreach ($t as $r) { $y = $kayit($r); if ($y) { $tt['cozulen']++; $k['cozulen']++; if (empty($y['d'])) $k['yanlis']++; else { $tt['dogru']++; $k['dogru']++; } } }
                     $k['toplam'] += count($t); $k['testler'][] = $tt;
                 }
@@ -184,6 +186,8 @@ if (in_array($islem, ['havuz', 'havuz_set', 'havuz_bitir', 'havuz_duzelt'], true
                 if ($konu !== '' && $kn['ad'] !== $konu) continue;
                 foreach ($kn['refs'] as $r) { $y = $kayit($r); if ($mod === 'yeni' ? $y === null : ($y !== null && empty($y['d']))) $aday[] = $r; }
             }
+            // karışık test: konusu henüz işlenmemiş olabilecek sorular ancak ötekiler bitince gelir (ilk deneme hakkı boşa gitmesin)
+            if ($mod === 'yeni') { $hazir = array_values(array_filter($aday, function ($r) { return !islenmedi_mi($r['s']); })); if ($hazir) $aday = $hazir; }
             shuffle($aday); $aday = array_slice($aday, 0, 10);
         }
         tamam(['mod' => $mod, 'tekrar' => $tekrar, 'gun' => $gun, 'sorular' => array_map($ogrenci_soru, $aday)]);
@@ -320,7 +324,8 @@ if ($islem === 'liste') {
     $taniyor = (is_array($hy) && $hy) || in_array('yapildi', array_column($online, 'durum'), true);
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
     tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
-           'etkinlikVar' => (bool)array_filter(etkinlik_hepsi(), function ($e) use ($ogr) { return ogr_sinifi($ogr) && (int)($e['sinif'] ?? 0) === ogr_sinifi($ogr); }),
+           'etkinlikVar' => (bool)array_filter(etkinlik_hepsi(), function ($e) use ($ogr) { return ogr_sinifi($ogr) && (int)($e['sinif'] ?? 0) === ogr_sinifi($ogr) && ($e['grup'] ?? '') === ''; }),
+           'projeVar' => proje_var(ogr_sinifi($ogr)),
            'yaziliVar' => (bool)yazili_sinif(ogr_sinifi($ogr)),
            'yildiz' => ['kim' => substr(hash('sha256', 'obir-yildiz|' . $oid), 0, 12), 'tanit' => tanit_sayisi($oid, $taniyor), 'kalemler' => $yildiz]] + ders_ve_devam($oid, $grup));
 }
@@ -338,11 +343,13 @@ if (in_array($islem, ['etkinlik', 'etkinlik_ist', 'etkinlik_kontrol', 'etkinlik_
     $durum = function ($eid, $s) use (&$Y) {
         $r = $Y[$eid . ':' . $s['id']] ?? [];
         $m = (array)($r['m'] ?? []);
-        return ['id' => $s['id'], 'ad' => $s['ad'], 'ikon' => $s['ikon'] ?? '', 'toplam' => etkinlik_sayi($s), 'cozulen' => count($m), 'ilkDogru' => count(array_filter($m)), 'yildiz' => !empty($r['y'])];
+        return ['id' => $s['id'], 'ad' => $s['ad'], 'ikon' => $s['ikon'] ?? '', 'toplam' => etkinlik_sayi($s), 'cozulen' => count($m), 'ilkDogru' => count(array_filter($m)), 'yildiz' => !empty($r['y'])] + (islenmedi_mi($s) ? ['islenir' => $s['islenir']] : []);
     };
     if ($islem === 'etkinlik') {
         $l = [];
+        $gr = ($_POST['grup'] ?? '') === 'proje' ? 'proje' : '';      // Proje ve Bursluluk içeriği yalnız kendi sekmesinde
         foreach ($E as $eid => $e) {
+            if (($e['grup'] ?? '') !== $gr) continue;
             $ist = array_map(function ($s) use ($durum, $eid) { return $durum($eid, $s); }, $e['istasyonlar']);
             $l[] = ['id' => $eid, 'ders' => $e['ders'], 'unite' => $e['unite'], 'sinif' => (int)$e['sinif'], 'istasyonlar' => $ist,
                     'yildiz' => count(array_filter(array_column($ist, 'yildiz'))), 'yildizMax' => count($ist)];

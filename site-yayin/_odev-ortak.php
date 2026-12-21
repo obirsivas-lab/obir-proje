@@ -354,6 +354,8 @@ function havuz_idleri() {
     return $l;
 }
 // ipucu özete girmez: sonradan ipucu eklemek öğretmen onayını düşürmez
+// Konu okulda henüz işlenmemiş olabilir mi: soruda/istasyonda 'islenir' (yıllık planda ilk işlendiği haftanın cuması) geçene kadar evet; sonra işaret kendiliğinden kalkar (2026-12-21)
+function islenmedi_mi($s) { return isset($s['islenir']) && date('Y-m-d') <= $s['islenir']; }
 function havuz_ozet($s) { unset($s['ipucu']); return substr(hash('sha256', json_encode($s, JSON_UNESCAPED_UNICODE)), 0, 16); }
 // soru resmi (2026-12-15, MEB kitabındaki fotoğraflı/taranmış sorular): havuz-resim/<havuz>/<no>-<özet>.jpg (odev-yonetim havuz_resim).
 // Soruda yalnız resmin 16 haneli özeti durur; havuz dosyası her istekte okunduğu için resim içine gömülmez, yalnız açılan sorulara eklenir.
@@ -426,6 +428,13 @@ function etkinlik_hepsi() {
     }
     return $l;
 }
+// Proje ve Bursluluk sekmesi (2026-12-20): sınıfın onaylı proje havuzu (<sınıf>-proje-…) ya da grup 'proje' etkinliği var mı
+function proje_var($sinif) {
+    if (!$sinif) return false;
+    foreach (etkinlik_hepsi() as $e) if ((int)($e['sinif'] ?? 0) === (int)$sinif && ($e['grup'] ?? '') === 'proje') return true;
+    foreach (havuz_idleri() as $hid) if (strpos($hid, (int)$sinif . '-proje-') === 0 && havuz_onayli($hid)[1]) return true;
+    return false;
+}
 function etkinlik_istasyon(array $e, $sid) { foreach ($e['istasyonlar'] as $s) if ($s['id'] === $sid) return $s; return null; }
 function etkinlik_sayi(array $s) { $n = 0; foreach ($s['etkinlikler'] as $x) $n += count($x['m']); return $n; }
 // öğrenci görünümü (cevapsız; eşleştirmenin sağı ve sıralama adımları karışık) + cevap tablosu. etkinlik.js gorunum() ile aynı anahtarlar: "<etkinlik>.<madde>"
@@ -493,6 +502,13 @@ function havuz_kartlari($sinif) {
     foreach (havuz_idleri() as $hid) {
         [$h, $sl] = havuz_onayli($hid);
         if (!$h || (int)$h['sinif'] !== (int)$sinif || !$sl) continue;
+        // Proje ve Bursluluk (2026-12-20): her proje havuzu kendi kartı; olağan kartlarla birleşmez, ayrı sekmede gösterilir
+        if (($h['seviye'] ?? '') === 'proje') {
+            $c = ['id' => $hid, 'ad' => $h['ad'], 'ders' => $h['ders'], 'seviye' => 'proje', 'konular' => [], '_nor' => [$hid, $h['ad']], '_k' => []];
+            foreach ($sl as $no => $s) $c['_k'][$s['konu']][] = ['h' => $hid, 'd' => $h['ders'], 'no' => (string)$no, 's' => $s, 'l' => 0];
+            $k[$hid . '|proje'] = $c;
+            continue;
+        }
         $lgs = ($h['seviye'] ?? '') === 'lgs';
         foreach ($sl as $no => $s) {
             $dr = havuz_kart_dersi($h, $s, (int)$sinif); $par = $dr === 'Paragraf';
@@ -509,7 +525,7 @@ function havuz_kartlari($sinif) {
     }
     foreach ($k as &$c) {
         if (isset($c['_lgs'])) [$c['id'], $c['ad']] = $c['_lgs'];
-        else { $c['id'] = $c['_nor'][0] . ($c['seviye'] ? '-lgs' : ''); $c['ad'] = $c['_nor'][1] . ($c['seviye'] ? ' · LGS Seviyesi' : ''); }
+        elseif ($c['seviye'] !== 'proje') { $c['id'] = $c['_nor'][0] . ($c['seviye'] ? '-lgs' : ''); $c['ad'] = $c['_nor'][1] . ($c['seviye'] ? ' · LGS Seviyesi' : ''); }
         unset($c['_lgs'], $c['_nor']);
         foreach ($c['_k'] as $ad => $l) {
             usort($l, function ($a, $b) { return $a['l'] - $b['l']; });   // 'l' sırası yukarıda (usort kararlı)

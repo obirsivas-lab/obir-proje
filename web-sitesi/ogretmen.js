@@ -2345,7 +2345,7 @@
       if (!c.havuzlar.length) { ic().innerHTML = '<h2 class="bas">Soru Havuzu</h2><div class="bos">Havuz yok.</div>'; return; }
       // sınıf başlıkları altında, her ders tek kutuda (ana havuz + LGS Seviyesi yan yana)
       const sn = h => h.sinif || parseInt(h.ad, 10) || 0;
-      const etiket = h => { if (/-lgs$/.test(h.id) || /LGS/.test(h.ad)) return 'LGS Seviyesi'; const ek = h.id.split('-').slice(2).join(' '); return 'Ana havuz' + (ek ? ` (${ek})` : ''); };
+      const etiket = h => { if (/-lgs$/.test(h.id) || /LGS/.test(h.ad)) return 'LGS Seviyesi'; if (/^\d-proje-/.test(h.id)) return 'Proje ve Bursluluk'; const ek = h.id.split('-').slice(2).join(' '); return 'Ana havuz' + (ek ? ` (${ek})` : ''); };
       const siniflar = [...new Set(c.havuzlar.map(sn))].sort((a, b) => b - a);
       let f = hvFiltre.s, yb = hvFiltre.b;
       if (f !== 'hepsi' && !siniflar.includes(+f)) f = 'hepsi';

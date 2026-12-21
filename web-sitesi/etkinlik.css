@@ -111,3 +111,5 @@
   .et-es{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px}.et-es-k{font-size:13px;padding:8px}.et-es-k.sag{font-size:12.5px}
 }
 @media(prefers-reduced-motion:reduce){.et-kok *{animation:none!important;transition:none!important}}
+
+.et-ist-yazi em.et-erken{color:#8a4b00;font-weight:800;display:block;margin-top:3px}
