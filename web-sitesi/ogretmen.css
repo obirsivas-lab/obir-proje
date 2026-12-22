@@ -557,3 +557,13 @@ table.fin-t tr.fin-top td{font-weight:900;background:#faf9f5}
 .fin-sonuc button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:#fff;border:1px solid var(--cizgi);border-radius:12px;padding:10px 12px;min-height:46px;cursor:pointer}
 .fin-sonuc button:hover{border-color:#bdb8aa}.fin-sonuc small{color:var(--soluk);font-weight:700}
 @media print{.gruplar,.yazdir-gizle,.fin-yil{display:none!important}.fin-kartlar{grid-template-columns:repeat(3,1fr)}table.fin-t{font-size:11px}table.fin-t th,table.fin-t td{padding:5px 6px}h3.fin-b{break-after:avoid}}
+/* Tahsilat girişi (deneme dönemi: K12net'e de girilir) */
+.fin-y{color:#14724c;font-weight:900}
+.fin-mak{font-weight:800;color:var(--mavi);text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+.fin-iptal{font:inherit;font-size:12.5px;font-weight:800;background:#fff;border:1px solid #f1cfc9;color:#a8352a;border-radius:8px;padding:3px 8px;cursor:pointer}
+.fin-es p{margin-top:6px}.fin-tamam{background:var(--yesil-soft);border-color:#a9d9bb;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.tf{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--cizgi)}
+.tf label{display:grid;gap:4px;font-weight:800;font-size:14px}
+.tf input,.tf select{font-size:16px;font-weight:700;padding:10px 12px;border:2px solid var(--cizgi);border-radius:12px;background:#fff;min-height:46px}
+.tf-s{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tf-o{font-size:14px;font-weight:700;line-height:1.55;background:#faf9f5;border-radius:12px;padding:10px 12px}.tf-o:empty{display:none}

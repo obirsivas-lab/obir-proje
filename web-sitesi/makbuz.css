@@ -1,0 +1,31 @@
+@page{size:A4;margin:12mm 13mm}
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",Arial,sans-serif;color:#1d1d20;font-size:10.5pt;line-height:1.4;margin:0;background:#e9e6de}
+.sayfa{background:#fff;width:210mm;min-height:297mm;margin:10mm auto;padding:12mm 13mm;position:relative;box-shadow:0 2px 12px rgba(0,0,0,.15)}
+@media print{body{background:#fff}.sayfa{margin:0;box-shadow:none;width:auto;min-height:auto;padding:0;page-break-after:always}.sayfa:last-child{page-break-after:auto}.ekran{display:none}}
+.ust{display:flex;align-items:center;justify-content:space-between;border-bottom:2.5px solid #1d1d20;padding-bottom:6px;margin-bottom:10px}
+.ust img{height:15mm}
+.ust .kurum{text-align:right;font-size:8.5pt;color:#444;line-height:1.35}
+.ust .kurum b{display:block;font-size:9.5pt;color:#1d1d20}
+h1{font-size:15pt;margin:4px 0 2px;letter-spacing:.3px}
+h2{font-size:10.5pt;margin:12px 0 5px;padding:3px 6px;background:#f4f1e8;border-left:4px solid #f5c400}
+table{width:100%;border-collapse:collapse;font-size:9.5pt}
+th,td{border:1px solid #bdb9ad;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#f4f1e8;font-weight:700}
+td.t,th.t{text-align:right;white-space:nowrap}
+tr.top td{font-weight:800;background:#faf8f2}
+.bilgi td:nth-child(odd){width:18%;color:#555;background:#faf8f2;font-weight:600}
+.ikili{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kucuk{font-size:8.5pt;color:#555}
+.imza{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px}
+.imza div{border-top:1px solid #1d1d20;padding-top:4px;text-align:center;font-size:9pt;min-height:22mm}
+.paraf{position:absolute;bottom:7mm;left:13mm;right:13mm;display:flex;justify-content:space-between;font-size:8pt;color:#666;border-top:1px dashed #bbb;padding-top:3px}
+@media print{.paraf{position:fixed;bottom:0;left:0;right:0}}
+ol.madde{padding-left:16px;margin:4px 0}ol.madde li{margin-bottom:4px;text-align:justify}
+.ornek{position:absolute;top:4mm;right:13mm;font-size:8pt;font-weight:800;color:#c0392b;border:1.5px solid #c0392b;padding:1px 6px;border-radius:4px}
+.ekran{max-width:210mm;margin:8mm auto 0;font-size:10pt;background:#fff7d6;border:1px solid #e6cf72;padding:8px 12px;border-radius:8px}
+.tutar-yazi{border:1.5px solid #1d1d20;padding:6px 8px;margin:8px 0;font-weight:700}
+.sayfa.yarim{min-height:auto}
+.iptal-damga{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:46pt;font-weight:900;color:rgba(192,57,43,.28);border:6px solid rgba(192,57,43,.28);padding:4px 24px;border-radius:12px}
+.ekran button{font:inherit;font-weight:700;background:#1d1d20;color:#f6d70c;border:0;border-radius:8px;padding:7px 14px;margin-left:8px;cursor:pointer}
+.hata{max-width:210mm;margin:30mm auto;font-size:13pt;text-align:center}
