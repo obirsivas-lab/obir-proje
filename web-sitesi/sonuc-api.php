@@ -69,12 +69,18 @@ if (!is_array($veri) || empty($veri['tuz']) || !isset($veri['ogrenciler'])) {
     cevap(['ok' => false, 'mesaj' => 'Sonuç portalı şu an güncelleniyor. Lütfen biraz sonra tekrar deneyin.'], 503);
 }
 
+require_once __DIR__ . '/_portal-kayit.php';
+$veri = pk_portal_duzenle($veri);                    // yönetim panelinden yeni kayıt (kayıt şartı aşağıda, pk_erisim_var)
 $anahtar = hash('sha256', $veri['tuz'] . '|' . $tc . '|' . $dt);
+if (!isset($veri['ogrenciler'][$anahtar]) && pk_kayit_tuz() !== '') $anahtar = hash('sha256', pk_kayit_tuz() . '|' . $tc . '|' . $dt);
 if (!isset($veri['ogrenciler'][$anahtar])) {
     usleep(400000); // deneme hızını yavaşlat
     $kalan = hata_say($iz, $hatalar);
     $ek = $kalan > 0 ? " ($kalan deneme hakkınız kaldı.)" : '';
     cevap(['ok' => false, 'mesaj' => 'Bu bilgilerle kayıtlı öğrenci bulunamadı. T.C. kimlik numarasını ve doğum tarihini kontrol edin.' . $ek], 404);
+}
+if (!pk_erisim_var($veri['ogrenciler'][$anahtar], $veri['olusturma'] ?? '')) {
+    cevap(['ok' => false, 'mesaj' => 'Bu eğitim yılı için kaydınız görünmüyor. Kayıt yenileme için kurumumuzla görüşün: 0533 229 80 58.'], 403);
 }
 @unlink($iz); // başarılı girişte sayaç sıfırlanır
 

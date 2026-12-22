@@ -344,7 +344,19 @@ switch ($g['islem'] ?? '') {
         if (is_file($hedef)) @copy($hedef, finans_klasor() . '/' . $yil . '-onceki.json');
         $v['yuklenme'] = date('c');
         if (!json_yaz($hedef, $v)) hatali('Yazılamadı (obir-finans).', 500);
+        fin_aktif_yaz($yil);                           // portal kayıt şartı önbelleği (_portal-kayit.php)
         cevap(['ok' => true, 'sozlesme' => count($v['sozlesmeler']), 'tahsilat' => count($v['tahsilatlar']), 'zaman' => $v['yuklenme']]);
+
+    case 'oid_anahtar_yaz':                // {anahtar: 64 hex} — portal-veri/kalici-anahtar.txt; yeni kayıtta öğrenci numarası (oid) sunucuda aynı üretilsin (kullanıcı onayı 2026-12-22)
+        $an = (string)($g['anahtar'] ?? '');
+        if (!preg_match('/^[a-f0-9]{64}$/', $an)) hatali('Geçersiz anahtar.');
+        $y = finans_klasor() . '/oid-anahtar.txt';
+        $eski = trim((string)@file_get_contents($y));
+        if ($eski !== '' && $eski !== $an) hatali('Sunucudaki anahtar farklı; değiştirilmedi.', 409);
+        if (!is_dir(finans_klasor()) && !@mkdir(finans_klasor(), 0700, true)) hatali('Klasör açılamadı.', 500);
+        if ($eski === '' && @file_put_contents($y, $an) !== 64) hatali('Yazılamadı.', 500);
+        @chmod($y, 0600);
+        cevap(['ok' => true, 'yeni' => $eski === '']);
 
     case 'personel_yaz':                   // öğretmen portalı kadrosu: {kisiler: {pid: {ad, gorev, foto, roller[], aktif}}} ; şifreler ayrı dosyadadır, etkilenmez
         $temizK = [];

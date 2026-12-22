@@ -6,6 +6,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_r
 date_default_timezone_set('Europe/Istanbul');
 require_once __DIR__ . '/_yarisma.php';
 require_once __DIR__ . '/_yazili.php';
+require_once __DIR__ . '/_portal-kayit.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
@@ -61,6 +62,7 @@ function tarih_mi($t) {
 function portal_verisi() {
     $v = json_oku(odev_kok() . '/obir-veri/portal.json', null);
     if (!is_array($v) || !is_array($v['ogrenciler'] ?? null)) return $v;
+    $v = pk_portal_duzenle($v);                          // panelden yeni kayıtlar (_portal-kayit.php); kayıt şartı yalnız öğrenci girişinde
     $gd = json_oku(odev_klasor() . '/grup.json', []);
     if ($gd) foreach ($v['ogrenciler'] as &$o) if (!empty($o['oid']) && isset($gd[$o['oid']])) $o['grup'] = $gd[$o['oid']];
     unset($o);
@@ -92,7 +94,7 @@ function oturum_ogrenci($t) {
         if (!hash_equals(hash_hmac('sha256', $m[1] . '|' . $m[2], $gizli), $m[3]) || (int)$m[2] < time()) cevap($yeniden, 403);
         $veri = portal_verisi();
         if (!is_array($veri) || !is_array($veri['ogrenciler'] ?? null)) cevap(['ok' => false, 'mesaj' => 'Portal şu an güncelleniyor. Lütfen biraz sonra tekrar deneyin.'], 503);
-        foreach ($veri['ogrenciler'] as $o) if (($o['oid'] ?? '') === $m[1]) return $o;
+        foreach ($veri['ogrenciler'] as $o) if (($o['oid'] ?? '') === $m[1]) { if (!pk_erisim_var($o, $veri['olusturma'] ?? '')) cevap($yeniden, 403); return $o; }
         cevap($yeniden, 403);                         // öğrenci listeden çıkarılmış
     }
     if (!preg_match('/^([a-f0-9]{64})\.(\d{10})\.([a-f0-9]{64})$/', $t, $m)) cevap($yeniden, 403);
@@ -100,7 +102,7 @@ function oturum_ogrenci($t) {
     $veri = portal_verisi();
     if (!is_array($veri) || empty($veri['tuz'])) cevap(['ok' => false, 'mesaj' => 'Portal şu an güncelleniyor. Lütfen biraz sonra tekrar deneyin.'], 503);
     $beklenen = hash_hmac('sha256', $m[1] . '|' . $m[2], $veri['tuz'] . '|karne');
-    if (!hash_equals($beklenen, $m[3]) || !isset($veri['ogrenciler'][$m[1]])) cevap($yeniden, 403);
+    if (!hash_equals($beklenen, $m[3]) || !isset($veri['ogrenciler'][$m[1]]) || !pk_erisim_var($veri['ogrenciler'][$m[1]], $veri['olusturma'] ?? '')) cevap($yeniden, 403);
     return $veri['ogrenciler'][$m[1]];
 }
 

@@ -20,6 +20,7 @@ if ($yetki === '') pdur('Bu bölüme erişiminiz yok.', 403);
 const FINANS_ISLEM = [
     'durum' => 'giris', 'ogrenci_ara' => 'giris', 'ogrenci' => 'giris',
     'tahsilat_yaz' => 'giris', 'makbuz' => 'giris',
+    'kayit_hazirlik' => 'giris', 'kayit_kontrol' => 'giris', 'kayit_yaz' => 'giris', 'sozlesme' => 'giris',
     'ozet' => 'tam', 'geciken' => 'tam', 'hatirlatma_yaz' => 'tam', 'tahsilat_iptal' => 'tam', 'eslesme' => 'tam',
 ];
 if (!isset(FINANS_ISLEM[$islem])) pdur('Geçersiz istek.', 400);
@@ -28,14 +29,34 @@ if (FINANS_ISLEM[$islem] === 'tam' && $yetki !== 'tam') pdur('Bu bölüme erişi
 // yüklü eğitim yılları, yeniden eskiye ("2026-2027" ...)
 function fin_yillar() {
     $l = [];
-    foreach (glob(finans_klasor() . '/*.json') ?: [] as $y) if (preg_match('/^(\d{4}-\d{4})\.json$/', basename($y), $m)) $l[] = $m[1];
+    foreach (glob(finans_klasor() . '/*.json') ?: [] as $y) if (preg_match('/^(\d{4}-\d{4})(-kayit)?\.json$/', basename($y), $m)) $l[$m[1]] = $m[1];
+    $l = array_values($l);
     rsort($l);
     return $l;
 }
 function fin_veri($yil) {
-    if (!in_array($yil, fin_yillar(), true)) pdur('Bu eğitim yılının verisi yok.', 404);
-    $v = json_oku(finans_klasor() . '/' . $yil . '.json', null);
+    if (!in_array($yil, fin_yillar(), true) && !in_array($yil, [pk_egitim_yili(), pk_egitim_yili(strtotime('+1 year'))], true)) pdur('Bu eğitim yılının verisi yok.', 404);
+    $yol = finans_klasor() . '/' . $yil . '.json';
+    $v = is_file($yol) ? json_oku($yol, null) : ['yil' => $yil, 'olusturma' => '', 'kaynak' => 'panel', 'kasalar' => FIN_KASA_AD, 'ogrenciler' => [], 'sozlesmeler' => [], 'tahsilatlar' => [], 'iadeler' => []];
     if (!is_array($v) || !is_array($v['sozlesmeler'] ?? null)) pdur('Finans verisi şu an okunamıyor.', 503);
+    return fin_kayit_birlestir($v, fin_kayit_oku($yil));
+}
+const FIN_KASA_AD = [['id' => 'nakit', 'ad' => 'Nakit Kasa'], ['id' => 'pos', 'ad' => 'POS / Kredi Kartı'], ['id' => 'iban-m', 'ad' => 'İBAN M'], ['id' => 'iban-b', 'ad' => 'İBAN B'], ['id' => 'iban-r', 'ad' => 'İBAN R']];
+function fin_kayit_oku($yil) {
+    $x = json_oku(fin_kayit_yol($yil), ['sonSoz' => 0, 'ogrenciler' => [], 'sozlesmeler' => []]);
+    if (!is_array($x)) pdur('Kayıtlar şu an okunamıyor.', 503);
+    return $x;
+}
+// Panelde açılan sözleşmeleri K12 aktarımına ekler. K12'ye de girilip aktarımda görünen (aynı öğrencinin, panel kaydından
+// en çok 7 gün önce ya da sonra açılmış aktif sözleşmesi) panel sözleşmesi gizlenir: esas K12 kaydıdır.
+function fin_kayit_birlestir(array $v, array $k) {
+    foreach ($k['ogrenciler'] ?? [] as $oid => $o) if (!isset($v['ogrenciler'][$oid])) $v['ogrenciler'][$oid] = $o;
+    foreach ($k['sozlesmeler'] ?? [] as $s) {
+        $k12 = false;
+        foreach ($v['sozlesmeler'] as $x) if (empty($x['panel']) && ($x['oid'] ?? '') === $s['oid'] && ($x['durum'] ?? '') === 'aktif' && $x['tarih'] >= date('Y-m-d', strtotime($s['tarih'] . ' -7 days'))) $k12 = true;
+        if (!$k12) $v['sozlesmeler'][] = $s;
+        else foreach ($v['sozlesmeler'] as $x) if (empty($x['panel']) && ($x['oid'] ?? '') === $s['oid'] && ($x['durum'] ?? '') === 'aktif' && $x['tarih'] >= date('Y-m-d', strtotime($s['tarih'] . ' -7 days'))) { $v['_esSoz'][$s['id']] = $x['id']; break; }
+    }
     return $v;
 }
 // Portalda alınan tahsilatlar (deneme dönemi: K12net'e de girilir). K12 aktarımı bu dosyayı ezmez: obir-finans/<yil>-giris.json
@@ -60,7 +81,14 @@ function fin_uygula(array $v, array $giris) {
         $bul = (($m['eslesmeYok'] ?? '') === ($v['olusturma'] ?? '-')) ? null : fin_esles($v, $m['oid'], $top, $m['tarih'], $kul);
         if ($bul !== null) { $kul[$bul] = $m['no']; $esl[$m['no']] = ['durum' => 'k12', 'k12' => $v['tahsilatlar'][$bul]['makbuz'] ?? '']; continue; }
         $esl[$m['no']] = ['durum' => ($akt && $m['tarih'] < $akt) ? 'eksik' : 'bekliyor'];
-        foreach ($m['dagilim'] as $d) {
+        $dg = $m['dagilim'];
+        foreach ($dg as $di => $d) if (!isset($szI[$d['soz']]) && isset($v['_esSoz'][$d['soz']], $szI[$v['_esSoz'][$d['soz']]])) {
+            // panel sözleşmesi K12'deki eşiyle değişti: tutar K12 sözleşmesine vadesi en eski taksitten dağıtılır
+            [$yeni] = fin_dagit($v['sozlesmeler'][$szI[$v['_esSoz'][$d['soz']]]], $d['tutar']);
+            unset($dg[$di]);
+            foreach ($yeni as $x) $dg[] = ['soz' => $x['soz'], 'taksitNo' => $x['taksitNo'], 'tutar' => $x['tutar']];
+        }
+        foreach ($dg as $d) {
             if (!isset($szI[$d['soz']])) continue;
             $s = &$v['sozlesmeler'][$szI[$d['soz']]];
             foreach ($s['taksitler'] as &$tk) if ((int)$tk['no'] === (int)$d['taksitNo']) { $tk['odenen'] = round($tk['odenen'] + $d['tutar'], 2); $tk['kalan'] = round($tk['kalan'] - $d['tutar'], 2); }
@@ -126,7 +154,161 @@ function fin_geciken(array $s, $bugun) {
 }
 
 // Türkçe küçük harf (mbstring gerekmez): İ→i, I→ı
+function fin_buyuk($s) { return strtoupper(strtr($s, ['i' => 'İ', 'ı' => 'I', 'ş' => 'Ş', 'ğ' => 'Ğ', 'ü' => 'Ü', 'ö' => 'Ö', 'ç' => 'Ç'])); }
 function fin_kucuk($s) { return strtolower(strtr($s, ['İ' => 'i', 'I' => 'ı', 'Ş' => 'ş', 'Ğ' => 'ğ', 'Ü' => 'ü', 'Ö' => 'ö', 'Ç' => 'ç'])); }
+if ($islem === 'kayit_hazirlik') {
+    $nolar = [0];
+    foreach (array_unique(array_merge($yillar, [pk_egitim_yili(), pk_egitim_yili(strtotime('+1 year'))])) as $y) {
+        $vv = $y === $yil ? $v : (in_array($y, $yillar, true) ? fin_veri($y) : ['ogrenciler' => []]);
+        foreach ($vv['ogrenciler'] as $o) $nolar[] = (int)($o['no'] ?? 0);
+    }
+    $kal = [];
+    foreach ($v['sozlesmeler'] as $s2) foreach ($s2['kalemler'] ?? [] as $k) {
+        $sv = $ogr[$s2['oid']]['sinif'] ?? '';
+        $kal[$k['ad']]['fiyat'][(string)$k['liste']] = ($kal[$k['ad']]['fiyat'][(string)$k['liste']] ?? 0) + 1;
+        $kal[$k['ad']]['sinif'][$sv] = true;
+    }
+    $kalL = [];
+    foreach ($kal as $ad => $x) { arsort($x['fiyat']); $kalL[] = ['ad' => $ad, 'liste' => (float)array_key_first($x['fiyat']), 'siniflar' => array_keys($x['sinif'])]; }
+    usort($kalL, fn($a, $b) => strcmp($a['ad'], $b['ad']));
+    $okul = [];
+    foreach ($ogr as $o) if (!empty($o['okul'])) $okul[$o['okul']] = ($okul[$o['okul']] ?? 0) + 1;
+    arsort($okul);
+    $gr = [];
+    foreach (ders_programi()['gruplar'] ?? [] as $k => $a) $gr[] = ['grup' => $k, 'ad' => $a];
+    cevap(['ok' => true, 'siradakiNo' => max($nolar) + 1, 'kalemler' => $kalL, 'okullar' => array_slice(array_keys($okul), 0, 80), 'gruplar' => $gr,
+        'kayitYillari' => [pk_egitim_yili(), pk_egitim_yili(strtotime('+1 year'))], 'anahtar' => (bool)preg_match('/^[a-f0-9]{64}$/', trim((string)@file_get_contents(finans_klasor() . '/oid-anahtar.txt')))] + $meta);
+}
+
+function fin_tc_gecerli($t) {
+    if (!preg_match('/^[1-9]\d{10}$/', $t)) return false;
+    $d = array_map('intval', str_split($t));
+    $o = (($d[0] + $d[2] + $d[4] + $d[6] + $d[8]) * 7 - ($d[1] + $d[3] + $d[5] + $d[7])) % 10;
+    return (($o % 10) + 10) % 10 === $d[9] && array_sum(array_slice($d, 0, 10)) % 10 === $d[10];
+}
+// T.C. ile öğrenciyi bulur (devam eden mi?). T.C. saklanmaz; yalnız oid'e çevrilir.
+function fin_tc_bul($tc, $yil, array $v) {
+    if (!fin_tc_gecerli($tc)) pdur('T.C. kimlik numarası geçerli değil.');
+    $oid = fin_oid($tc);
+    if ($oid === '') pdur('Öğrenci numarası anahtarı sunucuda yok; kayıt şu an yapılamaz.', 503);
+    $bilgi = $v['ogrenciler'][$oid] ?? null; $bYil = $bilgi ? $yil : '';
+    foreach (fin_yillar() as $y) if (!$bilgi && $y !== $yil) { $vv = fin_veri($y); $bilgi = $vv['ogrenciler'][$oid] ?? null; if ($bilgi) $bYil = $y; }
+    if ($bilgi) $bilgi['_yil'] = $bYil;
+    $portal = null;
+    foreach ((portal_verisi()['ogrenciler'] ?? []) as $o) if (($o['oid'] ?? '') === $oid) $portal = $o;
+    $buYil = false;
+    foreach ($v['sozlesmeler'] as $s) if (($s['oid'] ?? '') === $oid && ($s['durum'] ?? '') === 'aktif') $buYil = true;
+    return [$oid, $bilgi, $portal, $buYil];
+}
+
+if ($islem === 'kayit_kontrol') {
+    [$oid, $b, $p, $buYil] = fin_tc_bul(preg_replace('/\D/', '', (string)($g['tc'] ?? '')), $yil, $v);
+    $son = null;                                         // son sözleşmesi (yenilemede ücret ve ödeme biçimi önerisi)
+    foreach (fin_yillar() as $y) foreach (($y === $yil ? $v : fin_veri($y))['sozlesmeler'] as $s) if (($s['oid'] ?? '') === $oid && (!$son || $s['tarih'] > $son['tarih'])) $son = $s;
+    cevap(['ok' => true, 'mevcut' => (bool)($b || $p), 'buYil' => $buYil, 'bilgiYil' => $b['_yil'] ?? '', 'portalda' => (bool)$p,
+        'sonSozlesme' => $son ? ['yil' => $son['yil'] ?? '', 'kalemler' => array_map(fn($k) => ['ad' => $k['ad'], 'liste' => $k['liste'], 'indTutar' => $k['indTutar'] ?? 0], $son['kalemler'] ?? []), 'odemeBicimi' => $son['odemeBicimi'] ?? '', 'taksitSayisi' => $son['taksitSayisi'] ?? count($son['taksitler'] ?? [])] : null,
+        'ogrenci' => $b ? ['ad' => $b['ad'] ?? '', 'no' => $b['no'] ?? '', 'sinif' => $b['sinif'] ?? '', 'okul' => $b['okul'] ?? '', 'veliler' => array_map(fn($x) => ['ad' => $x['ad'] ?? '', 'yakinlik' => $x['yakinlik'] ?? '', 'wa' => $x['wa'] ?? ''], $b['veliler'] ?? [])]
+                  : ($p ? ['ad' => $p['ad'] ?? '', 'no' => '', 'sinif' => $p['sube'] ?? '', 'okul' => '', 'veliler' => []] : null),
+        'portalGrup' => $p['grup'] ?? ''] + $meta);
+}
+
+if ($islem === 'kayit_yaz') {
+    $istek = (string)($g['istek'] ?? '');
+    if (!preg_match('/^[a-z0-9]{8,40}$/', $istek)) pdur('Geçersiz istek.');
+    if (!in_array($yil, [pk_egitim_yili(), pk_egitim_yili(strtotime('+1 year'))], true)) pdur('Kayıt yalnız bu ya da gelecek eğitim yılına yapılır.');
+    $tc = preg_replace('/\D/', '', (string)($g['tc'] ?? ''));
+    $dg = (string)($g['dogum'] ?? '');
+    $dgVar = preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $dg, $dm) && checkdate((int)$dm[2], (int)$dm[1], (int)$dm[3]) && (int)$dm[3] >= 2005 && (int)$dm[3] <= (int)date('Y') - 5;
+    if ($dg !== '' && !$dgVar) pdur('Doğum tarihini GG.AA.YYYY biçiminde girin.');
+    $ad = fin_yazi($g['ad'] ?? '', 40); $soyad = fin_yazi($g['soyad'] ?? '', 40);
+    if ($ad === '' || $soyad === '') pdur('Öğrencinin adını ve soyadını yazın.');
+    $sinif = (string)($g['sinif'] ?? '');
+    if (!preg_match('/^0[4-8]$/', $sinif)) pdur('Sınıf seviyesini seçin.');
+    $grupAd = ders_programi()['gruplar'] ?? [];
+    $grup = (string)($g['grup'] ?? '');
+    if (!isset($grupAd[$grup])) pdur('Şubeyi (grubu) seçin.');
+    $vel = [];
+    foreach (is_array($g['veliler'] ?? null) ? $g['veliler'] : [] as $x) {
+        $va = fin_yazi($x['ad'] ?? '', 60); $tel = preg_replace('/\D/', '', (string)($x['tel'] ?? ''));
+        if ($va === '') continue;
+        if (preg_match('/^0?(5\d{9})$/', $tel, $tm)) $tel = '90' . $tm[1]; elseif (!preg_match('/^905\d{9}$/', $tel)) pdur('Veli cep telefonu 05xx xxx xx xx biçiminde olmalı.');
+        $vel[] = ['ad' => $va, 'yakinlik' => fin_yazi($x['yakinlik'] ?? '', 20), 'wa' => $tel];
+    }
+    if (!$vel || count($vel) > 3) pdur('En az bir veli yazın.');
+    $kal = []; $liste = 0; $ind = 0;
+    foreach (is_array($g['kalemler'] ?? null) ? $g['kalemler'] : [] as $x) {
+        $ka = fin_yazi($x['ad'] ?? '', 80); $l = round((float)($x['liste'] ?? 0), 2); $it = round((float)($x['indirim'] ?? 0), 2);
+        if ($ka === '' || $l < 0 || $l > 1000000 || $it < 0 || $it > $l) pdur('Ücret kalemi hatalı.');
+        $kal[] = ['tur' => 'ucret', 'ad' => $ka, 'liste' => $l, 'indOran' => $l > 0 ? round($it * 100 / $l, 2) : 0, 'indTutar' => $it, 'net' => round($l - $it, 2)];
+        $liste += $l; $ind += $it;
+    }
+    if (!$kal || count($kal) > 6) pdur('En az bir ücret kalemi girin.');
+    $net = round($liste - $ind, 2);
+    $ob = (string)($g['odemeBicimi'] ?? '');
+    if (!in_array($ob, ['pesin', 'kk_tek', 'kk_taksit', 'kurum'], true)) pdur('Ödeme biçimini seçin.');
+    $tk = []; $tTop = 0;
+    foreach (is_array($g['taksitler'] ?? null) ? $g['taksitler'] : [] as $i => $x) {
+        $vd = (string)($x['vade'] ?? ''); $tt = round((float)($x['tutar'] ?? 0), 2);
+        if (!tarih_mi($vd) || $tt < 0) pdur('Taksit satırı hatalı.');
+        $tk[] = ['no' => $i + 1, 'vade' => $vd, 'tutar' => $tt, 'kalem' => $kal[0]['ad'], 'odenen' => 0, 'kalan' => $tt];
+        $tTop += $tt;
+    }
+    if ($net > 0 && (!$tk || abs(round($tTop, 2) - $net) > 0.009)) pdur('Taksitlerin toplamı ödenecek tutara (' . number_format($net, 2, ',', '.') . ' TL) eşit olmalı.');
+    if ($ob !== 'kurum' && count($tk) > 1) pdur('Peşin ve kredi kartı ödemede tek ödeme satırı olur.');
+    if (count($tk) > 12) pdur('En çok 12 taksit.');
+    fin_tc_bul($tc, $yil, $v);                           // T.C. ve anahtar kilitten önce denetlenir
+    $kl = kilitle();
+    if (!$kl) pdur('Şu an kaydedilemiyor, tekrar deneyin.', 503);
+    $k = fin_kayit_oku($yil);
+    foreach ($k['sozlesmeler'] as $x) if (($x['istek'] ?? '') === $istek) { kilit_ac($kl); cevap(['ok' => true, 'soz' => $x['id'], 'tekrar' => true]); }
+    $vNow = fin_veri($yil);
+    [$oid, $b, $p, $buYil] = fin_tc_bul($tc, $yil, $vNow);
+    if ($buYil) { kilit_ac($kl); pdur('Bu öğrencinin ' . $yil . ' için aktif sözleşmesi zaten var.'); }
+    if (!$p && !$dgVar) { kilit_ac($kl); pdur('Öğrenci portalda yok: portal girişi için doğum tarihi gerekli.'); }
+    $no = $b['no'] ?? null;
+    if (!$no) {                                            // yeni öğrenci: en büyük numaranın bir fazlası (boşalan numara yeniden kullanılmaz)
+        $nolar = [0];
+        foreach (fin_yillar() as $y) foreach (fin_veri($y)['ogrenciler'] as $o) $nolar[] = (int)($o['no'] ?? 0);
+        foreach ($k['ogrenciler'] as $o) $nolar[] = (int)($o['no'] ?? 0);
+        $no = max($nolar) + 1;
+    }
+    $k['sonSoz'] = (int)($k['sonSoz'] ?? 0) + 1;
+    $sid = 'S' . substr($yil, 2, 2) . substr($yil, 7, 2) . '-' . str_pad((string)$k['sonSoz'], 4, '0', STR_PAD_LEFT);
+    $k['ogrenciler'][$oid] = ['no' => (int)$no, 'ad' => fin_buyuk($ad . ' ' . $soyad), 'sinif' => $sinif, 'sube' => $grupAd[$grup], 'grup' => $grup,
+        'okul' => fin_yazi($g['okul'] ?? '', 80), 'cinsiyet' => in_array($g['cinsiyet'] ?? '', ['Kız', 'Erkek'], true) ? $g['cinsiyet'] : '', 'veliler' => $vel,
+        'nereden' => fin_yazi($g['nereden'] ?? '', 60), 'kayitTarihi' => $bugun];
+    $k['sozlesmeler'][] = ['id' => $sid, 'yil' => $yil, 'oid' => $oid, 'tarih' => $bugun, 'durum' => 'aktif', 'panel' => true, 'istek' => $istek,
+        'odemeBicimi' => $ob, 'kalemler' => $kal, 'liste' => round($liste, 2), 'indirim' => round($ind, 2), 'net' => $net, 'iade' => 0, 'taksitler' => $tk, 'taksitSayisi' => count($tk),
+        'kalan' => $net, 'indirimAciklama' => fin_yazi($g['indirimAciklama'] ?? '', 120), 'aciklama' => fin_yazi($g['aciklama'] ?? '', 300),
+        'yapan' => $ben['ad'] ?? $ben['pid'], 'zaman' => date('c'), 'devam' => (bool)($b || $p)];
+    if (is_file(fin_kayit_yol($yil))) @copy(fin_kayit_yol($yil), finans_klasor() . '/' . $yil . '-kayit-onceki.json');
+    if (!json_yaz(fin_kayit_yol($yil), $k)) { kilit_ac($kl); pdur('Kaydedilemedi. Tekrar deneyin.', 500); }
+    // portal: listede yoksa hemen açılır (giriş: T.C. + doğum tarihi; T.C. saklanmaz, yalnız özeti)
+    $portalDurum = $p ? 'zaten' : ($yil === pk_egitim_yili() ? 'acildi' : 'eylul');
+    $yy = json_oku(finans_klasor() . '/yeni-kayit.json', ['ogrenciler' => []]);
+    if (is_array($yy)) {
+        $tuz = fin_kayit_tuz_al();
+        if ($tuz !== '' && $dgVar) {
+            $anah = hash('sha256', $tuz . '|' . $tc . '|' . $dg);
+            if (!$p || isset($yy['ogrenciler'][$anah])) $yy['ogrenciler'][$anah] = ['ad' => $k['ogrenciler'][$oid]['ad'], 'sube' => ltrim($sinif, '0'), 'oid' => $oid, 'grup' => $grup, 'sonuclar' => [], 'yeniKayit' => $bugun, 'yil' => $yil];
+            if (!json_yaz(finans_klasor() . '/yeni-kayit.json', $yy)) $portalDurum = 'hata';
+        } elseif (!$p) $portalDurum = 'hata';
+    } else $portalDurum = 'hata';
+    fin_aktif_yaz($yil);
+    kilit_ac($kl);
+    cevap(['ok' => true, 'soz' => $sid, 'no' => (int)$no, 'oid' => $oid, 'portal' => $portalDurum, 'devam' => (bool)($b || $p)]);
+}
+
+if ($islem === 'sozlesme') {
+    $id = (string)($g['id'] ?? '');
+    $s = null; $kk = fin_kayit_oku($yil);
+    foreach (array_merge($kk['sozlesmeler'] ?? [], $v['sozlesmeler']) as $x) if (!$s && $x['id'] === $id) $s = $x;
+    if (!$s) pdur('Sözleşme bulunamadı.', 404);
+    $o = $kk['ogrenciler'][$s['oid']] ?? $ogr[$s['oid']] ?? [];
+    cevap(['ok' => true, 'sozlesme' => array_diff_key($s, ['istek' => 1]), 'ogrenci' => ['ad' => $o['ad'] ?? '', 'no' => $o['no'] ?? '', 'sinif' => $o['sinif'] ?? '', 'sube' => $o['sube'] ?? '', 'okul' => $o['okul'] ?? '',
+        'veliler' => array_map(fn($x) => ['ad' => $x['ad'] ?? '', 'yakinlik' => $x['yakinlik'] ?? '', 'wa' => $x['wa'] ?? ''], $o['veliler'] ?? [])]] + $meta);
+}
+
 if ($islem === 'ogrenci_ara') {
     $q = fin_kucuk(trim((string)($g['q'] ?? '')));
     if (!preg_match('/^.{2,}$/u', $q) && !ctype_digit($q)) cevap(['ok' => true, 'liste' => []] + $meta);
@@ -168,6 +350,7 @@ if ($islem === 'ogrenci') {
     cevap(['ok' => true, 'oid' => $oid, 'ogrenci' => ['ad' => $o['ad'] ?? '', 'no' => $o['no'] ?? '', 'sinif' => $o['sinif'] ?? '', 'sube' => $o['sube'] ?? '', 'okul' => $o['okul'] ?? '',
         'veliler' => array_map(fn($x) => ['ad' => $x['ad'] ?? '', 'yakinlik' => $x['yakinlik'] ?? '', 'wa' => $x['wa'] ?? ''], $o['veliler'] ?? [])],
         'sozlesmeler' => $szCevap, 'tahsilatlar' => $th, 'iadeler' => $iade, 'portal' => $pm,
+        'panelSoz' => array_values(array_map(fn($x) => ['id' => $x['id'], 'tarih' => $x['tarih']], array_filter(fin_kayit_oku($yil)['sozlesmeler'] ?? [], fn($x) => ($x['oid'] ?? '') === $oid))),
         'kasalar' => array_map(fn($k) => ['id' => $k, 'ad' => $kasaAd[$k] ?? $k], FIN_KASA)] + $meta);
 }
 
