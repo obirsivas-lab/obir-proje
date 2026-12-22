@@ -33,7 +33,7 @@
     document.title = `Sözleşme ${s.id} – ${o.ad}`;
     const UST = `<span class="ornek">DENEME</span><div class="ust"><img src="assets/obir-logo.svg" alt="Obir"><div class="kurum"><b>ÖZEL O BİR SOSYAL ETKİNLİK VE GELİŞİM MERKEZİ</b>Kardeşler Mah. Bağdat Cad. 51-48 Sk. No: 8A · Sivas<br>0533 229 80 58 · obirkurs.com.tr</div></div>`;
     const PARAF = n => `<div class="paraf"><span>Sözleşme No ${esc(s.id)} · Sayfa ${n} / 3</span><span>Veli paraf: ________</span></div>`;
-    const kdvO = k => k.kdv != null ? +k.kdv : 10, khK = k => Math.round(k.net / (1 + kdvO(k) / 100) * 100) / 100;   // fiyat KDV dahil; oran kalemde (yaz kursu %0)
+    const kdvO = k => k.kdv != null ? +k.kdv : 10, khK = k => Math.round(k.net / (1 + kdvO(k) / 100) * 100) / 100;   // fiyat KDV dahil; oran kalemde (varsayılan %10, yaz kursu dahil)
     const khTop = s.kalemler.reduce((a, k) => a + khK(k), 0), kh = x => x === s.net ? khTop : x;
     const pes = s.odemeBicimi === 'kurum' && tk.length > 1 && tk[0].tutar !== tk[1].tutar ? tk[0] : null, tks = pes ? tk.slice(1) : tk;
     kok.innerHTML = `<div class="ekran"><b>Deneme dönemi:</b> portal sözleşmesi. Düzen, MEB'in öğrenci kayıt sözleşmesi örneğine (K12 kayıt zarfı) göre hazırlandı; hukuki metin avukata okutulana kadar TASLAK'tır ve deneme döneminde esas kayıt K12net'tedir. T.C., doğum tarihi, adres, meslek ve e-posta elle doldurulur. <button type="button" id="yz">Yazdır / PDF</button></div>

@@ -169,15 +169,15 @@ function fin_program_tahmin($ad) {
     if (strpos($a, 'dönem') !== false || strpos($a, 'lgs') !== false || strpos($a, 'genel') !== false) return 'genel';
     return 'diger';
 }
-// K12'deki 6 kalemden (2026-12-22) sınıf bazlı başlangıç tarifesi; gelecek yıllar "taslak" (fiyat güncellenmedi)
+// K12'deki 6 kalemden (2026-12-22) sınıf bazlı başlangıç tarifesi; KDV her kalemde %10, yaz kursu dahil (kullanıcı 2026-12-22); gelecek yıllar "taslak" (fiyat güncellenmedi)
 function fin_ucret_varsayilan($yil, $taslak) {
     $l = [];
     foreach (['05', '06', '07'] as $sv) $l[] = ['program' => 'genel', 'sinif' => $sv, 'ad' => (int)$sv . '. SINIF GENEL PROGRAM KURS BEDELİ', 'fiyat' => 85000, 'kdv' => 10];
     $l[] = ['program' => 'genel', 'sinif' => '08', 'ad' => '8. SINIF LGS HAZIRLIK KURS BEDELİ', 'fiyat' => 95000, 'kdv' => 10];
     foreach (['05', '06', '07'] as $sv) $l[] = ['program' => 'kulup', 'sinif' => $sv, 'ad' => (int)$sv . '. SINIF MATEMATİK KULÜBÜ KURS BEDELİ', 'fiyat' => 60000, 'kdv' => 10];
     $l[] = ['program' => 'odev', 'sinif' => 'hepsi', 'ad' => 'ÖDEV YARDIMI KURS BEDELİ', 'fiyat' => 95000, 'kdv' => 10];
-    $l[] = ['program' => 'yaz', 'sinif' => 'hepsi', 'ad' => $yil . ' YAZ KURSU BEDELİ', 'fiyat' => 15000, 'kdv' => 0];
-    $l[] = ['program' => 'yaz-erken', 'sinif' => 'hepsi', 'ad' => $yil . ' YAZ KURSU ERKEN KAYIT BEDELİ', 'fiyat' => 7500, 'kdv' => 0];
+    $l[] = ['program' => 'yaz', 'sinif' => 'hepsi', 'ad' => $yil . ' YAZ KURSU BEDELİ', 'fiyat' => 15000, 'kdv' => 10];
+    $l[] = ['program' => 'yaz-erken', 'sinif' => 'hepsi', 'ad' => $yil . ' YAZ KURSU ERKEN KAYIT BEDELİ', 'fiyat' => 7500, 'kdv' => 10];
     foreach ($l as $i => &$k) { $k['id'] = 'k' . ($i + 1); $k['aktif'] = true; }
     return ['taslak' => $taslak, 'guncelleme' => '', 'kalemler' => $l];
 }
