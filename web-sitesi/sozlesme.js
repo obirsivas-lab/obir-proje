@@ -43,7 +43,7 @@
   <h2>1. Kurum Bilgileri</h2>
   <table class="bilgi"><tr><td>Kurumun Adı</td><td colspan="3">Özel O Bir Sosyal Etkinlik ve Gelişim Merkezi</td></tr>
     <tr><td>Adresi</td><td>Kardeşler Mah. Bağdat Cad. 51-48 Sk. No: 8A · Sivas</td><td>Telefon</td><td>0533 229 80 58</td></tr>
-    <tr><td>Kurum Açma İzni</td><td>Sayı: E-64874322-410.03-110129837</td><td>Kurum Kodu</td><td>99927770</td></tr>
+    <tr><td>Kurum Açma İzni</td><td>12.07.2024 tarihli, E-64874322-410.03-110129837 sayılı</td><td>Kurum Kodu</td><td>99927770</td></tr>
     <tr><td>İş Yeri Açma ve Çalışma Ruhsatı</td><td colspan="3">Sivas Valiliği Makamının 12.07.2024 tarihli ve E-64874322-410.03-110131001 sayılı ruhsatı</td></tr></table>
   <h2>2. Öğrenci Bilgileri</h2>
   <table class="bilgi"><tr><td>Adı Soyadı</td><td>${esc(o.ad)}</td><td>T.C. Kimlik No</td><td>${BOS}</td></tr>
