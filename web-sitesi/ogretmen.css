@@ -534,3 +534,26 @@ button.oz-h{min-height:40px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(0
 .oz-v.orta{background:#fff6dc;border-color:#f0d58a;color:#7a5500}
 .oz-v.iyi{background:#e6f5ec;border-color:#a9d9bb;color:#1f7a45}
 @media print{.oz-vs{display:none}}
+/* Finans (yonetim.html) — deneme dönemi, yalnız okuma (2026-12-22) */
+.fin-ust{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.fin-ust h2.bas{margin-bottom:8px}
+.fin-yil{margin-bottom:10px}
+.fin-bant{background:var(--sari-soft);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;color:#5a4d00;margin-bottom:14px;line-height:1.45}
+.fin-eski{background:var(--kirmizi-soft);color:#8a2a20;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:800;margin:-6px 0 14px;line-height:1.45}
+.fin-kartlar{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px}
+.fin-k{background:#fff;border:1px solid var(--cizgi);border-radius:14px;padding:12px 14px}
+.fin-k small{display:block;font-size:12.5px;font-weight:800;color:var(--soluk)}.fin-k b{display:block;font-size:19px;font-weight:900;margin-top:3px;letter-spacing:-.2px}.fin-k span{display:block;font-size:12.5px;font-weight:700;color:var(--soluk);margin-top:2px}
+.fin-k.iyi b{color:#14724c}.fin-k.kotu{background:#fdf3f1;border-color:#f1cfc9}.fin-k.kotu b{color:#a8352a}
+h3.fin-b{font-size:16px;font-weight:900;margin:16px 0 8px}
+table.fin-t td{text-align:right;white-space:nowrap}table.fin-t td:first-child{text-align:left}table.fin-t th{text-align:right}table.fin-t th:first-child{text-align:left}
+table.fin-t tr.fin-top td{font-weight:900;background:#faf9f5}
+.fin-iki{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 16px}
+.fin-s{color:#55555d;font-size:12.5px}.fin-r{color:#a8352a;font-weight:900}
+.fin-ozet-s,.fin-not{font-weight:700;color:#55555d;margin-bottom:12px}
+.fin-g-ust{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.fin-g-ust small{color:var(--soluk);font-weight:700}
+.fin-tutar{font-size:18px;font-weight:900;white-space:nowrap}.fin-g .fin-tutar{color:#a8352a}
+.fin-g p{margin-top:8px}.fin-g .fin-hat{margin-top:8px}
+.fin-ara{width:100%;font-size:16px;font-weight:700;padding:12px 14px;border:2px solid var(--cizgi);border-radius:13px;background:#fff;margin-bottom:10px}
+.fin-sonuc{display:grid;gap:6px;margin-bottom:12px}
+.fin-sonuc button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:#fff;border:1px solid var(--cizgi);border-radius:12px;padding:10px 12px;min-height:46px;cursor:pointer}
+.fin-sonuc button:hover{border-color:#bdb8aa}.fin-sonuc small{color:var(--soluk);font-weight:700}
+@media print{.gruplar,.yazdir-gizle,.fin-yil{display:none!important}.fin-kartlar{grid-template-columns:repeat(3,1fr)}table.fin-t{font-size:11px}table.fin-t th,table.fin-t td{padding:5px 6px}h3.fin-b{break-after:avoid}}

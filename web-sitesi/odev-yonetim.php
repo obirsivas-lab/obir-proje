@@ -4,6 +4,7 @@
 // Anahtar hiçbir zaman ağdan geçmez; eski istek yeniden gönderilemez (zaman + tek kullanımlık sayı).
 require __DIR__ . '/_personel-ortak.php';
 require_once __DIR__ . '/_yarisma.php';
+require_once __DIR__ . '/_finans-ortak.php';
 
 function ret($kod = 403) { usleep(300000); cevap(['ok' => false, 'mesaj' => 'Yetkisiz istek.'], $kod); }
 function hatali($m, $kod = 400) { cevap(['ok' => false, 'mesaj' => $m], $kod); }
@@ -332,6 +333,18 @@ switch ($g['islem'] ?? '') {
         }
         foreach ($yazilacak as $yol => $y) if (!json_yaz($yol, $y)) hatali('Yazılamadı; tekrar gönderin.', 500);
         cevap(['ok' => true, 'islenen' => $adet]);
+
+    case 'finans_yaz':                     // {yil: "2026-2027", veri: {...}} ; portal-araclari/finans_yukle.py. T.C./adres gelmez. Önceki dosya -onceki olarak saklanır (2026-12-22)
+        $yil = (string)($g['yil'] ?? '');
+        $v = $g['veri'] ?? null;
+        if (!preg_match('/^(\d{4})-(\d{4})$/', $yil, $ym) || (int)$ym[2] !== (int)$ym[1] + 1) hatali('Geçersiz eğitim yılı.');
+        if (!is_array($v) || ($v['yil'] ?? '') !== $yil || !is_array($v['sozlesmeler'] ?? null) || !is_array($v['ogrenciler'] ?? null) || !is_array($v['tahsilatlar'] ?? null)) hatali('Finans verisi eksik.');
+        if (preg_match('/(?<![0-9a-f])[1-9]\d{10}(?![0-9a-f])/', json_encode($v))) hatali('Veride T.C. kimlik numarası var; yazılmadı.');
+        $hedef = finans_klasor() . '/' . $yil . '.json';
+        if (is_file($hedef)) @copy($hedef, finans_klasor() . '/' . $yil . '-onceki.json');
+        $v['yuklenme'] = date('c');
+        if (!json_yaz($hedef, $v)) hatali('Yazılamadı (obir-finans).', 500);
+        cevap(['ok' => true, 'sozlesme' => count($v['sozlesmeler']), 'tahsilat' => count($v['tahsilatlar']), 'zaman' => $v['yuklenme']]);
 
     case 'personel_yaz':                   // öğretmen portalı kadrosu: {kisiler: {pid: {ad, gorev, foto, roller[], aktif}}} ; şifreler ayrı dosyadadır, etkilenmez
         $temizK = [];
