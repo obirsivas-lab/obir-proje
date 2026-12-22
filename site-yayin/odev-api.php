@@ -66,6 +66,13 @@ function ogr_sinifi($ogr) {
     $n = ($ogr['grup'] ?? '') !== '' ? grup_sinifi($ogr['grup']) : (int)($ogr['sube'] ?? 0);
     return $n >= 3 && $n <= 8 ? $n : 0;
 }
+// Grubu olmayan özel ders öğrencisi (Özel Dersler'de portal öğrencisine bağlı, dersi bitmemiş): ödev ekranı açılır,
+// sınıfına göre soru havuzu, Etkinlikler, Proje ve Bursluluk görünür; grup ödevi gelmez (kullanıcı kararı, 2026-12-22, Musab Ocak)
+function ozel_ders_ogrencisi($oid) {
+    $v = json_oku(odev_klasor() . '/ozel-ders.json', []);
+    foreach (is_array($v['ogr'] ?? null) ? $v['ogr'] : [] as $o) if (($o['oid'] ?? '') === $oid && empty($o['bitti'])) return true;
+    return false;
+}
 
 $islem = (string)($_POST['islem'] ?? 'liste');
 
@@ -323,7 +330,7 @@ if ($islem === 'liste') {
     $yildiz = ogrenci_yildizlari($oid, $grup, $odevler);     // _odev-ortak.php: yönetimin yıldız listesiyle aynı hesap
     $taniyor = (is_array($hy) && $hy) || in_array('yapildi', array_column($online, 'durum'), true);
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
-    tamam(['acik' => $grup !== '' || $kitap || $online || $program, 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program || (ogr_sinifi($ogr) && ozel_ders_ogrencisi($oid)), 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
            'etkinlikVar' => (bool)array_filter(etkinlik_hepsi(), function ($e) use ($ogr) { return ogr_sinifi($ogr) && (int)($e['sinif'] ?? 0) === ogr_sinifi($ogr) && ($e['grup'] ?? '') === ''; }),
            'projeVar' => proje_var(ogr_sinifi($ogr)),
            'yaziliVar' => (bool)yazili_sinif(ogr_sinifi($ogr)),
