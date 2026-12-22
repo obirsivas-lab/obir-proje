@@ -90,6 +90,7 @@
       try { finYetki = (await iste('durum', {}, 'finans-api.php')).yetki || ''; } catch (_) {}   // sunucu izin vermezse grup hiç çıkmaz
       if (finYetki === 'tam') s.push(['finans', 'Finans Özeti', 'finans'], ['geciken', 'Gecikmiş Ödemeler', 'finans']);
       if (finYetki) s.push(['tahsilat', 'Tahsilat', 'finans'], ['kayit', 'Yeni Kayıt', 'finans']);   // yeni kayıt Finans altında (karar 2026-12-22)
+      if (finYetki === 'tam') s.push(['ucret', 'Ücret Kalemleri', 'finans']);
     } else {
       s.push(['bugun', 'Bugün']);
       if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık']);
@@ -139,7 +140,7 @@
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   // ---- Yönetim paneli: üstte 6 grup, altta seçili grubun sekmeleri ----
@@ -179,6 +180,7 @@
       finYillar = [...new Set([...d.yillar, egitimYili(), egitimYili(1)])].sort().reverse();
       if (!finYil) finYil = egitimYili();
       if (bol === 'kayit') return await finKayit(g);
+      if (bol === 'ucret') return await finUcret(g);
       if (bol === 'ozet') return await finOzet(g);
       if (bol === 'geciken') return await finGeciken(g);
       return finTahsilat(g, d);
@@ -269,6 +271,30 @@
       } catch (x) { bildir(x.message, true); } finally { el('ksor').disabled = false; }
     };
   }
+  // Ücret Kalemleri (yalnız tam yetki): yıl + sınıf tarifesi; kayıt ekranında seçilir
+  async function finUcret(g) {
+    const h = await iste('kayit_hazirlik', {yil: finYil}, 'finans-api.php');
+    if (g !== gecerli) return;
+    const P = h.programlar, sinifS = v => `<select aria-label="Sınıf"><option value="hepsi"${v === 'hepsi' ? ' selected' : ''}>Sınıfsız (hepsi)</option>${SINIFLAR.map(x => `<option value="${x}"${x === v ? ' selected' : ''}>${+x}. sınıf</option>`).join('')}</select>`;
+    const satir = (k = {program: 'genel', sinif: 'hepsi', kdv: 10, aktif: true}) => `<tr data-id="${esc(k.id || '')}"><td><input value="${esc(k.ad || '')}" placeholder="Örn. 6. SINIF GENEL PROGRAM KURS BEDELİ" style="width:100%;min-width:330px"></td>
+      <td><select aria-label="Program">${Object.entries(P).map(([a, b]) => `<option value="${a}"${a === k.program ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></td><td>${sinifS(k.sinif)}</td>
+      <td><input inputmode="decimal" value="${k.fiyat != null ? k.fiyat : ''}" style="width:90px"></td><td><select aria-label="KDV">${[10, 0, 20, 1].map(x => `<option${x === k.kdv ? ' selected' : ''}>${x}</option>`).join('')}</select></td>
+      <td><input type="checkbox"${k.aktif ? ' checked' : ''} aria-label="Aktif"></td><td><button type="button" class="geri-link" data-sil>Sil</button></td></tr>`;
+    ic().innerHTML = `<h2 class="bas">Ücret Kalemleri · ${esc(finYil.replace('-', '–'))}</h2>${finBant({kayit: 1})}
+      ${h.tarife.taslak ? `<p class="fin-eski">${esc(finYil)} tarifesi henüz kaydedilmedi: kalemler K12'deki ${finYil === egitimYili() ? 'mevcut' : 'bu yılın'} fiyatlarıyla öneri olarak geldi. Fiyatları ve adları düzenleyip kaydedin.</p>` : `<p class="fin-s">Son güncelleme: ${esc(zamanAd(h.tarife.guncelleme))}${h.tarife.yapan ? ' · ' + esc(h.tarife.yapan) : ''}</p>`}
+      <p class="fin-s">Kayıt ekranında öğrencinin sınıfına ait kalemlerle sınıfsız kalemler listelenir. Yenilemede genel program, kulüp ve ödev yardımı üst sınıfın kalemiyle kendiliğinden gelir; yaz kursu gelmez. Fiyat değişikliği yalnız yeni kayıtları etkiler, açılmış sözleşmeler değişmez.</p>
+      <div class="kart"><div style="overflow-x:auto"><table class="fin-t" style="min-width:900px"><thead><tr><th>Kalem adı</th><th>Program</th><th>Sınıf</th><th>Fiyat (TL, KDV dahil)</th><th>KDV %</th><th>Aktif</th><th></th></tr></thead><tbody id="uct">${h.tarife.kalemler.map(satir).join('')}</tbody></table></div>
+      <div class="dugmeler"><button class="btn sade" id="uce">+ Kalem ekle</button><button class="btn sari" id="uck">Kaydet</button></div></div>`;
+    finYilBagla('ucret');
+    el('uce').onclick = () => el('uct').insertAdjacentHTML('beforeend', satir());
+    el('uct').onclick = e => { if (e.target.dataset.sil != null) e.target.closest('tr').remove(); };
+    el('uck').onclick = async () => {
+      const kalemler = [...el('uct').children].map(r => { const i = r.querySelectorAll('input, select'); return {id: r.dataset.id, ad: i[0].value.trim(), program: i[1].value, sinif: i[2].value, fiyat: tlSayi(i[3].value), kdv: +i[4].value, aktif: i[5].checked}; });
+      if (kalemler.some(k => !k.ad || !(k.fiyat >= 0))) return bildir('Her satırda ad ve fiyat olmalı.', true);
+      if (!await sor('Ücret kalemleri kaydedilsin mi?', `${finYil} için ${kalemler.length} kalem. Açılmış sözleşmeler değişmez.`, 'Kaydet')) return;
+      try { await iste('ucret_yaz', {yil: finYil, kalemler}, 'finans-api.php'); bildir('Kaydedildi.'); finansCiz('ucret'); } catch (x) { bildir(x.message, true); }
+    };
+  }
   function kayitForm(g, h, c, yil, tc) {
     const o = c.ogrenci || {}, yen = c.mevcut, son = c.sonSozlesme;
     const adP = String(o.ad || '').trim().split(/\s+/), soyad = adP.length > 1 ? adP.pop() : '', ad = adP.join(' ');
@@ -287,8 +313,11 @@
         <label>Cinsiyet<select id="kcin"><option value="">–</option><option>Kız</option><option>Erkek</option></select></label>
         ${yen ? '' : `<label>Bizi nereden duydu<input id="kner" maxlength="60" placeholder="Örn. arkadaş, Instagram"></label>`}
         <b>Veliler</b><div id="kvl">${(o.veliler && o.veliler.length ? o.veliler : [{}]).map(veliS).join('')}</div><button type="button" class="geri-link" id="kve">+ Veli ekle</button></div></details>
-      <div class="kart tf" id="kuc"><b>2. Ücret${son ? ` <span class="fin-s">(geçen kayıttan geldi: ${esc(son.yil)}; fiyatı güncelleyin)</span>` : ''}</b>
-        <div id="kkal">${(son && son.kalemler.length ? son.kalemler : [{}]).map(kalemS).join('')}</div><button type="button" class="geri-link" id="kke">+ Ücret kalemi ekle</button>
+      <div class="kart tf" id="kuc"><b>2. Ücret kalemleri <span class="fin-s">(${esc(yil)} tarifesi; birden çok seçilebilir)</span></b>
+        ${h.tarife.taslak ? `<p class="fin-eski">${esc(yil)} fiyatları henüz girilmedi; görünen fiyatlar geçen yılınki. ${finYetki === 'tam' ? 'Finans > Ücret Kalemleri ekranından güncelleyin.' : 'Fırat Bey\'e haber verin.'}</p>` : ''}
+        ${yen && son ? `<p class="fin-s">Geçen kayıt (${esc(son.yil)}): ${son.kalemler.map(k => esc(k.ad)).join(', ')}. Aynı programlar ${esc(yil)} tarifesinden, yeni sınıfın kalemiyle işaretlendi; indirim oranı korundu.</p>` : ''}
+        <div id="ktar"></div>
+        <div id="kkal"></div><button type="button" class="geri-link" id="kke">+ Tarifede olmayan kalem ekle</button>
         <label>İndirim nedeni<input id="kina" maxlength="120" placeholder="Örn. kardeş indirimi"></label>
         <b>3. Ödeme biçimi</b><select id="kob2">${Object.entries(OB_AD).map(([k, a]) => `<option value="${k}"${son && son.odemeBicimi === k ? ' selected' : ''}>${a}</option>`).join('')}</select>
         <div id="kpl"></div><div id="kto" class="tf-o"></div>
@@ -296,10 +325,31 @@
         <div class="dugmeler"><button class="btn sari" id="kkay">Kaydı oluştur</button></div></div>`;
     if (yen) setTimeout(() => el('kuc').scrollIntoView({behavior: 'smooth', block: 'start'}), 50);
     el('kve').onclick = () => { if (el('kvl').children.length < 3) el('kvl').insertAdjacentHTML('beforeend', veliS()); };
-    el('kke').onclick = () => { if (el('kkal').children.length < 6) el('kkal').insertAdjacentHTML('beforeend', kalemS()); };
-    const kalemler = () => [...el('kkal').children].map(r => { const [a, l, i] = r.querySelectorAll('input'); const L = tlSayi(l.value); const iv = i.value.trim(); const I = !iv ? 0 : /%/.test(iv) ? Math.round(L * tlSayi(iv.replace('%', '')) ) / 100 : tlSayi(iv); return {ad: a.value.trim(), liste: L, indirim: I, bos: !a.value.trim() && !l.value.trim()}; }).filter(x => !x.bos);
-    // kalem seçilince liste fiyatı (en sık kullanılan) gelir
-    el('kkal').onchange = e => { const r = e.target.closest('.kk'); if (!r || e.target !== r.querySelector('input')) return; const k = h.kalemler.find(x => x.ad === e.target.value); const l = r.querySelectorAll('input')[1]; if (k && !l.value) l.value = k.liste; ciz(); };
+    el('kke').onclick = () => { if (el('kkal').children.length < 4) el('kkal').insertAdjacentHTML('beforeend', kalemS()); };
+    // Tarife: seçilen sınıfın kalemleri + sınıfsız (hepsi) kalemler. Sınıf değişince işaretler programa göre yeni sınıfın kalemine geçer.
+    const tarife = h.tarife.kalemler.filter(k => k.aktif);
+    const indMetin = (k, liste) => k.indOran ? '%' + String(k.indOran).replace('.', ',') : k.indTutar ? String(k.indTutar) : '';
+    let isaret = {};   // program -> {indirim metni}
+    if (yen && son) for (const k of son.kalemler) if (['genel', 'kulup', 'odev'].includes(k.program)) isaret[k.program] = {ind: indMetin(k)};
+    const tarifeCiz = () => {
+      const sv = el('ksin').value;
+      const l = tarife.filter(k => k.sinif === 'hepsi' || k.sinif === sv);
+      el('ktar').innerHTML = !sv ? '<p class="fin-s">Kalemler için önce sınıf seviyesini seçin (1. bölüm).</p>' : !l.length ? '<p class="fin-s">Bu sınıf için tarifede kalem yok.</p>'
+        : l.map(k => { const s0 = isaret[k.program] && (k.sinif !== 'hepsi' || !l.some(x => x !== k && x.program === k.program && x.sinif === sv)); return `<div class="tf-s kt" data-id="${esc(k.id)}"><label style="flex:2"><input type="checkbox"${s0 ? ' checked' : ''}> ${esc(k.ad)}</label><input inputmode="decimal" aria-label="Liste fiyatı" value="${k.fiyat}"><input aria-label="İndirim" placeholder="İndirim (TL ya da %15)" value="${s0 ? esc(isaret[k.program].ind || '') : ''}"></div>`; }).join('');
+    };
+    el('ksin').addEventListener('change', () => {
+      // işaretli programları koru
+      const yeni = {};
+      el('ktar').querySelectorAll('.kt').forEach(r => { const k = tarife.find(x => x.id === r.dataset.id); if (k && r.querySelector('input[type=checkbox]').checked) yeni[k.program] = {ind: r.querySelectorAll('input')[2].value}; });
+      if (el('ktar').children.length) isaret = yeni;
+      tarifeCiz(); ciz();
+    });
+    const indHesap = (L, iv) => { iv = String(iv || '').trim(); return !iv ? 0 : /%/.test(iv) ? Math.round(L * tlSayi(iv.replace('%', ''))) / 100 : tlSayi(iv); };
+    const kalemler = () => [...el('ktar').querySelectorAll('.kt')].filter(r => r.querySelector('input[type=checkbox]').checked).map(r => { const k = tarife.find(x => x.id === r.dataset.id); const [, l, i] = r.querySelectorAll('input'); const L = tlSayi(l.value); return {ad: k.ad, program: k.program, kdv: k.kdv, liste: L, indirim: indHesap(L, i.value)}; })
+      .concat([...el('kkal').children].map(r => { const [a, l, i] = r.querySelectorAll('input'); const L = tlSayi(l.value); return {ad: a.value.trim(), program: '', kdv: 10, liste: L, indirim: indHesap(L, i.value), bos: !a.value.trim() && !l.value.trim()}; }).filter(x => !x.bos));
+    // eski kayıtta tarifeyle eşleşmeyen kalem (diğer) serbest satır olarak gelir
+    if (yen && son) for (const k of son.kalemler) if (!['genel', 'kulup', 'odev', 'yaz', 'yaz-erken'].includes(k.program)) el('kkal').insertAdjacentHTML('beforeend', kalemS(k));
+    tarifeCiz();
     let plan = [];
     const netH = () => { const k = kalemler(); return Math.round(k.reduce((a, x) => a + (x.liste || 0) - (x.indirim || 0), 0) * 100) / 100; };
     const planCiz = () => {
@@ -349,7 +399,7 @@
       const veliler = [...el('kvl').children].map(r => { const [a, y, t] = r.querySelectorAll('input'); return {ad: a.value.trim(), yakinlik: y.value.trim(), tel: t.value}; }).filter(x => x.ad);
       const v = {yil, tc, istek, ad: el('kad').value.trim(), soyad: el('ksoy').value.trim(), dogum: el('kdg') ? el('kdg').value.trim() : '', sinif: el('ksin').value, grup: el('kgr').value,
         okul: el('kok').value, cinsiyet: el('kcin').value, nereden: el('kner') ? el('kner').value : '', veliler,
-        kalemler: kalemler().map(x => ({ad: x.ad, liste: x.liste, indirim: x.indirim})), indirimAciklama: el('kina').value, odemeBicimi: el('kob2').value,
+        kalemler: kalemler().map(x => ({ad: x.ad, program: x.program, kdv: x.kdv, liste: x.liste, indirim: x.indirim})), indirimAciklama: el('kina').value, odemeBicimi: el('kob2').value,
         taksitler: plan.map(t => ({vade: t.vade, tutar: t.tutar})), aciklama: el('knot').value};
       const eksik = !v.ad || !v.soyad ? 'Öğrencinin adı ve soyadı' : !v.sinif ? 'Sınıf seviyesi' : !v.grup ? 'Şube / grup' : !veliler.length ? 'En az bir veli' : (el('kdg') && !/^\d{2}\.\d{2}\.\d{4}$/.test(v.dogum)) ? 'Doğum tarihi (GG.AA.YYYY)' : '';
       if (eksik) { el('kob').open = true; return bildir(eksik + ' eksik.', true); }

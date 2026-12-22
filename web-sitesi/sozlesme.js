@@ -33,7 +33,8 @@
     document.title = `Sözleşme ${s.id} – ${o.ad}`;
     const UST = `<span class="ornek">DENEME</span><div class="ust"><img src="assets/obir-logo.svg" alt="Obir"><div class="kurum"><b>ÖZEL O BİR SOSYAL ETKİNLİK VE GELİŞİM MERKEZİ</b>Kardeşler Mah. Bağdat Cad. 51-48 Sk. No: 8A · Sivas<br>0533 229 80 58 · obirkurs.com.tr</div></div>`;
     const PARAF = n => `<div class="paraf"><span>Sözleşme No ${esc(s.id)} · Sayfa ${n} / 3</span><span>Veli paraf: ________</span></div>`;
-    const KDV = 10, kh = x => Math.round(x / (1 + KDV / 100) * 100) / 100;   // K12 gibi: eğitim hizmeti %10 KDV dahil
+    const kdvO = k => k.kdv != null ? +k.kdv : 10, khK = k => Math.round(k.net / (1 + kdvO(k) / 100) * 100) / 100;   // fiyat KDV dahil; oran kalemde (yaz kursu %0)
+    const khTop = s.kalemler.reduce((a, k) => a + khK(k), 0), kh = x => x === s.net ? khTop : x;
     const pes = s.odemeBicimi === 'kurum' && tk.length > 1 && tk[0].tutar !== tk[1].tutar ? tk[0] : null, tks = pes ? tk.slice(1) : tk;
     kok.innerHTML = `<div class="ekran"><b>Deneme dönemi:</b> portal sözleşmesi. Düzen, MEB'in öğrenci kayıt sözleşmesi örneğine (K12 kayıt zarfı) göre hazırlandı; hukuki metin avukata okutulana kadar TASLAK'tır ve deneme döneminde esas kayıt K12net'tedir. T.C., doğum tarihi, adres, meslek ve e-posta elle doldurulur. <button type="button" id="yz">Yazdır / PDF</button></div>
 <div class="sayfa">${UST}
@@ -58,8 +59,8 @@
     <tr><td>Ev Adresi (tebligat)</td><td colspan="3" style="height:8mm">&nbsp;</td></tr>
     <tr><td>İş Adresi</td><td colspan="3" style="height:8mm">&nbsp;</td></tr></table>
   <h2>4. Ödeme Bilgileri</h2>
-  <table><tr><th>Ücret Kalemi</th><th class="t">Kurumun İlan Ettiği Ücret</th><th class="t">İndirim</th><th class="t">Öğrenci İçin Belirlenen</th><th class="t">KDV (%${KDV})</th><th class="t">KDV Hariç</th></tr>
-    ${s.kalemler.map(k => `<tr><td>${esc(k.ad)}</td><td class="t">${tl(k.liste)} ₺</td><td class="t">${k.indTutar ? (k.indOran ? '%' + String(k.indOran).replace('.', ',') + ' · ' : '') + tl(k.indTutar) + ' ₺' : '–'}</td><td class="t">${tl(k.net)} ₺</td><td class="t">${tl(k.net - kh(k.net))} ₺</td><td class="t">${tl(kh(k.net))} ₺</td></tr>`).join('')}
+  <table><tr><th>Ücret Kalemi</th><th class="t">Kurumun İlan Ettiği Ücret</th><th class="t">İndirim</th><th class="t">Öğrenci İçin Belirlenen</th><th class="t">KDV</th><th class="t">KDV Hariç</th></tr>
+    ${s.kalemler.map(k => `<tr><td>${esc(k.ad)}</td><td class="t">${tl(k.liste)} ₺</td><td class="t">${k.indTutar ? (k.indOran ? '%' + String(k.indOran).replace('.', ',') + ' · ' : '') + tl(k.indTutar) + ' ₺' : '–'}</td><td class="t">${tl(k.net)} ₺</td><td class="t">%${kdvO(k)} · ${tl(k.net - khK(k))} ₺</td><td class="t">${tl(khK(k))} ₺</td></tr>`).join('')}
     <tr class="top"><td>TOPLAM (KDV dahil)</td><td class="t">${tl(s.liste)} ₺</td><td class="t">${tl(s.indirim)} ₺</td><td class="t">${tl(s.net)} ₺</td><td class="t">${tl(s.net - kh(s.net))} ₺</td><td class="t">${tl(kh(s.net))} ₺</td></tr></table>
   <table class="bilgi" style="margin-top:6px"><tr><td>Ödeme Şekli</td><td>${esc(OB[s.odemeBicimi] || '')}</td><td>Peşinat</td><td>${pes ? tl(pes.tutar) + ' ₺ · ' + trh(pes.vade) : 'Yok'}</td></tr>
     <tr><td>Taksit Sayısı / Tutarı</td><td>${tks.length} × ${tks.length ? tl(tks[0].tutar) + ' ₺' : '–'}${tks.length > 1 && tks[tks.length - 1].tutar !== tks[0].tutar ? ' (son taksit ' + tl(tks[tks.length - 1].tutar) + ' ₺)' : ''}</td><td>Taksit Başlangıç – Bitiş</td><td>${tks.length ? trh(tks[0].vade) + ' – ' + trh(tks[tks.length - 1].vade) : ''}</td></tr>
