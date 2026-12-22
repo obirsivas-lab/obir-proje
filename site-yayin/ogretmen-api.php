@@ -1216,6 +1216,58 @@ if ($islem === 'havuz_hareket') {
     cevap(['ok' => true, 'bugun' => $bugun, 'siniflar' => $G]);
 }
 
+// ---------------- Proje ve Bursluluk takibi (yönetim, 2026-12-22) ----------------
+// 4. sınıf proje havuzları (<sınıf>-proje-…) + grup 'proje' etkinlikleri: içerik (cevaplı) ve öğrenci öğrenci kim ne çözdü.
+// Havuzda yalnız ilk deneme sayılır (havuz-yanit); etkinlikte 'm' = istasyonun ilk oyunundaki ilk cevaplar, 'y' = yıldız günü.
+// etkinlik_takip (2026-12-22): aynı döküm, bütün sınıfların bütün etkinlikleri (havuz yok)
+if ($islem === 'proje_takip' || $islem === 'etkinlik_takip') {
+    $hepsi = $islem === 'etkinlik_takip';
+    if (!rol($ben, 'yonetim')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    $H = []; $sn = [];
+    foreach ($hepsi ? [] : havuz_idleri() as $id) {
+        if (!preg_match('/^(\d)-proje-/', $id, $m)) continue;
+        [$h, $l] = havuz_onayli($id); if (!$h) continue;
+        $H[$id] = ['id' => $id, 'ad' => $h['ad'], 'ders' => (string)($h['ders'] ?? ''), 'sinif' => (int)$m[1], 'soru' => count($l)]; $sn[(int)$m[1]] = 1;
+    }
+    $E = [];
+    foreach (etkinlik_hepsi() as $eid => $e) {
+        if (!$hepsi && ($e['grup'] ?? '') !== 'proje') continue;
+        $sn[(int)$e['sinif']] = 1;
+        $E[$eid] = ['id' => $eid, 'sinif' => (int)$e['sinif'], 'ders' => $e['ders'], 'unite' => $e['unite'], 'proje' => ($e['grup'] ?? '') === 'proje', 'istasyonlar' => array_map(function ($s) {
+            return ['id' => $s['id'], 'ad' => $s['ad'], 'ikon' => $s['ikon'] ?? '', 'islenir' => $s['islenir'] ?? '', 'madde' => etkinlik_sayi($s), 'etkinlikler' => $s['etkinlikler'], 'yapan' => 0, 'yildiz' => 0];
+        }, $e['istasyonlar'])];
+    }
+    $O = [];
+    foreach (portal_ogrenciler() as $o) {
+        $gr = (string)($o['grup'] ?? '');
+        if ($gr === '' || empty($o['oid']) || !isset($sn[grup_sinifi($gr)])) continue;
+        $x = ['ad' => $o['ad'], 'grup' => grup_adi($gr), 'sinif' => grup_sinifi($gr), 'cozulen' => 0, 'dogru' => 0, 'puan' => 0, 'son' => '', 'dersler' => [], 'istasyon' => 0, 'yildiz' => 0, 'etk' => []];
+        $hy = $hepsi ? [] : json_oku(havuz_yanit_yolu($o['oid']), []);
+        foreach (is_array($hy) ? $hy : [] as $an => $r) {
+            $hid = explode(':', (string)$an, 2)[0]; if (!isset($H[$hid])) continue;
+            $d = !empty($r['d']) ? 1 : 0; $t = substr((string)($r['z'] ?? ''), 0, 10);
+            $x['cozulen']++; $x['dogru'] += $d; $x['puan'] += $d * havuz_puan($r); if ($t > $x['son']) $x['son'] = $t;
+            $k = &$x['dersler'][$H[$hid]['ders']]; $k = $k ?? [0, 0]; $k[0]++; $k[1] += $d; unset($k);
+        }
+        $ey = json_oku(etkinlik_yanit_yolu($o['oid']), []);
+        foreach (is_array($ey) ? $ey : [] as $an => $r) {
+            [$eid, $sid] = explode(':', (string)$an) + ['', ''];
+            if (!isset($E[$eid]) || empty($r['m'])) continue;
+            foreach ($E[$eid]['istasyonlar'] as &$s) if ($s['id'] === $sid) {
+                $s['yapan']++; if (!empty($r['y'])) $s['yildiz']++;
+                $x['istasyon']++; if (!empty($r['y'])) $x['yildiz']++;
+                $x['etk'][] = ['ad' => $s['ad'], 'ders' => $E[$eid]['ders'], 'n' => count($r['m']), 'dogru' => array_sum(array_map('intval', $r['m'])), 'madde' => $s['madde'], 'y' => $r['y'] ?? ''];
+            }
+            unset($s);
+        }
+        $dl = []; foreach ($x['dersler'] as $dr => $k) $dl[] = ['ders' => $dr, 'cozulen' => $k[0], 'dogru' => $k[1]];
+        $x['dersler'] = $dl;
+        $O[] = $x;
+    }
+    usort($O, function ($a, $b) { return ($b['cozulen'] + $b['istasyon'] * 5) <=> ($a['cozulen'] + $a['istasyon'] * 5) ?: strcmp($a['ad'], $b['ad']); });
+    cevap(['ok' => true, 'bugun' => date('Y-m-d'), 'havuzlar' => array_values($H), 'etkinlikler' => array_values($E), 'ogrenciler' => $O]);
+}
+
 // ---------------- Obir Yıldız listesi (yönetim) ----------------
 // Her öğrencinin toplam yıldızı, öğrencinin kendi ekranındaki hesapla aynı (ogrenci_yildizlari). Seviye tarayıcıda hesaplanır.
 if ($islem === 'yildiz_liste') {

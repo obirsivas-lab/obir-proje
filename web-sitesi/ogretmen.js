@@ -82,7 +82,7 @@
       s.push(['etut', 'Etütler', 'ogrenci']);
       if (ben.ozd) s.push(['ozel', 'Özel Dersler', 'ogrenci']);
       s.push(['eksik', 'Eksik Ödevler', 'akademik'], ['analiz', 'Deneme Analizi', 'akademik'],
-             ['hvh', 'Havuz Hareketleri', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
+             ['hvh', 'Havuz Hareketleri', 'akademik'], ['proje', 'Proje ve Bursluluk', 'akademik'], ['etkt', 'Etkinlikler', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
       if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevleri', 'akademik'], ['test', 'Online Testler', 'akademik']);
       if (ben.havuz) s.push(['havuz', 'Soru Havuzu', 'akademik']);
       s.push(['tum', 'Tüm Program', 'program'], ['program', 'Programım', 'program'], ['prg', 'Çalışma Programı', 'program'], ['burs', 'Bursluluk', 'etkinlik'], ['yarisma', 'Yarışma', 'etkinlik']);
@@ -140,7 +140,7 @@
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   // ---- Yönetim paneli: üstte 6 grup, altta seçili grubun sekmeleri ----
@@ -2525,6 +2525,68 @@
     } catch (h) { hataCiz(g, h); }
   }
 
+  // ---------------- Proje ve Bursluluk takibi (yönetim, 2026-12-22) ----------------
+  // Öğrenciler: kim ne çözdü (havuzda ilk deneme, etkinlikte ilk oyun) · Soru Bankası: havuzAc ile sorular · Etkinlikler: istasyonlar cevaplarıyla
+  // hepsi: genel Etkinlikler sekmesi (bütün sınıfların etkinlikleri, havuz yok; sınıf seçimi var)
+  let projeBolum = 'ogrenci', etkBolum = 'etkinlik', etkSinif = 0;
+  async function projeCiz(hepsi = false) {
+    const g = bekle();
+    let c;
+    try { c = await iste(hepsi ? 'etkinlik_takip' : 'proje_takip'); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const yuzde = (d, n) => n ? Math.round(d * 100 / n) : 0;
+    const ton = (d, n) => !n ? 'kotu' : yuzde(d, n) >= 70 ? 'iyi' : yuzde(d, n) >= 50 ? 'orta' : 'kotu';
+    const tr = t => { if (!t) return ''; const [y, a, d] = t.split('-'); return `${+d}.${a}.${y}`; };
+    const gun = t => { if (!t) return 'hiç çözmedi'; const f = Math.round((new Date(c.bugun) - new Date(t)) / 864e5); return f <= 0 ? 'bugün' : f === 1 ? 'dün' : f < 7 ? f + ' gün önce' : tr(t); };
+    const ileri = t => t && t >= c.bugun ? ` <span class="rozet orta">İleri konu · ${tr(t)}</span>` : '';
+    const ogrenci = () => {
+      const O = c.ogrenciler.filter(o => !hepsi || !etkSinif || o.sinif === etkSinif), aktif = O.filter(o => o.cozulen || o.istasyon).length;
+      const ogr = o => `<details class="hvh-o"><summary><span class="hvh-ad"><b>${esc(o.ad)}</b><small>${esc(o.grup)}${hepsi ? '' : ' · Son: ' + gun(o.son)}${o.yildiz ? ` · ${o.yildiz} istasyon yıldızı` : ''}</small></span>
+          ${hepsi ? '' : `<span class="hvh-n"><b>${o.cozulen}</b><small>soru</small></span>`}<span class="hvh-n"><b>${o.istasyon}</b><small>istasyon</small></span>
+          ${hepsi ? `<span class="hvh-n"><b>${o.yildiz}</b><small>yıldız</small></span>` : `<span class="rozet ${ton(o.dogru, o.cozulen)}">${o.cozulen ? '%' + yuzde(o.dogru, o.cozulen) : 'Yok'}</span>`}</summary>
+        ${o.dersler.map(d => `<div class="hvh-d"><b>${esc(d.ders)}</b><span>${d.cozulen} soru · ${d.dogru} doğru (%${yuzde(d.dogru, d.cozulen)})</span></div>`).join('')}
+        ${o.etk.map(e => `<div class="hvh-k"><span>🎯 ${esc(e.ders)} · ${esc(e.ad)}</span><span>${e.n}/${e.madde} madde · ${e.dogru} doğru${e.y ? ' · ⭐' : ''}</span></div>`).join('')}
+        ${!o.cozulen && !o.istasyon ? `<div class="hvh-k"><span>${hepsi ? 'Henüz etkinlik yapmadı.' : 'Henüz soru çözmedi, etkinlik yapmadı.'}</span></div>` : ''}</details>`;
+      return `<p style="font-weight:700;color:#55555d;margin:0 0 12px">${O.length} öğrenciden ${aktif} öğrenci başladı. ${hepsi ? 'İstasyonun ilk oyunu sayılır.' : 'Soru yüzdesi ilk denemeye göredir; etkinlikte istasyonun ilk oyunu sayılır.'} Öğrenciye dokunup ders ve istasyon dökümünü açın.</p>
+        <div class="kart">${O.map(ogr).join('') || '<div class="bos">Bu sınıfta öğrenci yok.</div>'}</div>`;
+    };
+    const banka = () => `<p style="font-weight:700;color:#55555d;margin:0 0 12px">Dersin sorularını açmak için dokunun. Sorular konu konu, cevap ve çözümleriyle görünür.</p>
+      ${c.havuzlar.map(h => `<button class="kart hvh-s" data-pjh="${esc(h.id)}" style="display:flex;justify-content:space-between;width:100%;text-align:left;cursor:pointer;margin-bottom:10px"><b>${esc(h.ders || h.ad)}</b><span>${h.soru} soru ›</span></button>`).join('') || '<div class="bos">Proje havuzu yok.</div>'}`;
+    const madde = (e, m) => e.tur === 'dy' ? `${esc(m.t)} <b>→ ${m.d ? 'Doğru' : 'Yanlış'}</b>`
+      : e.tur === 'kutu' ? `${esc(m.t)} <b>→ ${esc(e.kutular[m.k])}</b>`
+      : e.tur === 'bosluk' ? `${esc(m.t)} <b>→ ${esc(m.c)}</b>`
+      : e.tur === 'eslestir' ? `${esc(m.sol)} <b>→ ${esc(m.sag)}</b>`
+      : `<b>${esc(m.baslik)}:</b> ${m.adimlar.map(esc).join(' → ')}`;
+    const etkinlik = () => `<p style="font-weight:700;color:#55555d;margin:0 0 12px">İstasyona dokunup maddeleri doğru cevaplarıyla görün. "Yapan" istasyonu en az bir kez oynayan öğrenci sayısıdır.</p>
+      ${c.etkinlikler.filter(u => !hepsi || !etkSinif || u.sinif === etkSinif).map(u => `<div class="kart" style="margin-bottom:12px"><h3 style="margin:0 0 8px">${hepsi ? u.sinif + '. sınıf · ' : ''}${esc(u.ders)} · ${esc(u.unite)}${hepsi && u.proje ? ' <span class="rozet orta">Proje ve Bursluluk</span>' : ''}</h3>
+        ${u.istasyonlar.map(s => `<details class="hvh-o"><summary><span class="hvh-ad"><b>${s.ikon ? s.ikon + ' ' : ''}${esc(s.ad)}</b><small>${s.madde} madde${ileri(s.islenir)}</small></span>
+            <span class="hvh-n"><b>${s.yapan}</b><small>yapan</small></span><span class="hvh-n"><b>${s.yildiz}</b><small>yıldız</small></span></summary>
+          ${s.etkinlikler.map(e => `<div class="hvh-d"><b>${esc(e.yonerge)}</b></div>${e.m.map(m => `<div class="hvh-k"><span style="white-space:normal;overflow-wrap:anywhere">${madde(e, m)}</span></div>`).join('')}`).join('')}</details>`).join('')}</div>`).join('') || '<div class="bos">Etkinlik yok.</div>'}`;
+    const cizHepsi = () => {
+      const sn = [...new Set(c.etkinlikler.map(u => u.sinif))].sort((a, b) => b - a);
+      if (etkSinif && !sn.includes(etkSinif)) etkSinif = 0;
+      const U = c.etkinlikler.filter(u => !etkSinif || u.sinif === etkSinif);
+      ic().innerHTML = `<h2 class="bas">Etkinlikler</h2><p style="font-weight:800;margin:-6px 0 10px">${U.length} ünite · ${U.reduce((a, u) => a + u.istasyonlar.length, 0)} istasyon · ${c.ogrenciler.filter(o => !etkSinif || o.sinif === etkSinif).length} öğrenci</p>
+        <div class="secim" style="margin-bottom:8px">${[[0, 'Tüm sınıflar'], ...sn.map(s => [s, s + '. sınıf'])].map(x => `<button type="button" data-ets="${x[0]}" aria-pressed="${x[0] === etkSinif}">${x[1]}</button>`).join('')}</div>
+        <div class="secim" style="margin-bottom:14px">${[['etkinlik', 'Etkinlikler'], ['ogrenci', 'Öğrenciler']].map(x => `<button type="button" data-pjb="${x[0]}" aria-pressed="${x[0] === etkBolum}">${x[1]}</button>`).join('')}</div>
+        ${etkBolum === 'ogrenci' ? ogrenci() : etkinlik()}`;
+    };
+    const ciz = () => {
+      if (hepsi) return cizHepsi();
+      const top = c.havuzlar.reduce((a, h) => a + h.soru, 0), ist = c.etkinlikler.reduce((a, u) => a + u.istasyonlar.length, 0);
+      ic().innerHTML = `<h2 class="bas">Proje ve Bursluluk</h2><p style="font-weight:800;margin:-6px 0 10px">${top} soru · ${c.havuzlar.length} ders · ${ist} etkinlik istasyonu · ${c.ogrenciler.length} öğrenci</p>
+        <div class="secim" style="margin-bottom:14px">${[['ogrenci', 'Öğrenciler'], ['banka', 'Soru Bankası'], ['etkinlik', 'Etkinlikler']].map(x => `<button type="button" data-pjb="${x[0]}" aria-pressed="${x[0] === projeBolum}">${x[1]}</button>`).join('')}</div>
+        ${projeBolum === 'banka' ? banka() : projeBolum === 'etkinlik' ? etkinlik() : ogrenci()}`;
+    };
+    ciz();
+    ic().onclick = e => {
+      const b = e.target.closest('[data-pjb]'), h = e.target.closest('[data-pjh]'), s = e.target.closest('[data-ets]');
+      if (s) { etkSinif = +s.dataset.ets; ciz(); }
+      else if (b) { if (hepsi) etkBolum = b.dataset.pjb; else projeBolum = b.dataset.pjb; ciz(); }
+      else if (h) { hvCok = true; hvDonus = true; havuzAc(h.dataset.pjh); }
+    };
+  }
+
   // ---------------- Obir Yıldız listesi (yönetim) ----------------
   // Seviyeler yildiz.js SEVIYE ile aynı olmalı (öğrenci ekranı oradan hesaplar); biri değişirse ikisi birlikte değişir.
   const YSEVIYE = [
@@ -2730,6 +2792,7 @@
     return `<svg class="hv-g" viewBox="0 0 520 248" role="img" aria-label="${esc(E.map((e, i) => e + ': ' + S.map(s => s.ad + ' ' + s.v[i]).join(', ')).join('; '))}">${t}</svg>`;
   }
   async function havuzCiz() {
+    hvDonus = false;
     const g = bekle();
     try {
       const c = await iste('havuz_liste');
@@ -2761,7 +2824,7 @@
       };
     } catch (h) { hataCiz(g, h); }
   }
-  let hvCok = false;
+  let hvCok = false, hvDonus = false;          // hvDonus: havuz Proje ve Bursluluk sekmesinden açıldı, geri oraya döner
   const hvFiltre = {s: 'hepsi', b: false};
   const HD = {onay: ['iyi', 'Havuzda'], duzelt: ['kotu', 'Düzeltilecek']};
   async function havuzAc(id, sec = {konu: null, tur: 'kazanim'}, yer = null) {
@@ -2792,7 +2855,7 @@
     };
     ic().onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.id === 'hvgeri') return havuzCiz();
+      if (b.id === 'hvgeri') { if (hvDonus) { hvDonus = false; return ac('proje'); } return havuzCiz(); }
       const d = b.dataset, s = c.sorular.find(x => x.no === (d.o || d.n || d.g || d.y));
       if (d.kn) { sec.konu = konular[+d.kn]; ciz(); }
       else if (d.tr) { sec.tur = d.tr; ciz(); }
