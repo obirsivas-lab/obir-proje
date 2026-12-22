@@ -77,7 +77,7 @@
     <li>Ücretler kurumda makbuz karşılığı ya da kurumun banka hesabına ödenir; öğrenciye ait ücret bilgileri Bakanlığın e-Özel sistemine işlenir.</li>
     <li>İndirim ve burslar kurumun ilan ettiği esaslara göre uygulanır ve 4. maddede gösterilir.</li>
     <li>Ücretini ödemeyen öğrencinin bir sonraki eğitim yılı kaydı yenilenmeyebilir.</li>
-    <li><b>Ücret iadesi:</b> kayıttan ayrılmak isteyen veli bunu kuruma yazılı olarak bildirir. Eğitim başlamadan ayrılmada ücretin %10'u; eğitim başladıktan sonra ayrılmada %10 ile birlikte devam edilen süreye düşen ücret kesilir, kalanı iade edilir. Kurumdan kaynaklanan nedenle eğitim verilemeyen süreye ait ücret iade edilir. İade, yazılı başvurudan sonra en geç 30 gün içinde yapılır.</li>
+    <li><b>Ücret iadesi:</b> kayıttan ayrılmak isteyen veli bunu kuruma yazılı olarak bildirir. Eğitim başlamadan ayrılmada ücretin %10'u; eğitim başladıktan sonra ayrılmada %10 ile birlikte devam edilen süreye düşen ücret kesilir. <b>Bu kesintilere ek olarak</b> öğrenciye teslim edilmiş kitap ve yayınların iade günündeki etiket fiyatı üzerinden bedeli, öğrencinin girdiği deneme sınavlarının uygulandıkları tarihteki ücreti ve ödemeler için kurumun ödediği banka / POS komisyonları da düşülür; kalanı iade edilir. Kurumdan kaynaklanan nedenle eğitim verilemeyen süreye ait ücret iade edilir. İade, yazılı başvurudan sonra en geç 30 gün içinde yapılır.</li>
     <li>Veli, adres ve telefon değişikliğini 15 gün içinde kuruma bildirir. Bildirilmezse 3. maddedeki ev adresine yapılan bildirimler geçerli sayılır.</li>
   </ol>
   <h2>B. Özel Hususlar</h2>
@@ -87,7 +87,7 @@
     <li>Vadesinde ödenmeyen tutar için, vade tarihinden ödeme gününe kadar yasal faiz oranında gecikme faizi istenebilir.</li>
     <li><b>Toplu ödeme (muacceliyet):</b> art arda en az iki taksitin ödenmemesi ve ödenmeyen tutarın toplam borcun en az %10'u olması hâlinde kurum, veliye yazılı olarak (SMS, e-posta veya tebligat adresine) en az 30 gün süre verir; bu sürede ödeme yapılmazsa kalan borcun tamamı ödenmesi gereken hâle gelir.</li>
     <li>Kredi kartı taksitli ödemelerde kurum, ödemenin tamamını tahsil etmiş sayılır; bankaya olan taksitler veli ile banka arasındadır.</li>
-    <li>İadede 7. maddedeki kesintiye ek olarak şunlar düşülür: öğrenciye teslim edilmiş kitap ve yayınların iade günündeki etiket fiyatı üzerinden bedeli; öğrencinin girdiği deneme sınavlarının uygulandıkları tarihteki ücreti; ödemeler için kurumun ödediği banka / POS komisyonları. Kesintiler iade hesabında ayrı ayrı gösterilir. Hesaba göre iade edilecek tutar ödenmiş tutardan fazlaysa fark veliye ödenir, azsa kalan borç veliden tahsil edilir.</li>
+    <li>7. maddedeki kesintiler teslim edilen ve uygulanan kadarıyla yapılır ve iade hesabında ayrı ayrı gösterilir. Hesaba göre iade edilecek tutar ödenmiş tutardan fazlaysa fark veliye ödenir, azsa kalan borç veliden tahsil edilir.</li>
     <li>Öğrenci ve veliye ait kişisel veriler 6698 sayılı KVKK kapsamında, yalnız eğitim hizmeti ve bu sözleşmenin yürütülmesi için işlenir; aydınlatma metni veliye ayrıca verilmiştir.</li>
     <li>Uyuşmazlıklarda, parasal sınırlar içinde tüketici hakem heyetleri, aşan durumlarda tüketici mahkemeleri yetkilidir.</li>
     <li>Bu sözleşme iki nüsha düzenlenmiş, her sayfası taraflarca imzalanıp paraflanmış ve bir nüshası veliye verilmiştir.</li>
