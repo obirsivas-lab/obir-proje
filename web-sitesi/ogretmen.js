@@ -106,8 +106,8 @@
       s.push(['program', 'Programım']);
     }
     sekmeListe = s;
-    const gecis = PANEL ? (r.includes('ogretmen') ? '<a class="gecis" href="ogretmen.html">Öğretmen portalı</a>' : '')
-                        : (yon ? '<a class="gecis" href="yonetim.html">Yönetim paneli</a>' : '');
+    const gecis = PANEL ? (r.includes('ogretmen') ? '<a class="gecis" href="ogretmen.html">Öğretmen<span class="gu"> portalı</span></a>' : '')
+                        : (yon ? '<a class="gecis" href="yonetim.html">Yönetim<span class="gu"> paneli</span></a>' : '');
     kok.innerHTML = `<header class="ust"><div><a href="ogretmen.html" class="ana-logo" aria-label="Portal ana sayfasına dön"><img class="logo" src="assets/obir-logo-kucuk.svg" alt="Obir"></a><div class="bosluk"></div>${foto(ben.kisi)}<div class="ad">${esc(ben.kisi.ad)}<small>${esc(ben.kisi.gorev)}</small></div>${gecis}<button class="cikis" id="cikis">Çıkış</button></div></header>
       ${PANEL ? `<nav class="gruplar" aria-label="Bölüm grupları"><div>${GRUPLAR.filter(g => s.some(x => x[2] === g[0])).map(g => `<button class="grup" data-g="${g[0]}">${g[1]}</button>`).join('')}</div></nav>` : ''}
       <nav class="sekmeler" aria-label="Bölümler"><div>${PANEL ? '' : s.map(x => `<button class="sekme" data-s="${x[0]}">${x[1]}</button>`).join('')}</div></nav><div id="ozhat" role="status" hidden></div><main id="ic"></main>`;
