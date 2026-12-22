@@ -82,7 +82,7 @@
       s.push(['etut', 'Etütler', 'ogrenci']);
       if (ben.ozd) s.push(['ozel', 'Özel Dersler', 'ogrenci']);
       s.push(['eksik', 'Eksik Ödevler', 'akademik'], ['analiz', 'Deneme Analizi', 'akademik'],
-             ['hvh', 'Havuz Hareketleri', 'akademik'], ['proje', 'Proje ve Bursluluk', 'akademik'], ['etkt', 'Etkinlikler', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
+             ['hvh', 'Havuz Hareketleri', 'akademik'], ['proje', 'Proje ve Bursluluk', 'akademik'], ['etkt', 'Etkinlikler', 'akademik'], ['yzl', 'Yazılı Çalışmaları', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
       if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevleri', 'akademik'], ['test', 'Online Testler', 'akademik']);
       if (ben.havuz) s.push(['havuz', 'Soru Havuzu', 'akademik']);
       s.push(['tum', 'Tüm Program', 'program'], ['program', 'Programım', 'program'], ['prg', 'Çalışma Programı', 'program'], ['burs', 'Bursluluk', 'etkinlik'], ['yarisma', 'Yarışma', 'etkinlik']);
@@ -140,7 +140,7 @@
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yzl: yaziliCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   // ---- Yönetim paneli: üstte 6 grup, altta seçili grubun sekmeleri ----
@@ -2584,6 +2584,96 @@
       if (s) { etkSinif = +s.dataset.ets; ciz(); }
       else if (b) { if (hepsi) etkBolum = b.dataset.pjb; else projeBolum = b.dataset.pjb; ciz(); }
       else if (h) { hvCok = true; hvDonus = true; havuzAc(h.dataset.pjh); }
+    };
+  }
+
+  // ---------------- Yazılıya Hazırlanıyorum takibi (yönetim, 2026-12-22) ----------------
+  // Öğrenciler: kim girdi, hangi çalışmada hangi aşamada, ilk ve düzeltilmiş puan · Çalışmalar: açan/bitiren sayısı; dokununca cevaplar ve sorular (ölçüt + örnek cevap)
+  // Giriş izi 22.12.2026'da başladı: daha önce girip hiçbir şey yazmayan öğrenci "girmedi" görünür.
+  let yzBolum = 'ogrenci', yzSinif = 0;
+  const YZA = {yeni: ['', 'Açtı, yazmadı'], cozuyor: ['orta', 'Yazıyor'], duzelt: ['orta', 'Düzeltme hakkı var'], bitti: ['iyi', 'Bitti']};
+  const yzSatir = s => esc(s).replace(/\n/g, '<br>');
+  async function yaziliCiz() {
+    const g = bekle();
+    let c;
+    try { c = await iste('yazili_takip'); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const tr = t => { if (!t) return ''; const [y, a, d] = t.slice(0, 10).split('-'); return `${+d}.${a}.${y}`; };
+    const gun = t => { if (!t) return 'hiç girmedi'; const f = Math.round((new Date(c.bugun) - new Date(t.slice(0, 10))) / 864e5); return f <= 0 ? 'bugün' : f === 1 ? 'dün' : f < 7 ? f + ' gün önce' : tr(t); };
+    const C = {}; c.calismalar.forEach(x => { C[x.id] = x; });
+    const sn = [...new Set(c.calismalar.map(x => x.sinif))].sort((a, b) => b - a);
+    const ton = p => p == null ? '' : p >= 85 ? 'iyi' : p >= 50 ? 'orta' : 'kotu';
+    const puan = x => x.son != null ? `<span class="rozet ${ton(x.son)}">${x.ilk !== x.son ? x.ilk + ' → ' : ''}${x.son}</span>` : x.ilk != null ? `<span class="rozet ${ton(x.ilk)}">İlk ${x.ilk}</span>` : `<span class="rozet ${YZA[x.asama][0]}">${YZA[x.asama][1]}</span>`;
+    const ogrenci = () => {
+      const O = c.ogrenciler.filter(o => !yzSinif || o.sinif === yzSinif), giren = O.filter(o => o.gir || o.c.length).length;
+      const ogr = o => {
+        const bit = o.c.filter(x => x.asama === 'bitti').length, ilk = o.c.filter(x => x.ilk != null).length;
+        const kal = [...o.c].sort((a, b) => (C[a.id].ders + a.id).localeCompare(C[b.id].ders + b.id, 'tr'));
+        return `<details class="hvh-o"><summary><span class="hvh-ad"><b>${esc(o.ad)}</b><small>${esc(o.grup)} · Son: ${gun(o.son)}${o.gir ? ` · ${o.gir.n} gün girdi` : ''}</small></span>
+          <span class="hvh-n"><b>${o.c.length}</b><small>açtı</small></span><span class="hvh-n"><b>${ilk}</b><small>puan aldı</small></span><span class="hvh-n"><b>${bit}</b><small>bitti</small></span></summary>
+          ${kal.map(x => `<div class="hvh-k"><span>${esc(C[x.id].ders)} · ${esc(C[x.id].ad)}${x.t ? ` <small style="color:#77777f">(${gun(x.t)})</small>` : ''}</span>${puan(x)}</div>`).join('')}
+          ${!o.c.length ? `<div class="hvh-k"><span>${o.gir ? 'Sekmeye girdi, henüz çalışma açmadı.' : 'Henüz Yazılıya Hazırlanıyorum sekmesine girmedi.'}</span></div>` : ''}</details>`;
+      };
+      return `<p style="font-weight:700;color:#55555d;margin:0 0 12px">${O.length} öğrenciden ${giren} öğrenci girdi. "İlk" ilk puanlamadır; ok işareti düzeltmeden sonraki puanı gösterir. Öğrenciye dokunup çalışmalarını açın. Girişler 22 Aralık'tan beri kaydediliyor.</p>
+        <div class="kart">${O.map(ogr).join('') || '<div class="bos">Bu sınıfta öğrenci yok.</div>'}</div>`;
+    };
+    const calisma = () => {
+      const L = c.calismalar.filter(x => !yzSinif || x.sinif === yzSinif), D = {};
+      L.forEach(x => { const k = x.sinif + '. sınıf · ' + x.ders; (D[k] = D[k] || []).push(x); });
+      const ort = (t, n) => n ? Math.round(t / n) : '–';
+      return `<p style="font-weight:700;color:#55555d;margin:0 0 12px">Çalışmaya dokunup öğrencilerin cevaplarını, soruları, ölçütleri ve örnek cevapları görün.</p>
+        ${Object.keys(D).sort((a, b) => b.localeCompare(a, 'tr')).map(k => `<div class="kart" style="margin-bottom:12px"><h3 style="margin:0 0 8px">${esc(k)}</h3>
+          ${D[k].sort((a, b) => a.no - b.no).map(x => `<button type="button" class="hvh-o" data-yzc="${esc(x.id)}" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--cizgi);padding:10px 0;cursor:pointer">
+            <span class="hvh-ad"><b>${esc(x.ad)}</b><small>${x.soru} soru${x.ilkVar ? ` · ilk ort. ${ort(x.ilkTop, x.ilkVar)}` : ''}${x.biten ? ` · son ort. ${ort(x.sonTop, x.biten)}` : ''}</small></span>
+            <span class="hvh-n"><b>${x.acan}</b><small>açan</small></span><span class="hvh-n"><b>${x.ilkVar}</b><small>puan alan</small></span><span class="hvh-n"><b>${x.biten}</b><small>biten</small></span><span style="font-weight:900">›</span></button>`).join('')}</div>`).join('') || '<div class="bos">Çalışma yok.</div>'}`;
+    };
+    const ciz = () => {
+      if (yzSinif && !sn.includes(yzSinif)) yzSinif = 0;
+      const O = c.ogrenciler.filter(o => !yzSinif || o.sinif === yzSinif), L = c.calismalar.filter(x => !yzSinif || x.sinif === yzSinif);
+      ic().innerHTML = `<h2 class="bas">Yazılı Çalışmaları</h2><p style="font-weight:800;margin:-6px 0 10px">${L.length} çalışma · ${O.filter(o => o.gir || o.c.length).length}/${O.length} öğrenci girdi · ${O.filter(o => o.c.some(x => x.ilk != null)).length} öğrenci puan aldı</p>
+        <div class="secim" style="margin-bottom:8px">${[[0, 'Tüm sınıflar'], ...sn.map(s => [s, s + '. sınıf'])].map(x => `<button type="button" data-yzs="${x[0]}" aria-pressed="${x[0] === yzSinif}">${x[1]}</button>`).join('')}</div>
+        <div class="secim" style="margin-bottom:14px">${[['ogrenci', 'Öğrenciler'], ['calisma', 'Çalışmalar']].map(x => `<button type="button" data-yzb="${x[0]}" aria-pressed="${x[0] === yzBolum}">${x[1]}</button>`).join('')}</div>
+        ${yzBolum === 'calisma' ? calisma() : ogrenci()}`;
+    };
+    ciz();
+    ic().onclick = e => {
+      const s = e.target.closest('[data-yzs]'), b = e.target.closest('[data-yzb]'), k = e.target.closest('[data-yzc]');
+      if (s) { yzSinif = +s.dataset.yzs; ciz(); }
+      else if (b) { yzBolum = b.dataset.yzb; ciz(); }
+      else if (k) yaziliAc(k.dataset.yzc);
+    };
+  }
+  async function yaziliAc(id, bolum = 'cevap') {
+    const g = bekle();
+    let c;
+    try { c = await iste('yazili_takip', {id}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    const W = c.calisma, tr = t => t ? new Date(t).toLocaleString('tr-TR', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}) : '';
+    const kutu = x => `<div style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f5ef;border-radius:10px;padding:8px 10px;margin:4px 0 8px;font-size:14.5px">${esc(x) || '<i style="color:#77777f">boş</i>'}</div>`;
+    const cevap = () => `<p style="font-weight:700;color:#55555d;margin:0 0 12px">${c.cevaplar.length} öğrenci bu çalışmayı açtı. Öğrenciye dokunup cevaplarını ve soru puanlarını görün.</p>
+      <div class="kart">${c.cevaplar.map(o => `<details class="hvh-o"><summary><span class="hvh-ad"><b>${esc(o.ad)}</b><small>${esc(o.grup)} · ${o.st ? 'Bitirdi: ' + tr(o.st) : o.it ? 'İlk puan: ' + tr(o.it) : o.tt ? 'Son yazma: ' + tr(o.tt) : 'Açtı: ' + tr(o.ac)}</small></span>
+          ${o.son != null ? `<span class="rozet ${o.son >= 85 ? 'iyi' : o.son >= 50 ? 'orta' : 'kotu'}">${o.ilk !== o.son ? o.ilk + ' → ' : ''}${o.son}</span>` : o.ilk != null ? `<span class="rozet orta">İlk ${o.ilk}</span>` : `<span class="rozet ${YZA[o.asama][0]}">${YZA[o.asama][1]}</span>`}</summary>
+        ${W.sorular.map(s => { const q = o.s[s.no] || {}; return `<div class="hvh-d"><b>${s.no}. soru</b><span>${q.son ? `${q.ilk.p} → ${q.son.p}` : q.ilk ? q.ilk.p : '–'} / ${s.puan} puan</span></div>
+          ${q.ilk ? kutu(q.ilk.c) : ''}${q.son && q.son.c !== q.ilk.c ? `<small style="font-weight:800;color:#55555d">Düzeltilmiş cevap</small>${kutu(q.son.c)}` : ''}
+          ${q.taslak != null && q.taslak !== '' ? `<small style="font-weight:800;color:#55555d">${q.ilk ? 'Düzeltme taslağı (henüz gönderilmedi)' : 'Taslak (henüz puanlanmadı)'}</small>${kutu(q.taslak)}` : !q.ilk && !q.son ? kutu('') : ''}`; }).join('')}</details>`).join('') || '<div class="bos">Bu çalışmayı henüz açan yok.</div>'}</div>`;
+    const metin = n => { const m = W.metinler[n - 1]; if (m == null) return ''; return m.startsWith('<svg') ? `<div style="max-width:520px">${m}</div>` : `<p style="white-space:pre-wrap;margin:4px 0 10px">${esc(m)}</p>`; };
+    const soru = () => { const gos = new Set(); return W.sorular.map(s => `<div class="kart" style="margin-bottom:12px">
+        ${s.m.filter(n => !gos.has(n) && gos.add(n)).map(n => `<small style="font-weight:900;color:#55555d">${n}. metin</small>${metin(n)}`).join('')}
+        <h3 style="margin:0 0 8px">${s.no}. ${yzSatir(s.soru)} <span class="rozet">${s.puan} puan</span></h3>
+        ${s.maddeler.map(m => `<div class="hvh-k"><span style="white-space:normal;overflow-wrap:anywhere">${esc(m.madde)}</span><span>${m.puan}</span></div>`).join('')}
+        <p style="margin:10px 0 0"><b>${W.mat ? 'Çözüm:' : 'Örnek cevap:'}</b><br>${yzSatir(s.ornek)}</p></div>`).join(''); };
+    const ciz = () => {
+      ic().innerHTML = `<button type="button" class="geri" id="yzgeri" style="margin-bottom:10px">‹ Yazılı Çalışmaları</button>
+        <h2 class="bas">${W.sinif}. sınıf · ${esc(W.ders)} · ${esc(W.ad)}</h2>
+        <div class="secim" style="margin-bottom:14px">${[['cevap', 'Öğrenci cevapları'], ['soru', 'Sorular ve ölçütler']].map(x => `<button type="button" data-yzd="${x[0]}" aria-pressed="${x[0] === bolum}">${x[1]}</button>`).join('')}</div>
+        ${bolum === 'soru' ? soru() : cevap()}`;
+      window.scrollTo(0, 0);
+    };
+    ciz();
+    ic().onclick = e => {
+      const b = e.target.closest('[data-yzd]');
+      if (e.target.closest('#yzgeri')) { yzBolum = 'calisma'; return yaziliCiz(); }
+      if (b) { bolum = b.dataset.yzd; ciz(); }
     };
   }
 

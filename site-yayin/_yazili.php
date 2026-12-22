@@ -4,7 +4,8 @@
 // puanı sunucu toplar, ipucu metinleri bizim bankamızdandır. Bir düzeltme hakkı vardır: "İlk puanım" ve "Düzeltilmiş puanım".
 // obir-odev/yazili/<id>.json          : çalışma (ölçütler ve örnek cevaplar dahil; bitmeden tarayıcıya gitmez)
 // obir-odev/yazili-takvim.json        : {"7": {"Türkçe": {"gun": "2027-01-05", "kesin": true}}} hazır günler; kesin olmayanı öğrenci kendi okuluna göre değiştirir
-// obir-odev/yazili-yanit/<oid>.json   : {"c": {<id>: {taslak, ilk: {c, k, puan, t}, taslak2, duz: {c, k, puan, t}, is: {t, no}}}, "gun": {ders: gün}}
+// obir-odev/yazili-yanit/<oid>.json   : {"c": {<id>: {taslak, tt, ilk: {c, k, puan, t}, taslak2, duz: {c, k, puan, t}, is: {t, no}}}, "gun": {ders: gün},
+//                                       "gir": {ilk, son, n} sekmeye giriş (günde bir yazma), "ac": {<id>: ilk açılış}  (yönetim takibi, 2026-12-22)
 // obir-odev/yazili-anahtar.txt        : API anahtarı (yalnız sunucuda) · yazili-ayar.json: {model, effort, gunluk, kisi, adres}
 // obir-odev/yazili-sayac.json         : bugünkü istek ve jeton sayısı, son hata (öğrenci cevabı yazılmaz)
 // Matematikte puanı model vermez: her bölüm ayrı kutudur, sonucu sunucu karşılaştırır (maddede "mat"); çağrı ve masraf yoktur.
@@ -347,6 +348,12 @@ function yazili_islem($islem, array $ogr, $oid, $sinif) {
     $Y = json_oku($yol, []);
     if (!is_array($Y)) ret('Kayıtların şu an okunamıyor. Lütfen biraz sonra tekrar deneyin.', 503);
     if ($islem === 'yazili') {
+        $bugun = date('Y-m-d');
+        if (($Y['gir']['son'] ?? '') !== $bugun && ($kl = kilitle())) {      // kim girdi: günde en çok bir yazma; yazılamazsa liste yine gelir
+            $Y2 = json_oku($yol, []);
+            if (is_array($Y2) && ($Y2['gir']['son'] ?? '') !== $bugun) { $Y2['gir'] = ['ilk' => $Y2['gir']['ilk'] ?? date('c'), 'son' => $bugun, 'n' => (int)($Y2['gir']['n'] ?? 0) + 1]; if (json_yaz($yol, $Y2)) $Y = $Y2; }
+            kilit_ac($kl);
+        }
         $tk = json_oku(odev_klasor() . '/yazili-takvim.json', []); $tk = is_array($tk) ? ($tk[(string)$sinif] ?? []) : [];
         $d = [];
         $yeniDers = function ($ders) use ($tk, $Y) { $kesin = !empty($tk[$ders]['kesin']); return ['ders' => $ders, 'gun' => $kesin ? $tk[$ders]['gun'] : ($Y['gun'][$ders] ?? ($tk[$ders]['gun'] ?? null)), 'ortak' => $kesin, 'calismalar' => []]; };
@@ -376,7 +383,14 @@ function yazili_islem($islem, array $ogr, $oid, $sinif) {
     $id = (string)($_POST['c'] ?? ''); $c = $C[$id] ?? null;
     if (!$c) ret('Bu çalışma bulunamadı.', 404);
     $kim = ['ogrenci' => ['ad' => $ogr['ad'] ?? '', 'sinif' => str_replace('_', '-', (string)(($ogr['grup'] ?? '') ?: ($ogr['sube'] ?? $sinif)))]];
-    if ($islem === 'yazili_ac') tamam(['calisma' => yazili_gorunum($id, $c, $Y['c'][$id] ?? [])] + $kim);
+    if ($islem === 'yazili_ac') {
+        if (empty($Y['ac'][$id]) && ($kl = kilitle())) {                       // ilk açılış (yönetim takibi); yazılamazsa çalışma yine açılır
+            $Y2 = json_oku($yol, []);
+            if (is_array($Y2) && empty($Y2['ac'][$id])) { $Y2['ac'][$id] = date('c'); if (json_yaz($yol, $Y2)) $Y = $Y2; }
+            kilit_ac($kl);
+        }
+        tamam(['calisma' => yazili_gorunum($id, $c, $Y['c'][$id] ?? [])] + $kim);
+    }
 
     $kilit = kilitle(); if (!$kilit) ret('Şu an kaydedilemiyor. Lütfen biraz sonra tekrar deneyin.', 503);
     $Y = json_oku($yol, []); if (!is_array($Y)) ret('Kayıtların şu an okunamıyor.', 503);
@@ -388,7 +402,7 @@ function yazili_islem($islem, array $ogr, $oid, $sinif) {
         // a: istemcinin aşaması. Geç gelen eski taslak, puanlanmış çalışmanın düzeltme taslağını ezmesin.
         if ($mesgul || $asama === 'bitti' || (($_POST['a'] ?? '') === 'duzelt') !== ($asama === 'duzelt')) tamam(['kayit' => false]);
         $alan = $asama === 'duzelt' ? 'taslak2' : 'taslak';
-        $r[$alan] = $gelen + ($r[$alan] ?? []);
+        $r[$alan] = $gelen + ($r[$alan] ?? []); $r['tt'] = date('c');
         if (!$yaz()) ret('Kaydedilemedi. Lütfen tekrar deneyin.', 500);
         tamam(['kayit' => true]);
     }
@@ -469,6 +483,64 @@ function yazili_denetle($c) {
     }
     return $top === 100 ? null : 'Toplam 100 değil: ' . $top;
 }
+// ---- yönetim takibi (ogretmen-api.php 'yazili_takip', 2026-12-22) ----  $ogr: [{oid, ad, grup, sinif}] (portal listesi, sınıfı çalışması olanlar)
+// $id boşsa özet: çalışmalar ve öğrenci öğrenci aşama/puan. $id doluysa o çalışmanın içeriği (ölçütler, örnek cevaplar) ve öğrencilerin cevapları.
+// Giriş izi (gir, ac) 2026-12-22'de başladı: daha önce girip hiç yazmayan öğrenci görünmez.
+function yazili_soru_puan(array $s, array $k) { $p = 0; foreach ($s['maddeler'] as $m) if (($k[$m['kod']] ?? '') === 'V') $p += (int)$m['puan']; return $p; }
+function yazili_takip(array $ogr, $id = '') {
+    $H = yazili_hepsi(); $sn = [];
+    foreach ($H as $c) $sn[(int)$c['sinif']] = 1;
+    $Y = [];
+    foreach ($ogr as $o) if (isset($sn[(int)$o['sinif']])) { $v = json_oku(yazili_yanit_yolu($o['oid']), []); $Y[] = [$o, is_array($v) ? $v : []]; }
+    if ($id !== '') {
+        $c = $H[$id] ?? null; if (!$c) return null;
+        $S = []; foreach ($c['sorular'] as $s) $S[] = ['no' => (int)$s['no'], 'puan' => (int)$s['puan'], 'soru' => $s['soru'], 'm' => $s['m'] ?? [], 'ornek' => $s['ornek'],
+            'maddeler' => array_map(function ($m) { return ['puan' => (int)$m['puan'], 'madde' => $m['madde']]; }, $s['maddeler'])];
+        $C = [];
+        foreach ($Y as [$o, $v]) {
+            $r = $v['c'][$id] ?? []; $ac = $v['ac'][$id] ?? '';
+            if (!$r && !$ac) continue;
+            $x = ['ad' => $o['ad'], 'grup' => $o['grup'], 'asama' => yazili_asama($r), 'ac' => $ac, 'tt' => $r['tt'] ?? '', 'ilk' => $r['ilk']['puan'] ?? null, 'son' => $r['duz']['puan'] ?? null,
+                  'it' => $r['ilk']['t'] ?? '', 'st' => $r['duz']['t'] ?? '', 's' => []];
+            foreach ($c['sorular'] as $s) {
+                $n = (string)$s['no']; $q = [];
+                if (!empty($r['ilk'])) { $q['ilk'] = ['c' => $r['ilk']['c'][$n] ?? '', 'p' => yazili_soru_puan($s, $r['ilk']['k'])]; }
+                else $q['taslak'] = $r['taslak'][$n] ?? '';
+                if (!empty($r['duz']) && $r['duz'] !== $r['ilk']) $q['son'] = ['c' => $r['duz']['c'][$n] ?? '', 'p' => yazili_soru_puan($s, $r['duz']['k'])];
+                elseif (empty($r['duz']) && !empty($r['ilk']) && isset($r['taslak2'][$n]) && $r['taslak2'][$n] !== ($r['ilk']['c'][$n] ?? '')) $q['taslak'] = $r['taslak2'][$n];
+                $x['s'][$n] = $q;
+            }
+            $C[] = $x;
+        }
+        $sira = ['bitti' => 0, 'duzelt' => 1, 'cozuyor' => 2, 'yeni' => 3];
+        usort($C, function ($a, $b) use ($sira) { return $sira[$a['asama']] <=> $sira[$b['asama']] ?: strcmp($a['ad'], $b['ad']); });
+        return ['calisma' => ['id' => $id, 'sinif' => (int)$c['sinif'], 'ders' => $c['ders'], 'ad' => $c['ad'], 'metinler' => $c['metinler'], 'mat' => yazili_mat_mi($c), 'sorular' => $S], 'cevaplar' => $C];
+    }
+    $L = [];
+    foreach ($H as $hid => $c) $L[$hid] = ['id' => $hid, 'sinif' => (int)$c['sinif'], 'ders' => $c['ders'], 'no' => (int)$c['no'], 'ad' => $c['ad'], 'soru' => count($c['sorular']),
+        'acan' => 0, 'yazan' => 0, 'ilkVar' => 0, 'biten' => 0, 'ilkTop' => 0, 'sonTop' => 0];
+    $O = [];
+    foreach ($Y as [$o, $v]) {
+        $x = ['ad' => $o['ad'], 'grup' => $o['grup'], 'sinif' => (int)$o['sinif'], 'gir' => $v['gir'] ?? null, 'son' => '', 'c' => []];
+        $ids = array_unique(array_merge(array_keys($v['c'] ?? []), array_keys($v['ac'] ?? [])));
+        foreach ($ids as $cid) {
+            if (!isset($L[$cid])) continue;
+            $r = $v['c'][$cid] ?? []; $as = yazili_asama($r); $ac = $v['ac'][$cid] ?? '';
+            $L[$cid]['acan']++; if ($as !== 'yeni') $L[$cid]['yazan']++;
+            if (!empty($r['ilk'])) { $L[$cid]['ilkVar']++; $L[$cid]['ilkTop'] += (int)$r['ilk']['puan']; }
+            if (!empty($r['duz'])) { $L[$cid]['biten']++; $L[$cid]['sonTop'] += (int)$r['duz']['puan']; }
+            $t = max((string)$ac, (string)($r['tt'] ?? ''), (string)($r['ilk']['t'] ?? ''), (string)($r['duz']['t'] ?? ''));
+            if ($t > $x['son']) $x['son'] = $t;
+            $x['c'][] = ['id' => $cid, 'asama' => $as, 'ilk' => $r['ilk']['puan'] ?? null, 'son' => $r['duz']['puan'] ?? null, 't' => substr($t, 0, 10)];
+        }
+        if (!empty($x['gir']['son']) && $x['gir']['son'] > substr($x['son'], 0, 10)) $x['son'] = $x['gir']['son'];
+        $O[] = $x;
+    }
+    usort($O, function ($a, $b) { return strcmp($b['son'], $a['son']) ?: strcmp($a['ad'], $b['ad']); });
+    $tk = json_oku(odev_klasor() . '/yazili-takvim.json', []);
+    return ['calismalar' => array_values($L), 'ogrenciler' => $O, 'takvim' => is_array($tk) ? $tk : []];
+}
+
 function yazili_yonetim($islem, array $g) {
     $k = odev_klasor();
     if ($islem === 'yazili_yaz') {                // {id, icerik, zorla}

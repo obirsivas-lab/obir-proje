@@ -1268,6 +1268,23 @@ if ($islem === 'proje_takip' || $islem === 'etkinlik_takip') {
     cevap(['ok' => true, 'bugun' => date('Y-m-d'), 'havuzlar' => array_values($H), 'etkinlikler' => array_values($E), 'ogrenciler' => $O]);
 }
 
+// ---------------- Yazılıya Hazırlanıyorum takibi (yönetim, 2026-12-22) ----------------
+// Özet: çalışmalar (açan, yazan, bitiren, ortalama) ve öğrenci öğrenci kim girdi, hangi aşamada, kaç puan. id ile: içerik + öğrencilerin cevapları (_yazili.php yazili_takip)
+if ($islem === 'yazili_takip') {
+    if (!rol($ben, 'yonetim')) pdur('Bu bölüm için yetkiniz yok.', 403);
+    if (!function_exists('yazili_takip')) pdur('Yazılı çalışmaları bu sitede yok.', 404);
+    $L = [];
+    foreach (portal_ogrenciler() as $o) {
+        $gr = (string)($o['grup'] ?? '');
+        if ($gr !== '' && !empty($o['oid'])) $L[] = ['oid' => $o['oid'], 'ad' => $o['ad'], 'grup' => grup_adi($gr), 'sinif' => grup_sinifi($gr)];
+    }
+    $id = (string)($g['id'] ?? '');
+    if ($id !== '' && !preg_match('/^[5-8]-[a-z0-9-]{2,30}-\d{1,2}$/', $id)) pdur('Geçersiz çalışma.');
+    $v = yazili_takip($L, $id);
+    if ($v === null) pdur('Bu çalışma bulunamadı.', 404);
+    cevap(['ok' => true, 'bugun' => date('Y-m-d')] + $v);
+}
+
 // ---------------- Obir Yıldız listesi (yönetim) ----------------
 // Her öğrencinin toplam yıldızı, öğrencinin kendi ekranındaki hesapla aynı (ogrenci_yildizlari). Seviye tarayıcıda hesaplanır.
 if ($islem === 'yildiz_liste') {
