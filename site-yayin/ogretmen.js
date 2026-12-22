@@ -206,7 +206,7 @@
     finYilBagla('ozet');
   }
   // WhatsApp: mesaj elle gönderilir (karar 2026-12-22); düğme yalnız hazır metinli sohbeti açar ve kim/ne zaman izini tutar
-  const waMetin = (r, v) => `Merhaba ${v.ad}, Obir Kurs Merkezi'nden yazıyoruz. ${r.ad} adına ${r.taksitler.map(t => kisaT(t.vade)).join(', ')} vadeli ${r.adet === 1 ? 'taksit' : r.adet + ' taksit'} ödemesinde toplam ${ftl(r.tutar)} gecikme görünmektedir. Ödemeyi yaptıysanız bu mesajı dikkate almayınız. Bilgilerinize sunar, iyi günler dileriz.`;
+  const waMetin = (r, v) => `Değerli Velimiz, Obir Kurs Merkezi'nden yazıyoruz. ${r.ad} adına ${r.taksitler.map(t => kisaT(t.vade)).join(', ')} vadeli ${r.adet === 1 ? 'taksit' : r.adet + ' taksit'} ödemesinde toplam ${ftl(r.tutar)} gecikme görünmektedir. Ödemeyi yaptıysanız bu mesajı dikkate almayınız. Bilgilerinize sunar, iyi günler dileriz.`;
   async function finGeciken(g) {
     const c = await iste('geciken', {yil: finYil}, 'finans-api.php');
     if (g !== gecerli || !ben) return;
