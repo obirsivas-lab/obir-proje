@@ -68,9 +68,16 @@ function ogr_sinifi($ogr) {
 }
 // Grubu olmayan özel ders öğrencisi (Özel Dersler'de portal öğrencisine bağlı, dersi bitmemiş): ödev ekranı açılır,
 // sınıfına göre soru havuzu, Etkinlikler, Proje ve Bursluluk görünür; grup ödevi gelmez (kullanıcı kararı, 2026-12-22, Musab Ocak)
-function ozel_ders_ogrencisi($oid) {
+// Kayıt portal öğrencisine bağlanmamışsa (oid boş) ad-soyad eşleşmesi yeter (büyük/küçük harf ve Türkçe harf farkı gözetilmez).
+function ozel_ders_ogrencisi(array $ogr) {
+    $duz = function ($t) { return trim((string)preg_replace('/[^a-z]+/', ' ', strtolower(strtr((string)$t, ['İ' => 'i', 'I' => 'i', 'ı' => 'i', 'Ç' => 'c', 'ç' => 'c', 'Ğ' => 'g', 'ğ' => 'g', 'Ö' => 'o', 'ö' => 'o', 'Ş' => 's', 'ş' => 's', 'Ü' => 'u', 'ü' => 'u', 'Â' => 'a', 'â' => 'a', 'î' => 'i'])))); };
+    $oid = (string)($ogr['oid'] ?? ''); $ad = $duz($ogr['ad'] ?? '');
     $v = json_oku(odev_klasor() . '/ozel-ders.json', []);
-    foreach (is_array($v['ogr'] ?? null) ? $v['ogr'] : [] as $o) if (($o['oid'] ?? '') === $oid && empty($o['bitti'])) return true;
+    foreach (is_array($v['ogr'] ?? null) ? $v['ogr'] : [] as $o) {
+        if (!is_array($o) || !empty($o['bitti'])) continue;
+        $b = (string)($o['oid'] ?? '');
+        if (($b !== '' && $b === $oid) || ($b === '' && $ad !== '' && $duz($o['ad'] ?? '') === $ad)) return true;
+    }
     return false;
 }
 
@@ -330,7 +337,7 @@ if ($islem === 'liste') {
     $yildiz = ogrenci_yildizlari($oid, $grup, $odevler);     // _odev-ortak.php: yönetimin yıldız listesiyle aynı hesap
     $taniyor = (is_array($hy) && $hy) || in_array('yapildi', array_column($online, 'durum'), true);
     // kim: bu cihazda hangi yıldızların kutlandığını öğrenci başına ayırmak için (kimliği açığa vermez)
-    tamam(['acik' => $grup !== '' || $kitap || $online || $program || (ogr_sinifi($ogr) && ozel_ders_ogrencisi($oid)), 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
+    tamam(['acik' => $grup !== '' || $kitap || $online || $program || (ogr_sinifi($ogr) && ozel_ders_ogrencisi($ogr)), 'bugun' => $bugun, 'kitap' => $kitap, 'online' => $online, 'program' => $program, 'havuzSinif' => ogr_sinifi($ogr), 'calisma' => $calisma,
            'etkinlikVar' => (bool)array_filter(etkinlik_hepsi(), function ($e) use ($ogr) { return ogr_sinifi($ogr) && (int)($e['sinif'] ?? 0) === ogr_sinifi($ogr) && ($e['grup'] ?? '') === ''; }),
            'projeVar' => proje_var(ogr_sinifi($ogr)),
            'yaziliVar' => (bool)yazili_sinif(ogr_sinifi($ogr)),
