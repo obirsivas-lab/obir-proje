@@ -308,9 +308,20 @@ function yazili_modele_sor(array $c, array $cevap) {
     $bas = microtime(true);
     [$k, $hata, $gir, $cik] = yazili_tek_sor($c, $cevap);
     if ($k === null) return [null, $hata, $gir, $cik, null];
-    $v = count(array_keys($k, 'V', true));
-    if ($v < YAZILI_IKINCI * count($k)) return [$k, '', $gir, $cik, null];
     $kalan = (int)(90 - (microtime(true) - $bas));      // Cloudflare 100 saniyede keser
+    // Model ender olarak dolu cevabı boş (hepsi E) sayıyor: o sorular bir kez daha sorulur. Yine boş derse ilk sonuç kalır.
+    $bos = []; $bosDuzelen = [];
+    foreach ($c['sorular'] as $s) {
+        $n = (string)$s['no']; if (strlen(trim($cevap[$n] ?? '')) < 12) continue;
+        foreach ($s['maddeler'] as $m) if ($k[$m['kod']] !== 'E') continue 2;
+        $bos[$n] = $cevap[$n];
+    }
+    if ($bos && $kalan >= 12) {
+        [$x, , $g2, $c2] = yazili_tek_sor($c, $bos, 1, min(45, $kalan)); $gir += $g2; $cik += $c2; $kalan = (int)(90 - (microtime(true) - $bas));
+        if ($x !== null) foreach ($c['sorular'] as $s) if (isset($bos[(string)$s['no']])) foreach ($s['maddeler'] as $m) if ($x[$m['kod']] !== 'E') { $k[$m['kod']] = $x[$m['kod']]; $bosDuzelen[$s['no']] = $s['no']; }
+    }
+    $v = count(array_keys($k, 'V', true));
+    if ($v < YAZILI_IKINCI * count($k)) return [$k, '', $gir, $cik, $bosDuzelen ? ['ne' => 'bos', 'soru' => array_values($bosDuzelen)] : null];
     if ($kalan < 12) return [$k, '', $gir, $cik, ['ne' => 'sure', 'v1' => $v]];
     $parca = [[], []]; $i = 0;
     foreach ($c['sorular'] as $s) if (isset($cevap[(string)$s['no']])) $parca[$i++ % 2][(string)$s['no']] = $cevap[(string)$s['no']];
@@ -334,7 +345,7 @@ function yazili_modele_sor(array $c, array $cevap) {
         [$x, , $g2, $c2] = yazili_tek_sor($c, $p, 1, min(45, $kalan)); $gir += $g2; $cik += $c2;
         foreach ($dus as $kd) if (($x[$kd] ?? '') === 'V') { $son[$kd] = 'V'; $hakem[] = $kd; }
     }
-    return [$son, '', $gir, $cik, ['ne' => '', 'hakem' => $hakem, 'v1' => $v, 'v2' => count(array_keys($k2, 'V', true)), 'n' => count($k), 'fark' => $fark]];
+    return [$son, '', $gir, $cik, ['ne' => $bosDuzelen ? 'bos' : '', 'soru' => array_values($bosDuzelen), 'hakem' => $hakem, 'v1' => $v, 'v2' => count(array_keys($k2, 'V', true)), 'n' => count($k), 'fark' => $fark]];
 }
 function yazili_tek_sor(array $c, array $cevap, $hak = 2, $sure = 45) {
     $ay = yazili_ayar();
