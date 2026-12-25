@@ -140,11 +140,12 @@
       {ders: 'Matematik', konu: 'Kesir, Ondalık ve Yüzde Problemleri', havuz: 'ornek-mat', yeni: HAVUZ['ornek-mat'].sorular.filter((s, i) => s[0].startsWith('Kesir') && !D.havuz['ornek-mat:' + i]).length, basari: 40, son: {ad: 'Madalyon 1. Deneme', soru: 5, dogru: 2, tarih: hg(-14)}, cozulen: 0, hoca: ''},
       {ders: 'Fen Bilimleri', konu: 'Sürat ve Hız', havuz: 'ornek-fen', yeni: 2, basari: 50, son: {ad: 'Madalyon 1. Deneme', soru: 2, dogru: 1, tarih: hg(-14)}, cozulen: 0, hoca: ''}].filter(x => x.yeni),
       etutler: [{tur: 'etut', tarih: gun(2), saat: '15:00', ders: 'Matematik', konu: 'Kesirler', hoca: '', not: 'Kurs binası, 2. kat'}]};
-    // havuz: konular sabit testlere bölünür (olağan 10'ar, LGS en az 6), test sonunda kontrol, ipuçlu düzeltme, günde en çok 150 soru
-    const parca = (n, lgs) => { if (!n) return []; const t = lgs ? Math.max(1, Math.min(Math.ceil(n / 10), Math.floor(n / 6))) : Math.ceil(n / 10);
-      return lgs ? Array.from({length: t}, (_, i) => Math.floor(n / t) + (i < n % t ? 1 : 0)) : Array.from({length: t}, (_, i) => i < t - 1 ? 10 : n - 10 * (t - 1)); };
+    // havuz: konular sabit testlere bölünür (10'ar, artan son testlere; en çok 11), test sonunda kontrol, ipuçlu düzeltme, günde en çok 150 soru
+    const parca = n => { if (n < 10) return n ? [n] : []; let t = Math.floor(n / 10); const ek = n - 10 * t;
+      if (ek <= t) return Array.from({length: t}, (_, i) => i < t - ek ? 10 : 11);
+      t = Math.ceil(n / 10); return Array.from({length: t}, (_, i) => Math.floor(n / t) + (i < n % t ? 1 : 0)); };
     const testler = (id, konu) => { const h = HAVUZ[id], l = h.sorular.map((x, i) => i).filter(i => h.sorular[i][0] === konu), r = []; let j = 0;
-      parca(l.length, h.seviye === 'lgs').forEach(b => { r.push(l.slice(j, j + b)); j += b; }); return r; };
+      parca(l.length).forEach(b => { r.push(l.slice(j, j + b)); j += b; }); return r; };
     const ipucu = s => s.ipucu || 'Soru kökünü yeniden oku, verilenleri tek tek yaz ve seçtiğin şıkkın neden olamayacağını düşün.';
     const gun = () => ({n: D.havuzGun, sinir: 150, doldu: D.havuzGun >= 150});
     const ogr = (id, i) => { const [k, s] = HAVUZ[id].sorular[i]; return {id, no: String(i), tur: s.puan || HAVUZ[id].seviye ? 'baglam' : 'kazanim', konu: k, kazanim: s.kazanim, metin: '', kok: s.kok, sec: s.sec, ...(s.puan ? {puan: s.puan} : {})}; };

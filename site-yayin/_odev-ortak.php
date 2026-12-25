@@ -538,13 +538,14 @@ function havuz_kartlari($sinif) {
     unset($c);
     return array_values($k);
 }
-// n soruyu testlere böler: olağan 10'arlık; LGS en az 6 (11 soru tek test, 13 → 7+6, 21 → 7+7+7)
-function havuz_parca($n, $lgs) {
+// n soruyu testlere böler: 10'arlık, artan sorular son testlere birer eklenir (31 → 10+10+11, 22 → 11+11); bir test en çok 11 soru.
+// Artan bu sınıra sığmazsa eşit bölünür (13 → 7+6, 24 → 8+8+8): tek tük soruluk son test olmaz. Kullanıcı kararı 2026-12-25.
+function havuz_parca($n) {
     if ($n <= 0) return [];
-    $t = $lgs ? max(1, min((int)ceil($n / 10), intdiv($n, 6))) : (int)ceil($n / 10);
-    if (!$lgs) { $l = array_fill(0, $t, 10); $l[$t - 1] = $n - 10 * ($t - 1); return $l; }
-    $l = []; for ($i = 0; $i < $t; $i++) $l[] = intdiv($n, $t) + ($i < $n % $t ? 1 : 0);
-    return $l;
+    $t = max(1, intdiv($n, 10)); $ek = $n - 10 * $t;
+    if ($ek > $t) { $t = (int)ceil($n / 10); $ek = $n % $t; $b = intdiv($n, $t); return array_merge(array_fill(0, $ek, $b + 1), array_fill(0, $t - $ek, $b)); }
+    if ($ek < 0) return [$n];
+    return array_merge(array_fill(0, $t - $ek, 10), array_fill(0, $ek, 11));
 }
 function havuz_testleri(array $refs, $lgs) {
     $l = []; $i = 0;
@@ -558,7 +559,7 @@ function havuz_testleri(array $refs, $lgs) {
             while ($ek > 0) for ($k = $t - 2; $k >= 0 && $ek > 0; $k--) if ($p[$k] < 12) { $p[$k]++; $ek--; } }
         else { $t = (int)ceil($n / 10); $p = []; for ($k = 0; $k < $t; $k++) $p[] = intdiv($n, $t) + ($k < $n % $t ? 1 : 0); }
     }
-    else $p = havuz_parca($n, $lgs);
+    else $p = havuz_parca($n);
     foreach ($p as $b) { $l[] = array_slice($refs, $i, $b); $i += $b; }
     return $l;
 }
