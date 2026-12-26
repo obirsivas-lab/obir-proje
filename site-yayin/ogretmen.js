@@ -679,6 +679,14 @@
       } catch (h) { bildir(h.message, true); el('tfk').disabled = false; }
     };
     kutu.dataset.oid = c.oid; kutu.dataset.istek = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+    // tutar kendiliğinden: gecikmiş taksit varsa gecikenlerin toplamı, yoksa sıradaki taksitin kalanı; farklıysa elle değiştirilir (kullanıcı isteği 2026-12-26)
+    const sira = [...s.taksitler].filter(t => t.kalan > 0.009).sort((a, b) => a.vade.localeCompare(b.vade) || a.no - b.no);
+    const gec = sira.filter(t => t.vade < c.bugun), oneri = Math.round((gec.length ? gec.reduce((x, t) => x + t.kalan, 0) : (sira[0] ? sira[0].kalan : 0)) * 100) / 100;
+    if (oneri > 0) {
+      kutu.querySelector('#tfs input').value = String(oneri).replace('.', ',');
+      el('tfo').insertAdjacentHTML('beforebegin', `<p class="fin-s" id="tfon">${gec.length ? `Gecikmiş ${gec.length} taksitin toplamı yazıldı` : `Sıradaki taksit (${kisaT(sira[0].vade)}) yazıldı`}; farklı ödendiyse tutarı değiştirin.</p>`);
+      onizle();
+    }
     kutu.querySelector('select').focus();
   }
   // canlı yarışma: ekran yarisma-hoca.js'te
