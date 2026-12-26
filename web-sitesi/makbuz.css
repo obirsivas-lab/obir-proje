@@ -29,3 +29,21 @@ ol.madde{padding-left:16px;margin:4px 0}ol.madde li{margin-bottom:4px;text-align
 .iptal-damga{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:46pt;font-weight:900;color:rgba(192,57,43,.28);border:6px solid rgba(192,57,43,.28);padding:4px 24px;border-radius:12px}
 .ekran button{font:inherit;font-weight:700;background:#1d1d20;color:#f6d70c;border:0;border-radius:8px;padding:7px 14px;margin-left:8px;cursor:pointer}
 .hata{max-width:210mm;margin:30mm auto;font-size:13pt;text-align:center}
+/* yarım A4 makbuz (148,5 mm) ve iki nüsha: kenarsız sayfa, kesme çizgisi ortada */
+@page mkyarim{size:A4;margin:0}
+.sayfa.mk-a4{page:mkyarim;width:210mm;height:297mm;min-height:0;padding:0;overflow:hidden}
+.mk-yarim{position:relative;height:148.5mm;padding:7mm 12mm 6mm;overflow:hidden;font-size:9pt;line-height:1.3;display:flex;flex-direction:column}
+.mk-yarim .ornek{top:3mm;right:12mm}
+.mk-ust{padding-bottom:4px;margin-bottom:6px}.mk-ust img{height:11mm}.mk-ust .kurum{font-size:7.5pt}.mk-ust .kurum b{font-size:8.5pt}
+.mk-bas{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.mk-yarim h1{font-size:13pt;margin:0}
+.mk-yarim table{font-size:8.5pt}.mk-yarim th,.mk-yarim td{padding:2.5px 5px}
+.mk-t{margin-top:6px}
+.mk-yazi{margin:6px 0 4px;padding:4px 7px}
+.mk-ozet{margin-bottom:2px}
+.mk-imza{margin-top:auto;gap:14px}.mk-imza div{min-height:14mm;font-size:8.5pt}
+.mk-dip{text-align:center;margin-top:2px;font-size:7.5pt}
+.mk-damga{font-size:38pt;top:50%}
+.mk-kes{position:relative;height:0;border-top:1px dashed #999;font-size:7pt;color:#999;text-align:center}
+.mk-kes{line-height:0}
+@media print{.sayfa.mk-a4{width:210mm;height:296mm;margin:0;padding:0}}
