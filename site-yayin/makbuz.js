@@ -53,7 +53,7 @@
           <tr class="top"><td colspan="2">TOPLAM</td><td class="t">${tl(s.kalan)}</td></tr></table></div></div>
       <p class="kucuk" style="margin-top:10px">Sözleşme tutarı ${tl(s.net)} ₺${s.iade ? ' · İade ' + tl(s.iade) + ' ₺' : ''} · Kalan ${tl(s.kalan)} ₺. Bu makbuz fatura yerine geçmez.</p>` : ''}
     </div>`;
-    // yarım A4 (148 mm): kesme çizgili; iki nüshada üstü veli, altı kurum nüshası (kullanıcı isteği 2026-12-26)
+    // yarım A4 (148 mm), kesme çizgili; tek nüsha (kullanıcı isteği 2026-12-26: bir A4'e iki makbuz olmasın)
     const sonraki = s && s.kalanTaksit.length ? s.kalanTaksit[0] : null;
     const odenenTop = c.odemeler.reduce((a, t) => a + t.tutar, 0);
     const yarim = nusha => `<div class="mk-yarim">
@@ -73,8 +73,7 @@
       ${m.aciklama ? `<div class="kucuk">Not: ${esc(m.aciklama)}</div>` : ''}${m.iptal ? `<div class="kucuk" style="color:#c0392b"><b>İptal edildi:</b> ${trh(m.iptal.zaman)} · ${esc(m.iptal.kim)} · ${esc(m.iptal.neden)}</div>` : ''}
       <div class="imza mk-imza"><div>Ödemeyi Alan<br><b>${esc(m.alan)}</b></div><div>Ödeyen (Veli)<br><b>${esc(o.veli)}</b></div></div>
       <div class="kucuk mk-dip">Bu makbuz fatura yerine geçmez.</div></div>`;
-    const bicimler = {yarim: ['Yarım A4', () => `<div class="sayfa mk-a4">${yarim('')}<div class="mk-kes">✂ kesme çizgisi</div></div>`],
-      iki: ['İki nüsha (veli + kurum)', () => `<div class="sayfa mk-a4">${yarim('Veli nüshası')}<div class="mk-kes">✂ kesme çizgisi</div>${yarim('Kurum nüshası')}</div>`],
+    const bicimler = {yarim: ['Yarım A4 (varsayılan)', () => `<div class="sayfa mk-a4">${yarim('')}<div class="mk-kes">✂ kesme çizgisi</div></div>`],
       tam: ['Tam sayfa (ödeme geçmişiyle)', tamSayfa]};
     let bicim = (() => { try { return bicimler[localStorage.getItem('obir-makbuz-bicim')] ? localStorage.getItem('obir-makbuz-bicim') : 'yarim'; } catch (_) { return 'yarim'; } })();
     const ciz = () => {
