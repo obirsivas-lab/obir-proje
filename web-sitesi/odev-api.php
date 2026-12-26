@@ -61,26 +61,7 @@ function ders_ve_devam($oid, $grup) {
     return ['dersler' => $l, 'devam' => (object)(is_array($v) ? $v : [])];
 }
 
-// öğrencinin sınıf seviyesi (havuz için): grubundan, grubu yoksa kayıttaki sınıftan. 3-8 dışında 0.
-function ogr_sinifi($ogr) {
-    $n = ($ogr['grup'] ?? '') !== '' ? grup_sinifi($ogr['grup']) : (int)($ogr['sube'] ?? 0);
-    return $n >= 3 && $n <= 8 ? $n : 0;
-}
-// Grubu olmayan özel ders öğrencisi (Özel Dersler'de portal öğrencisine bağlı, dersi bitmemiş): ödev ekranı açılır,
-// sınıfına göre soru havuzu, Etkinlikler, Proje ve Bursluluk görünür; grup ödevi gelmez (kullanıcı kararı, 2026-12-22, Musab Ocak)
-// Kayıt portal öğrencisine bağlanmamışsa (oid boş) ad-soyad eşleşmesi yeter (büyük/küçük harf ve Türkçe harf farkı gözetilmez).
-function ozel_ders_ogrencisi(array $ogr) {
-    $duz = function ($t) { return trim((string)preg_replace('/[^a-z]+/', ' ', strtolower(strtr((string)$t, ['İ' => 'i', 'I' => 'i', 'ı' => 'i', 'Ç' => 'c', 'ç' => 'c', 'Ğ' => 'g', 'ğ' => 'g', 'Ö' => 'o', 'ö' => 'o', 'Ş' => 's', 'ş' => 's', 'Ü' => 'u', 'ü' => 'u', 'Â' => 'a', 'â' => 'a', 'î' => 'i'])))); };
-    $oid = (string)($ogr['oid'] ?? ''); $ad = $duz($ogr['ad'] ?? '');
-    $v = json_oku(odev_klasor() . '/ozel-ders.json', []);
-    foreach (is_array($v['ogr'] ?? null) ? $v['ogr'] : [] as $o) {
-        if (!is_array($o) || !empty($o['bitti'])) continue;
-        $b = (string)($o['oid'] ?? '');
-        if (($b !== '' && $b === $oid) || ($b === '' && $ad !== '' && $duz($o['ad'] ?? '') === $ad)) return true;
-    }
-    return false;
-}
-
+// ogr_sinifi, ozel_ders_ogrencisi: _odev-ortak.php (yönetimin takip ekranı da kullanır)
 $islem = (string)($_POST['islem'] ?? 'liste');
 
 // ---- deneme sonuçlarına göre havuz önerisi + öğretmen önlemleri (etüt vb.) ----

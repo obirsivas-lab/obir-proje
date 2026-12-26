@@ -1240,8 +1240,9 @@ if ($islem === 'proje_takip' || $islem === 'etkinlik_takip') {
     $O = [];
     foreach (portal_ogrenciler() as $o) {
         $gr = (string)($o['grup'] ?? '');
-        if ($gr === '' || empty($o['oid']) || !isset($sn[grup_sinifi($gr)])) continue;
-        $x = ['ad' => $o['ad'], 'grup' => grup_adi($gr), 'sinif' => grup_sinifi($gr), 'cozulen' => 0, 'dogru' => 0, 'puan' => 0, 'son' => '', 'dersler' => [], 'istasyon' => 0, 'yildiz' => 0, 'etk' => []];
+        $os = ogr_sinifi($o);
+        if (empty($o['oid']) || !isset($sn[$os])) continue;
+        $x = ['ad' => $o['ad'], 'grup' => $gr === '' ? 'Grupsuz (' . $os . '. sınıf)' : grup_adi($gr), 'sinif' => $os, 'cozulen' => 0, 'dogru' => 0, 'puan' => 0, 'son' => '', 'dersler' => [], 'istasyon' => 0, 'yildiz' => 0, 'etk' => []];
         $hy = $hepsi ? [] : json_oku(havuz_yanit_yolu($o['oid']), []);
         foreach (is_array($hy) ? $hy : [] as $an => $r) {
             $hid = explode(':', (string)$an, 2)[0]; if (!isset($H[$hid])) continue;
@@ -1260,6 +1261,8 @@ if ($islem === 'proje_takip' || $islem === 'etkinlik_takip') {
             }
             unset($s);
         }
+        // grubu olmayan: özel ders öğrencisi ya da burada cevabı bulunan listelenir; yalnız denemeye katılan dışarıdan öğrenci listelenmez (2026-12-26)
+        if ($gr === '' && !$x['cozulen'] && !$x['istasyon'] && !ozel_ders_ogrencisi($o)) continue;
         $dl = []; foreach ($x['dersler'] as $dr => $k) $dl[] = ['ders' => $dr, 'cozulen' => $k[0], 'dogru' => $k[1]];
         $x['dersler'] = $dl;
         $O[] = $x;
