@@ -567,4 +567,5 @@ table.fin-t tr.fin-top td{font-weight:900;background:#faf9f5}
 .tf label{display:grid;gap:4px;font-weight:800;font-size:14px}
 .tf input,.tf select{font-size:16px;font-weight:700;padding:10px 12px;border:2px solid var(--cizgi);border-radius:12px;background:#fff;min-height:46px}
 .tf-s{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tf-s:has(> [data-ssil]){grid-template-columns:1fr 1fr auto;align-items:center}.tf-s [data-ssil]{font-size:16px;line-height:1;padding:6px 10px}
 .tf-o{font-size:14px;font-weight:700;line-height:1.55;background:#faf9f5;border-radius:12px;padding:10px 12px}.tf-o:empty{display:none}

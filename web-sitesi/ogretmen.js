@@ -246,6 +246,18 @@
   // T.C. sunucuda saklanmaz (öğrenci numarasına çevrilir); sözleşme çıktısında T.C. ve adres elle yazılır.
   const SINIFLAR = ['04', '05', '06', '07', '08'];
   const OB_AD = {pesin: 'Peşin (nakit / havale)', kk_tek: 'Kredi kartı tek çekim', kk_taksit: 'Kredi kartı taksitli (banka)', kurum: 'Kurum taksiti'};
+  // tutar kutuları (data-tl): yazarken binlik nokta, kuruş için virgül ve sonda ₺ kendiliğinden gelir (kullanıcı isteği 2026-12-26)
+  const tlGos = v => { const n = typeof v === 'number' ? v : tlSayi(v); if (v === '' || v == null || isNaN(n)) return ''; const [a, b] = n.toFixed(2).split('.'); return a.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (b !== '00' ? ',' + b : '') + ' ₺'; };
+  document.addEventListener('input', e => {
+    const t = e.target; if (!t.matches || !t.matches('input[data-tl]')) return;
+    const v = t.value, c = t.selectionStart == null ? v.length : t.selectionStart, once = v.slice(0, c).replace(/[^\d,]/g, '').length;
+    const x = v.replace(/[^\d,]/g, ''), i = x.indexOf(',');
+    const tam = (i < 0 ? x : x.slice(0, i)).replace(/^0+(?=\d)/, ''), kr = i < 0 ? null : x.slice(i + 1).replace(/,/g, '').slice(0, 2);
+    const y = tam.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (kr !== null ? ',' + kr : '') + (tam || kr !== null ? ' ₺' : '');
+    t.value = y;
+    let p = 0, say = 0; while (p < y.length && say < once) { if (/[\d,]/.test(y[p])) say++; p++; }
+    try { t.setSelectionRange(p, p); } catch (_) {}
+  }, true);
   const tlSayi = v => { const x = String(v == null ? '' : v).trim().replace(/\s|₺|TL/gi, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
   const ayEkle = (t, n) => { const [y, a, g] = t.split('-').map(Number); const d = new Date(y, a - 1 + n, 1); const son = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(Math.min(g, son)).padStart(2, '0')}`; };
   async function finKayit(g) {
@@ -281,7 +293,7 @@
     const P = h.programlar, sinifS = v => `<select aria-label="Sınıf"><option value="hepsi"${v === 'hepsi' ? ' selected' : ''}>Sınıfsız (hepsi)</option>${SINIFLAR.map(x => `<option value="${x}"${x === v ? ' selected' : ''}>${+x}. sınıf</option>`).join('')}</select>`;
     const satir = (k = {program: 'genel', sinif: 'hepsi', kdv: 10, aktif: true}) => `<tr data-id="${esc(k.id || '')}"><td><input value="${esc(k.ad || '')}" placeholder="Örn. 6. SINIF GENEL PROGRAM KURS BEDELİ" style="width:100%;min-width:330px"></td>
       <td><select aria-label="Program">${Object.entries(P).map(([a, b]) => `<option value="${a}"${a === k.program ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></td><td>${sinifS(k.sinif)}</td>
-      <td><input inputmode="decimal" value="${k.fiyat != null ? k.fiyat : ''}" style="width:90px"></td><td><select aria-label="KDV">${[10, 20, 1, 0].map(x => `<option${x === k.kdv ? ' selected' : ''}>${x}</option>`).join('')}</select></td>
+      <td><input inputmode="decimal" data-tl value="${tlGos(k.fiyat)}" style="width:110px"></td><td><select aria-label="KDV">${[10, 20, 1, 0].map(x => `<option${x === k.kdv ? ' selected' : ''}>${x}</option>`).join('')}</select></td>
       <td><input type="checkbox"${k.aktif ? ' checked' : ''} aria-label="Aktif"></td><td><button type="button" class="geri-link" data-sil>Sil</button></td></tr>`;
     ic().innerHTML = `<h2 class="bas">Ücret Kalemleri · ${esc(finYil.replace('-', '–'))}</h2>${finBant({kayit: 1})}
       ${h.tarife.taslak ? `<p class="fin-eski">${esc(finYil)} tarifesi henüz kaydedilmedi: kalemler K12'deki ${finYil === egitimYili() ? 'mevcut' : 'bu yılın'} fiyatlarıyla öneri olarak geldi. Fiyatları ve adları düzenleyip kaydedin.</p>` : `<p class="fin-s">Son güncelleme: ${esc(zamanAd(h.tarife.guncelleme))}${h.tarife.yapan ? ' · ' + esc(h.tarife.yapan) : ''}</p>`}
@@ -304,7 +316,7 @@
     let sinif = o.sinif || '';
     if (yen && sinif && c.bilgiYil && c.bilgiYil < yil) sinif = String(Math.min(8, +sinif + 1)).padStart(2, '0');   // yeni yıla geçen öğrencinin sınıfı bir artar
     const veliS = (v = {}) => `<div class="tf-s kv"><input placeholder="Veli adı soyadı" value="${esc(v.ad || '')}"><input placeholder="Yakınlığı (Annesi…)" value="${esc(v.yakinlik || '')}"><input inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(v.wa ? '0' + String(v.wa).replace(/^90/, '') : '')}"></div>`;
-    const kalemS = (k = {}) => `<div class="tf-s kk"><input list="kkl" placeholder="Ücret kalemi" value="${esc(k.ad || '')}"><input inputmode="decimal" placeholder="Liste fiyatı" value="${k.liste != null ? k.liste : ''}"><input placeholder="İndirim (TL ya da %15)" value="${k.indTutar ? k.indTutar : ''}"></div>`;
+    const kalemS = (k = {}) => `<div class="tf-s kk"><input list="kkl" placeholder="Ücret kalemi" value="${esc(k.ad || '')}"><input inputmode="decimal" data-tl placeholder="Liste fiyatı" value="${tlGos(k.liste)}"><input placeholder="İndirim (TL ya da %15)" value="${k.indTutar ? k.indTutar : ''}"></div>`;
     const dtV = !c.portalda;   // portalda olmayan öğrencinin portal girişi için doğum tarihi gerekir
     el('kf').innerHTML = `<datalist id="kkl">${h.kalemler.map(k => `<option value="${esc(k.ad)}">`).join('')}</datalist><datalist id="kokl">${h.okullar.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       <details class="kart" id="kob"${yen ? '' : ' open'}><summary><b>1. Öğrenci ve veli</b> ${yen ? `<span class="fin-s">${esc(o.ad)} · ${esc(+sinif || '')}. sınıf · değiştirmek için açın</span>` : ''}</summary><div class="tf">
@@ -338,7 +350,7 @@
       const sv = el('ksin').value;
       const l = tarife.filter(k => k.sinif === 'hepsi' || k.sinif === sv);
       el('ktar').innerHTML = !sv ? '<p class="fin-s">Kalemler için önce sınıf seviyesini seçin (1. bölüm).</p>' : !l.length ? '<p class="fin-s">Bu sınıf için tarifede kalem yok.</p>'
-        : l.map(k => { const s0 = isaret[k.program] && (k.sinif !== 'hepsi' || !l.some(x => x !== k && x.program === k.program && x.sinif === sv)); return `<div class="tf-s kt" data-id="${esc(k.id)}"><label style="flex:2"><input type="checkbox"${s0 ? ' checked' : ''}> ${esc(k.ad)}</label><input inputmode="decimal" aria-label="Liste fiyatı" value="${k.fiyat}"><input aria-label="İndirim" placeholder="İndirim (TL ya da %15)" value="${s0 ? esc(isaret[k.program].ind || '') : ''}"></div>`; }).join('');
+        : l.map(k => { const s0 = isaret[k.program] && (k.sinif !== 'hepsi' || !l.some(x => x !== k && x.program === k.program && x.sinif === sv)); return `<div class="tf-s kt" data-id="${esc(k.id)}"><label style="flex:2"><input type="checkbox"${s0 ? ' checked' : ''}> ${esc(k.ad)}</label><input inputmode="decimal" data-tl aria-label="Liste fiyatı" value="${tlGos(k.fiyat)}"><input aria-label="İndirim" placeholder="İndirim (TL ya da %15)" value="${s0 ? esc(isaret[k.program].ind || '') : ''}"></div>`; }).join('');
     };
     el('ksin').addEventListener('change', () => {
       // işaretli programları koru
@@ -358,7 +370,7 @@
     const planCiz = () => {
       const ob = el('kob2').value;
       if (ob !== 'kurum') { el('kpl').innerHTML = `<label>Ödeme tarihi (ileri tarihli ödeme olabilir)<input type="date" id="kpt" value="${h.bugun}"></label>`; return; }
-      el('kpl').innerHTML = `<div class="tf-s"><label>Peşinat (TL)<input id="kpp" inputmode="decimal" value="0"></label><label>Peşinat tarihi<input type="date" id="kppt" value="${h.bugun}"></label></div>
+      el('kpl').innerHTML = `<div class="tf-s"><label>Peşinat (TL)<input id="kpp" inputmode="decimal" data-tl value="0 ₺"></label><label>Peşinat tarihi<input type="date" id="kppt" value="${h.bugun}"></label></div>
         <div class="tf-s"><label>Taksit sayısı<input id="kts" type="number" min="1" max="11" value="${son && son.odemeBicimi === 'kurum' ? Math.max(1, Math.min(11, son.taksitSayisi - 1)) : 8}"></label><label>İlk taksit tarihi<input type="date" id="kti" value="${ayEkle(h.bugun, 1)}"></label></div>
         <table class="fin-t"><thead><tr><th>No</th><th>Vade</th><th>Tutar</th></tr></thead><tbody id="ktb"></tbody></table><span class="fin-s">Kalan tam lira eşit bölünür, fark son taksite. Bir taksiti değiştirince sonrakiler kalan tutara yeniden bölünür; vadeleri de değiştirebilirsiniz.</span>`;
     };
@@ -368,7 +380,7 @@
       const pp = tlSayi(el('kpp').value) || 0, n = Math.max(1, Math.min(11, +el('kts').value || 1)), kal = Math.round((net - pp) * 100) / 100;
       const esit = Math.round(kal / n);
       plan = (pp > 0 ? [{vade: el('kppt').value, tutar: pp}] : []).concat([...Array(n)].map((_, i) => ({vade: ayEkle(el('kti').value || h.bugun, i), tutar: i === n - 1 ? Math.round((kal - esit * (n - 1)) * 100) / 100 : esit})));
-      el('ktb').innerHTML = plan.map((t, i) => `<tr><td>${i + 1}${pp > 0 && !i ? ' (Peşinat)' : ''}</td><td><input type="date" data-i="${i}" data-a="vade" value="${t.vade}"></td><td><input inputmode="decimal" data-i="${i}" data-a="tutar" value="${t.tutar}"></td></tr>`).join('');
+      el('ktb').innerHTML = plan.map((t, i) => `<tr><td>${i + 1}${pp > 0 && !i ? ' (Peşinat)' : ''}</td><td><input type="date" data-i="${i}" data-a="vade" value="${t.vade}"></td><td><input inputmode="decimal" data-tl data-i="${i}" data-a="tutar" value="${tlGos(t.tutar)}"></td></tr>`).join('');
     };
     const ozet = () => {
       const net = netH(), k = kalemler(), top = Math.round(plan.reduce((a, t) => a + (+t.tutar || 0), 0) * 100) / 100;
@@ -389,7 +401,7 @@
         const sonra = plan.length - i - 1;
         if (sonra > 0 && t.tutar >= 0) {
           const kal = Math.round((netH() - plan.slice(0, i + 1).reduce((a, x) => a + (+x.tutar || 0), 0)) * 100) / 100, e2 = Math.round(kal / sonra);
-          for (let j = i + 1; j < plan.length; j++) { plan[j].tutar = j === plan.length - 1 ? Math.round((kal - e2 * (sonra - 1)) * 100) / 100 : e2; const inp = el('ktb').querySelector(`[data-i="${j}"][data-a="tutar"]`); if (inp) inp.value = plan[j].tutar; }
+          for (let j = i + 1; j < plan.length; j++) { plan[j].tutar = j === plan.length - 1 ? Math.round((kal - e2 * (sonra - 1)) * 100) / 100 : e2; const inp = el('ktb').querySelector(`[data-i="${j}"][data-a="tutar"]`); if (inp) inp.value = tlGos(plan[j].tutar); }
         }
         return ozet();
       }
@@ -538,7 +550,7 @@
   }
   // portalda açılan sözleşmenin tarihi, ödeme planı ve notları (toplam değişmez; kalem değişikliği için iptal + yeni kayıt)
   function sozDuzeltForm(g, c, s, kutu, tam) {
-    const satir = (t = {}) => `<tr><td><input type="date" value="${esc(t.vade || '')}"></td><td><input inputmode="decimal" value="${t.tutar != null ? String(t.tutar).replace('.', ',') : ''}"></td><td><button type="button" class="fin-iptal" data-sil>Sil</button></td></tr>`;
+    const satir = (t = {}) => `<tr><td><input type="date" value="${esc(t.vade || '')}"></td><td><input inputmode="decimal" data-tl value="${tlGos(t.tutar)}"></td><td><button type="button" class="fin-iptal" data-sil>Sil</button></td></tr>`;
     kutu.innerHTML = `<div class="tf"><h4>${esc(s.id)} sözleşmesini düzelt</h4>
       <label>Sözleşme tarihi<input type="date" id="szt" value="${s.tarih}" max="${c.bugun}"></label>
       <table class="fin-t"><thead><tr><th>Vade</th><th>Tutar (TL)</th><th></th></tr></thead><tbody id="szp">${s.taksitler.map(satir).join('')}</tbody></table>
@@ -547,7 +559,7 @@
       <label>Not<input id="sza" maxlength="300" value="${esc(s.aciklama || '')}"></label>
       <p class="fin-s">Sözleşme tutarı (${ftl(s.net)}) değişmez; plan toplamı ona eşit olmalı. Alınmış ödemeler yeni plana tarih sırasıyla yeniden dağıtılır. Kalem ya da fiyat değişecekse sözleşmeyi iptal edip Yeni Kayıt'tan yeniden açın.</p>
       <div class="dugmeler"><button class="btn sari" id="szk">Kaydet</button><button class="btn sade" id="szv">Vazgeç</button></div></div>`;
-    const sayi = v => { const x = String(v).trim().replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
+    const sayi = tlSayi;
     const oku = () => [...el('szp').querySelectorAll('tr')].map(r => { const i = r.querySelectorAll('input'); return {vade: i[0].value, tutar: sayi(i[1].value)}; });
     const ozet = () => { const top = oku().reduce((a, x) => a + (x.tutar || 0), 0), f = Math.round((s.net - top) * 100) / 100; el('szo').innerHTML = `Plan toplamı ${ftl(top)}${Math.abs(f) > 0.009 ? ` · <span class="fin-r">${f > 0 ? ftl(f) + ' eksik' : ftl(-f) + ' fazla'}</span>` : ' · <span class="fin-y">tutuyor</span>'}`; };
     kutu.oninput = ozet; ozet();
@@ -619,7 +631,7 @@
   function duzeltForm(g, c, m, tam) {
     const kutu = el('pdz');
     if (!m || !kutu) return;
-    const satir = (x = {}) => `<div class="tf-s"><select aria-label="Ödeme şekli"><option value="">Ödeme şekli</option>${c.kasalar.map(k => `<option value="${k.id}"${k.id === x.kasaId ? ' selected' : ''}>${esc(k.ad)}</option>`).join('')}</select><input type="text" inputmode="decimal" placeholder="Tutar (TL)" aria-label="Tutar" value="${x.tutar != null ? String(x.tutar).replace('.', ',') : ''}"></div>`;
+    const satir = (x = {}) => `<div class="tf-s"><select aria-label="Ödeme şekli"><option value="">Ödeme şekli</option>${c.kasalar.map(k => `<option value="${k.id}"${k.id === x.kasaId ? ' selected' : ''}>${esc(k.ad)}</option>`).join('')}</select><input type="text" inputmode="decimal" data-tl placeholder="Tutar" aria-label="Tutar" value="${tlGos(x.tutar)}"><button type="button" class="fin-iptal" data-ssil title="Bu ödeme satırını sil" aria-label="Satırı sil">×</button></div>`;
     kutu.innerHTML = `<div class="kart tf"><h4>${esc(m.no)} numaralı makbuzu düzelt</h4>
       <div class="tf-s"><label>Ödeme tarihi<input type="date" id="dzt" value="${m.tarih}" min="${yilBas()}" max="${c.bugun}"></label><label>Saat<input type="time" id="dzz" value="${esc(m.saat || '')}"></label></div>
       <div id="dzs">${m.satirlar.map(satir).join('')}</div><button type="button" class="geri-link" id="dze">+ Başka ödeme şekli ekle</button>
@@ -627,8 +639,9 @@
       <p class="fin-s">Tutar değişirse ödeme taksitlere yeniden dağıtılır. Makbuz numarası aynı kalır, eski hali kayıtta saklanır.</p>
       <div class="dugmeler"><button class="btn sari" id="dzk">Düzeltmeyi kaydet</button><button class="btn sade" id="dzv">Vazgeç</button></div></div>`;
     kutu.scrollIntoView({behavior: 'smooth', block: 'center'});
-    const sayi = v => { const x = String(v).trim().replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
+    const sayi = tlSayi;
     el('dze').onclick = () => { if (kutu.querySelectorAll('#dzs .tf-s').length < 5) el('dzs').insertAdjacentHTML('beforeend', satir()); };
+    el('dzs').onclick = e => { const b = e.target.closest('[data-ssil]'); if (b && el('dzs').children.length > 1) b.parentElement.remove(); };
     el('dzv').onclick = () => { kutu.innerHTML = ''; };
     el('dzk').onclick = async () => {
       const l = [...kutu.querySelectorAll('#dzs .tf-s')].map(r => ({kasa: r.querySelector('select').value, tutar: sayi(r.querySelector('input').value), bos: !r.querySelector('input').value.trim()})).filter(x => !(x.bos && !x.kasa));
@@ -643,13 +656,13 @@
     };
   }
   function tahsilatForm(g, c, s, kutu, tam) {
-    const satir = () => `<div class="tf-s"><select aria-label="Ödeme şekli"><option value="">Ödeme şekli</option>${c.kasalar.map(k => `<option value="${k.id}">${esc(k.ad)}</option>`).join('')}</select><input type="text" inputmode="decimal" placeholder="Tutar (TL)" aria-label="Tutar"></div>`;
+    const satir = () => `<div class="tf-s"><select aria-label="Ödeme şekli"><option value="">Ödeme şekli</option>${c.kasalar.map(k => `<option value="${k.id}">${esc(k.ad)}</option>`).join('')}</select><input type="text" inputmode="decimal" data-tl placeholder="Tutar" aria-label="Tutar"><button type="button" class="fin-iptal" data-ssil title="Bu ödeme satırını sil" aria-label="Satırı sil">×</button></div>`;
     kutu.innerHTML = `<div class="tf"><div class="tf-s"><label>Ödeme tarihi<input type="date" id="tft" value="${c.bugun}" min="${yilBas()}" max="${c.bugun}"></label><label>Saat<input type="time" id="tfz" value="${simdi()}"></label></div>
       <div id="tfs">${satir()}</div><button type="button" class="geri-link" id="tfe">+ Başka ödeme şekli ekle (karma ödeme)</button>
       <label>Not (isteğe bağlı)<input type="text" id="tfa" maxlength="200" placeholder="Örn. kalan kısmı ay sonunda ödeyecek"></label>
       <div id="tfo" class="tf-o"></div>
       <div class="dugmeler"><button class="btn sari" id="tfk" disabled>Kaydet ve makbuz ver</button><button class="btn sade" id="tfv">Vazgeç</button></div></div>`;
-    const sayi = v => { const x = String(v).trim().replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
+    const sayi = tlSayi;
     const oku = () => [...kutu.querySelectorAll('#tfs .tf-s')].map(r => ({kasa: r.querySelector('select').value, tutar: sayi(r.querySelector('input').value), bos: !r.querySelector('input').value.trim()})).filter(x => !(x.bos && !x.kasa));
     const onizle = () => {
       const l = oku(), top = l.reduce((a, x) => a + (x.tutar || 0), 0), hata = l.some(x => !x.kasa || !(x.tutar > 0)) || !l.length;
@@ -660,6 +673,7 @@
     };
     kutu.oninput = onizle; kutu.onchange = onizle;
     el('tfe').onclick = () => { if (kutu.querySelectorAll('#tfs .tf-s').length < 5) el('tfs').insertAdjacentHTML('beforeend', satir()); };
+    el('tfs').onclick = e => { const b = e.target.closest('[data-ssil]'); if (!b) return; if (el('tfs').children.length > 1) b.parentElement.remove(); else { const r = b.parentElement; r.querySelector('select').value = ''; r.querySelector('input').value = ''; } onizle(); };
     el('tfv').onclick = () => finOgr(g, kutu.dataset.oid, tam);
     el('tfk').onclick = async () => {
       const l = oku(), top = l.reduce((a, x) => a + x.tutar, 0);
@@ -683,7 +697,7 @@
     const sira = [...s.taksitler].filter(t => t.kalan > 0.009).sort((a, b) => a.vade.localeCompare(b.vade) || a.no - b.no);
     const gec = sira.filter(t => t.vade < c.bugun), oneri = Math.round((gec.length ? gec.reduce((x, t) => x + t.kalan, 0) : (sira[0] ? sira[0].kalan : 0)) * 100) / 100;
     if (oneri > 0) {
-      kutu.querySelector('#tfs input').value = String(oneri).replace('.', ',');
+      kutu.querySelector('#tfs input').value = tlGos(oneri);
       el('tfo').insertAdjacentHTML('beforebegin', `<p class="fin-s" id="tfon">${gec.length ? `Gecikmiş ${gec.length} taksitin toplamı yazıldı` : `Sıradaki taksit (${kisaT(sira[0].vade)}) yazıldı`}; farklı ödendiyse tutarı değiştirin.</p>`);
       onizle();
     }
