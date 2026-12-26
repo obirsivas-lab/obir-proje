@@ -569,3 +569,4 @@ table.fin-t tr.fin-top td{font-weight:900;background:#faf9f5}
 .tf-s{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tf-s:has(> [data-ssil]){grid-template-columns:1fr 1fr auto;align-items:center}.tf-s [data-ssil]{font-size:16px;line-height:1;padding:6px 10px}
 .tf-o{font-size:14px;font-weight:700;line-height:1.55;background:#faf9f5;border-radius:12px;padding:10px 12px}.tf-o:empty{display:none}
+.fin-eksik{border-color:#c0392b!important;box-shadow:0 0 0 2px #f3c7c1}

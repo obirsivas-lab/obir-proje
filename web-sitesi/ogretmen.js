@@ -670,6 +670,10 @@
       el('tfo').innerHTML = !top ? '' : art > 0.009 ? `<span class="fin-r">Toplam ${ftl(top)}, sözleşmenin kalan borcunu (${ftl(s.kalan)}) aşıyor.</span>`
         : `<b>Toplam ${ftl(top)}</b> şu taksitlere düşer:<br>${dag.map(({t, x}) => `${t.no}. taksit (${kisaT(t.vade)}): ${ftl(x)}${x < t.kalan - 0.009 ? ` <span class="fin-s">kısmi, ${ftl(t.kalan - x)} kalır</span>` : ' <span class="fin-y">tamamı</span>'}`).join('<br>')}<br><span class="fin-s">Ödemeden sonra kalan borç: ${ftl(s.kalan - top)}</span>`;
       el('tfk').disabled = hata || art > 0.009;
+      // Kaydet neden kapalı: ödeme şekli seçilmemişse açıkça söyle, kutuyu işaretle
+      const sek = l.some(x => !x.kasa && x.tutar > 0);
+      kutu.querySelectorAll('#tfs .tf-s').forEach(r => r.querySelector('select').classList.toggle('fin-eksik', !r.querySelector('select').value && !!r.querySelector('input').value.trim()));
+      if (sek) el('tfo').insertAdjacentHTML('afterbegin', '<span class="fin-r"><b>Kaydetmek için ödeme şeklini seçin</b> (Nakit, POS, İBAN…).</span><br>');
     };
     kutu.oninput = onizle; kutu.onchange = onizle;
     el('tfe').onclick = () => { if (kutu.querySelectorAll('#tfs .tf-s').length < 5) el('tfs').insertAdjacentHTML('beforeend', satir()); };
