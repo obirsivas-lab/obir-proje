@@ -49,5 +49,23 @@
 .ps-ayak{display:flex;justify-content:space-between;align-items:center;padding:.6em 2.6em 1.1em;font-weight:800;color:#55555d;font-size:1em}
 .ps-imza{display:flex;align-items:center}
 .ps-imza i{display:inline-block;width:8em;border-bottom:.12em solid #b9b6ab;margin-left:.6em}
+/* Yazdırma penceresi (body.ps-yazdir): toner tasarrufu için koyu zemin yok, ince çerçeve. Ekrandaki önizleme (.ps-kap) değişmez. */
+.ps-yazdir .ps-bas{background:#fff;color:var(--ink);padding:1.1em 1.6em 1em;margin:1.6em 2.6em 0;border:.16em solid var(--ink);border-radius:1.2em}
+.ps-yazdir .ps-bas::after{display:none}
+.ps-yazdir .ps-bas h3 span{color:var(--ink)}
+.ps-yazdir .ps-bas p,.ps-yazdir .ps-not p{color:#55555d}
+.ps-yazdir .ps-kim{background:#fff;border:.2em solid var(--sari)}
+.ps-yazdir .ps-gr{padding-top:1.1em}
+.ps-yazdir .ps-g{background:#fff;border:.14em solid var(--r)}
+.ps-yazdir .ps-gb{background:#fff;color:var(--r);border-bottom:.14em solid var(--r)}
+.ps-yazdir .ps-gb em,.ps-yazdir .ps-gb b{background:#fff;border:.1em solid var(--r)}
+.ps-yazdir .ps-g li:not(.ps-yaz):not(.ps-bos){box-shadow:none;border:.08em solid #dcd9cf}
+.ps-yazdir .ps-g li.ps-yaz{background:#fff}
+.ps-yazdir .ps-sim{background:#fff;color:var(--c,var(--r));border:.13em solid var(--c,var(--r))}
+.ps-yazdir .ps-sim svg{stroke:var(--c,var(--r))}
+.ps-yazdir .ps-alt{background:#fff;border:.1em dashed var(--r)}
+.ps-yazdir .ps-g.ps-not{background:#fff;border:.16em solid var(--ink);color:var(--ink)}
+.ps-yazdir .ps-not b{color:var(--ink)}
+.ps-yazdir .ps-dag span{background:#fff;border:.1em solid #8d8a80}
 @page{size:A4 landscape;margin:0}
 @media print{.ps-a4{page-break-after:always;break-after:page;box-shadow:none;border-radius:0}}

@@ -81,7 +81,7 @@
     w.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${esc(baslik || 'Çalışma programı')}</title><base href="${location.href.replace(/[^/]*$/, '')}">
       <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">${css}
       <style>body{margin:0;background:#e9e6dd}.ps-a4{margin:12px auto}@media print{body{background:#fff}.ps-a4{margin:0}}</style></head>
-      <body class="ps-yazdir">${sayfalar.join('')}<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);
+      <body class="ps-yazdir">${sayfalar.join('').split('assets/obir-logo.svg').join('assets/obir-logo-acik.svg')}<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);
     w.document.close();
     return true;
   }
