@@ -764,7 +764,9 @@ switch ($g['islem'] ?? '') {
         foreach (glob($k . '/yazili-yanit/*.json') ?: [] as $y) $yzl[basename($y, '.json')] = $oku($y);
         $etk = [];                          // etkinlik cevapları (etkinlik yıldızlarının kaynağı)
         foreach (glob($k . '/etkinlik-yanit/*.json') ?: [] as $y) $etk[basename($y, '.json')] = $oku($y);
+        $hvz = [];                          // soru havuzu cevapları, yalnız ilk deneme (havuz yıldızlarının ve program düşümünün kaynağı)
+        foreach (glob($k . '/havuz-yanit/*.json') ?: [] as $y) $hvz[basename($y, '.json')] = $oku($y);
         cevap(['ok' => true, 'zaman' => date('c'), 'odevler' => (object)$depo['odevler'], 'kitap' => (object)$kitap,
-               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar, 'etkinlikYanit' => (object)$etk, 'yaziliYanit' => (object)$yzl]);
+               'program' => (object)$prog, 'programgun' => (object)$pgun, 'devam' => (object)$dev, 'test' => (object)$test, 'yanit' => (object)$yanit, 'yarisma' => (object)$yar, 'etkinlikYanit' => (object)$etk, 'yaziliYanit' => (object)$yzl, 'havuzYanit' => (object)$hvz]);
 }
 hatali('Bilinmeyen işlem.');
