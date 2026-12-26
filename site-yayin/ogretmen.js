@@ -422,9 +422,9 @@
     ic().innerHTML = `<h2 class="bas">Tahsilat</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
       <p class="fin-not">Deneme döneminde ödeme <b>önce K12net'e, sonra buraya</b> girilir. Portal kendi makbuzunu basar (P ile başlayan numara); K12 verisi yenilenince ikisi eşleştirilir.</p>
       ${tam ? '<div id="fe"></div>' : ''}
-      <input id="fa" type="search" class="fin-ara" placeholder="Öğrenci adı ya da numarası" autocomplete="off" spellcheck="false" aria-label="Öğrenci ara"><div id="fl"></div><div id="fd"></div>`;
+      <input id="fa" type="search" class="fin-ara" placeholder="Öğrenci adı ya da numarası" autocomplete="off" spellcheck="false" aria-label="Öğrenci ara"><div id="fl"></div><div id="fd"></div>${tam ? '<div id="ftl"></div>' : ''}`;
     finYilBagla('tahsilat');
-    if (tam) eslesmeCiz(g);
+    if (tam) { eslesmeCiz(g); tahListe(g, 1, ''); }
     let z = null, sira = 0;
     el('fa').oninput = () => { clearTimeout(z); z = setTimeout(async () => {
       const q = el('fa').value.trim(), n = ++sira;
@@ -436,6 +436,31 @@
       } catch (h) { bildir(h.message, true); }
     }, 250); };
     el('fl').onclick = e => { const b = e.target.closest('[data-oid]'); if (b) { el('fl').innerHTML = ''; finOgr(g, b.dataset.oid, tam); } };
+  }
+  // Tahsilat ekranının altı: portalda alınan bütün tahsilatlar, 10'ar 10'ar (yalnız tam yetki)
+  async function tahListe(g, sayfa, q) {
+    const kutu = el('ftl'); if (!kutu) return;
+    let c;
+    try { c = await iste('tahsilat_liste', {yil: finYil, sayfa, q}, 'finans-api.php'); } catch (h) { kutu.innerHTML = `<p class="fin-r">${esc(h.message)}</p>`; return; }
+    if (g !== gecerli || !el('ftl')) return;
+    kutu.innerHTML = `<h3 class="fin-b">Portalda alınan tahsilatlar</h3>
+      <input id="ftq" type="search" class="fin-ara" placeholder="Listede ara: öğrenci adı, numarası ya da makbuz no" value="${esc(q)}" autocomplete="off" spellcheck="false">
+      <p class="fin-s">${c.toplam} makbuz · iptaller hariç toplam ${ftl(c.toplamTutar)}${c.toplam ? ` · ${c.sayfa}/${c.sayfaSayisi}. sayfa` : ''}</p>
+      ${c.liste.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>Makbuz</th><th>Ödeme</th><th>Öğrenci</th><th>Tutar</th><th>Ödeme şekli</th><th>Durum</th><th>Giren</th><th></th></tr></thead><tbody>${c.liste.map(m => { const dA = DURUM_AD[m.iptal ? 'iptal' : m.durum] || ['', '']; return `<tr><td>${esc(m.no)}</td><td>${kisaT(m.tarih)}${m.saat ? ' ' + esc(m.saat) : ''}</td><td><button type="button" class="geri-link" data-ac="${esc(m.oid)}">${esc(m.ad)}</button> <small>${esc(m.ogrNo)}</small></td><td>${ftl(m.tutar)}</td><td class="g">${esc(m.kasa)}${m.duzeltme ? ' <span class="fin-s">(düzeltildi)</span>' : ''}</td><td class="${dA[1]}">${dA[0]}</td><td class="g">${esc(m.alan)}</td><td>${makLink(m.no)}${m.iptal ? '' : ` <button class="fin-iptal" data-ac="${esc(m.oid)}" data-lduz="${esc(m.no)}">Düzelt</button>`}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="bos">Makbuz yok.</div>'}
+      ${c.sayfaSayisi > 1 ? `<div class="dugmeler"><button class="btn sade kucuk" data-sy="${c.sayfa - 1}"${c.sayfa <= 1 ? ' disabled' : ''}>‹ Önceki 10</button><button class="btn sade kucuk" data-sy="${c.sayfa + 1}"${c.sayfa >= c.sayfaSayisi ? ' disabled' : ''}>Sonraki 10 ›</button></div>` : ''}`;
+    let z = null;
+    el('ftq').oninput = () => { clearTimeout(z); z = setTimeout(() => tahListe(g, 1, el('ftq').value.trim()), 300); };
+    kutu.onclick = async e => {
+      const sy = e.target.closest('[data-sy]'), ac = e.target.closest('[data-ac]');
+      if (sy && !sy.disabled) return tahListe(g, +sy.dataset.sy, q);
+      if (ac) {
+        const duz = ac.dataset.lduz;
+        await finOgr(g, ac.dataset.ac, true);
+        if (duz && el('fd')) { const b = el('fd').querySelector(`[data-duz="${CSS.escape(duz)}"]`); if (b) b.click(); }
+        else el('fd').scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+    };
+    if (q) { const i = el('ftq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
   const makLink = (no, yazi = 'Makbuz') => `<a class="fin-mak" href="makbuz.html?yil=${encodeURIComponent(finYil)}&no=${encodeURIComponent(no)}" target="_blank" rel="noopener">${yazi}</a>`;
   async function eslesmeCiz(g) {
@@ -471,7 +496,7 @@
       if (ip) {
         const neden = (prompt(`${ip.dataset.iptal} numaralı makbuz silinsin mi? Ödeme hiçbir hesapta sayılmaz; makbuz "İPTAL" damgasıyla saklanır. Silme nedenini yazın:`) || '').trim();
         if (!neden) return;
-        try { await iste('tahsilat_iptal', {yil: finYil, no: ip.dataset.iptal, neden}, 'finans-api.php'); bildir('Makbuz silindi (iptal). K12net\'teki kaydı da düzeltmeyi unutmayın.'); finOgr(g, oid, tam); if (el('fe')) eslesmeCiz(g); }
+        try { await iste('tahsilat_iptal', {yil: finYil, no: ip.dataset.iptal, neden}, 'finans-api.php'); bildir('Makbuz silindi (iptal). K12net\'teki kaydı da düzeltmeyi unutmayın.'); finOgr(g, oid, tam); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, ''); }
         catch (h) { bildir(h.message, true); }
       }
     };
@@ -501,7 +526,7 @@
       el('dzk').disabled = true;
       try {
         await iste('tahsilat_duzelt', {yil: finYil, no: m.no, tarih: el('dzt').value, saat: el('dzz').value, satirlar: l.map(x => ({kasa: x.kasa, tutar: x.tutar})), aciklama: el('dza').value}, 'finans-api.php');
-        bildir('Makbuz düzeltildi.'); finOgr(g, c.oid, tam); if (el('fe')) eslesmeCiz(g);
+        bildir('Makbuz düzeltildi.'); finOgr(g, c.oid, tam); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '');
       } catch (h) { bildir(h.message, true); el('dzk').disabled = false; }
     };
   }
@@ -538,7 +563,7 @@
           if (!await sor('Bu ödeme zaten K12 aktarımında olabilir', h.message + ' Bu, aynı ödeme değil de yeni bir ödemeyse kaydedin.', 'Yeni ödeme, kaydet')) { bildir('Kaydedilmedi: ödeme K12 aktarımında zaten var.'); el('tfk').disabled = false; return; }
           r = await iste('tahsilat_yaz', {...veri, ayniDegil: true}, 'finans-api.php');
         }
-        bildir('Tahsilat kaydedildi.'); finOgr(g, kutu.dataset.oid, tam, r.no); if (el('fe')) eslesmeCiz(g);
+        bildir('Tahsilat kaydedildi.'); finOgr(g, kutu.dataset.oid, tam, r.no); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '');
       } catch (h) { bildir(h.message, true); el('tfk').disabled = false; }
     };
     kutu.dataset.oid = c.oid; kutu.dataset.istek = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');

@@ -21,7 +21,7 @@ const FINANS_ISLEM = [
     'durum' => 'giris', 'ogrenci_ara' => 'giris', 'ogrenci' => 'giris',
     'tahsilat_yaz' => 'giris', 'makbuz' => 'giris',
     'kayit_hazirlik' => 'giris', 'ucret_yaz' => 'tam', 'kayit_kontrol' => 'giris', 'kayit_yaz' => 'giris', 'sozlesme' => 'giris',
-    'ozet' => 'tam', 'geciken' => 'tam', 'hatirlatma_yaz' => 'tam', 'tahsilat_iptal' => 'tam', 'tahsilat_duzelt' => 'tam', 'eslesme' => 'tam',
+    'ozet' => 'tam', 'geciken' => 'tam', 'hatirlatma_yaz' => 'tam', 'tahsilat_iptal' => 'tam', 'tahsilat_duzelt' => 'tam', 'tahsilat_liste' => 'tam', 'eslesme' => 'tam',
 ];
 if (!isset(FINANS_ISLEM[$islem])) pdur('Geçersiz istek.', 400);
 if (FINANS_ISLEM[$islem] === 'tam' && $yetki !== 'tam') pdur('Bu bölüme erişiminiz yok.', 403);
@@ -546,6 +546,23 @@ if ($islem === 'makbuz') {
         'sozlesme' => $s ? ['tarih' => $s['tarih'], 'net' => $para($s['net']), 'kalan' => $para($s['kalan']), 'iade' => $para($s['iade'] ?? 0),
             'kalanTaksit' => array_values(array_map(fn($t) => ['no' => $t['no'], 'vade' => $t['vade'], 'kalan' => $para($t['kalan'])], array_filter($s['taksitler'], fn($t) => $t['kalan'] > 0.009)))] : null,
         'odemeler' => $odemeler] + $meta);
+}
+
+if ($islem === 'tahsilat_liste') {
+    // portalda alınan bütün makbuzlar, en son girilen başta, 10'ar 10'ar; q: öğrenci adı/no ya da makbuz no
+    $q = fin_kucuk(trim((string)($g['q'] ?? ''))); $sy = max(1, (int)($g['sayfa'] ?? 1)); $n = 10;
+    $l = [];
+    foreach ($giris['makbuzlar'] as $m) {
+        $o = $ogr[$m['oid']] ?? [];
+        if ($q !== '' && strpos(fin_kucuk(($o['ad'] ?? '') . ' ' . ($o['no'] ?? '') . ' ' . $m['no']), $q) === false) continue;
+        $l[] = ['no' => $m['no'], 'tarih' => $m['tarih'], 'saat' => $m['saat'] ?? '', 'zaman' => $m['zaman'] ?? '', 'oid' => $m['oid'], 'ad' => $o['ad'] ?? '', 'ogrNo' => $o['no'] ?? '',
+            'tutar' => $para(array_sum(array_column($m['satirlar'], 'tutar'))), 'kasa' => implode(' + ', array_map(fn($x) => $kasaAd[$x['kasa']] ?? $x['kasa'], $m['satirlar'])),
+            'alan' => $m['alan'] ?? '', 'iptal' => !empty($m['iptal']), 'duzeltme' => count($m['duzeltmeler'] ?? [])] + ($esl[$m['no']] ?? []);
+    }
+    usort($l, fn($a, $b) => strcmp($b['zaman'], $a['zaman']) ?: strcmp($b['no'], $a['no']));
+    $top = count($l); $syS = max(1, (int)ceil($top / $n)); $sy = min($sy, $syS);
+    cevap(['ok' => true, 'liste' => array_slice($l, ($sy - 1) * $n, $n), 'toplam' => $top, 'sayfa' => $sy, 'sayfaSayisi' => $syS,
+        'toplamTutar' => $para(array_sum(array_map(fn($x) => $x['iptal'] ? 0 : $x['tutar'], $l)))] + $meta);
 }
 
 if ($islem === 'eslesme') {
