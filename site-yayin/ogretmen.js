@@ -89,7 +89,8 @@
       finYetki = '';
       try { finYetki = (await iste('durum', {}, 'finans-api.php')).yetki || ''; } catch (_) {}   // sunucu izin vermezse grup hiç çıkmaz
       if (finYetki === 'tam') s.push(['finans', 'Finans Özeti', 'finans'], ['geciken', 'Gecikmiş Ödemeler', 'finans']);
-      if (finYetki) s.push(['tahsilat', 'Tahsilat', 'finans'], ['kayit', 'Yeni Kayıt', 'finans']);   // yeni kayıt Finans altında (karar 2026-12-22)
+      // K12'deki gibi birbirine bağlı ayrı sekmeler: Kurum Kayıt, Kayıt Sözleşmeleri, Tahsilat (karar 2026-12-26)
+      if (finYetki) s.push(['kurum', 'Kurum Kayıt', 'finans'], ['sozler', 'Kayıt Sözleşmeleri', 'finans'], ['tahsilat', 'Tahsilat', 'finans'], ['kayit', 'Yeni Kayıt', 'finans']);
       if (finYetki === 'tam') s.push(['ucret', 'Ücret Kalemleri', 'finans']);
     } else {
       s.push(['bugun', 'Bugün']);
@@ -140,7 +141,7 @@
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yzl: yaziliCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yzl: yaziliCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kurum: () => finansCiz('kurum'), sozler: () => finansCiz('sozler'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   // ---- Yönetim paneli: üstte 6 grup, altta seçili grubun sekmeleri ----
@@ -180,6 +181,8 @@
       finYillar = [...new Set([...d.yillar, egitimYili(), egitimYili(1)])].sort().reverse();
       if (!finYil) finYil = egitimYili();
       if (bol === 'kayit') return await finKayit(g);
+      if (bol === 'kurum') return finKurum(g, d);
+      if (bol === 'sozler') return finSozler(g, d);
       if (bol === 'ucret') return await finUcret(g);
       if (bol === 'ozet') return await finOzet(g);
       if (bol === 'geciken') return await finGeciken(g);
@@ -422,9 +425,10 @@
     ic().innerHTML = `<h2 class="bas">Tahsilat</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
       <p class="fin-not">Deneme döneminde ödeme <b>önce K12net'e, sonra buraya</b> girilir. Portal kendi makbuzunu basar (P ile başlayan numara); K12 verisi yenilenince ikisi eşleştirilir.</p>
       ${tam ? '<div id="fe"></div>' : ''}
-      <input id="fa" type="search" class="fin-ara" placeholder="Öğrenci adı ya da numarası" autocomplete="off" spellcheck="false" aria-label="Öğrenci ara"><div id="fl"></div><div id="fd"></div>${tam ? '<div id="ftl"></div>' : ''}`;
+      <input id="fa" type="search" class="fin-ara" placeholder="Öğrenci adı ya da numarası" autocomplete="off" spellcheck="false" aria-label="Öğrenci ara"><div id="fl"></div><div id="fd"></div><div id="ftl"></div>`;
     finYilBagla('tahsilat');
-    if (tam) { eslesmeCiz(g); tahListe(g, 1, ''); }
+    if (tam) eslesmeCiz(g);
+    tahListe(g, 1, '', 'hepsi');
     let z = null, sira = 0;
     el('fa').oninput = () => { clearTimeout(z); z = setTimeout(async () => {
       const q = el('fa').value.trim(), n = ++sira;
@@ -437,30 +441,127 @@
     }, 250); };
     el('fl').onclick = e => { const b = e.target.closest('[data-oid]'); if (b) { el('fl').innerHTML = ''; finOgr(g, b.dataset.oid, tam); } };
   }
-  // Tahsilat ekranının altı: portalda alınan bütün tahsilatlar, 10'ar 10'ar (yalnız tam yetki)
-  async function tahListe(g, sayfa, q) {
+  // sayfalı listelerin ortak parçaları
+  const sayfaDug = (c, n) => c.sayfaSayisi > 1 ? `<div class="dugmeler"><button class="btn sade kucuk" data-sy="${c.sayfa - 1}"${c.sayfa <= 1 ? ' disabled' : ''}>‹ Önceki ${n}</button><span class="fin-s">${c.sayfa}/${c.sayfaSayisi}</span><button class="btn sade kucuk" data-sy="${c.sayfa + 1}"${c.sayfa >= c.sayfaSayisi ? ' disabled' : ''}>Sonraki ${n} ›</button></div>` : '';
+  const sinifYaz = x => `${esc(String(x.sinif || '').replace(/^0/, ''))}${x.sinif ? '. sınıf' : ''}${x.sube ? ' · ' + esc(x.sube) : ''}`;
+  const kaynakYaz = p => p ? '<span class="fin-y">Portal</span>' : '<span class="fin-s">K12</span>';
+  async function ogrAc(g, oid, odak) {   // listeden öğrenci kartına: kayıt + sözleşmeler + ödemeler
+    await finOgr(g, oid, finYetki === 'tam');
+    const fd = el('fd'); if (!fd) return;
+    const h = odak && fd.querySelector(odak);
+    (h || fd).scrollIntoView({behavior: 'smooth', block: 'start'});
+    return h;
+  }
+  function aramaBagla(id, yap) { let z = null; el(id).oninput = () => { clearTimeout(z); z = setTimeout(yap, 300); }; }
+  // Tahsilat ekranının altı: bütün tahsilatlar (K12 + portal), 10'ar 10'ar; düzeltme yalnız tam yetki
+  async function tahListe(g, sayfa, q, kaynak) {
     const kutu = el('ftl'); if (!kutu) return;
+    const tam = finYetki === 'tam';
     let c;
-    try { c = await iste('tahsilat_liste', {yil: finYil, sayfa, q}, 'finans-api.php'); } catch (h) { kutu.innerHTML = `<p class="fin-r">${esc(h.message)}</p>`; return; }
+    try { c = await iste('tahsilat_liste', {yil: finYil, sayfa, q, kaynak}, 'finans-api.php'); } catch (h) { kutu.innerHTML = `<p class="fin-r">${esc(h.message)}</p>`; return; }
     if (g !== gecerli || !el('ftl')) return;
-    kutu.innerHTML = `<h3 class="fin-b">Portalda alınan tahsilatlar</h3>
-      <input id="ftq" type="search" class="fin-ara" placeholder="Listede ara: öğrenci adı, numarası ya da makbuz no" value="${esc(q)}" autocomplete="off" spellcheck="false">
-      <p class="fin-s">${c.toplam} makbuz · iptaller hariç toplam ${ftl(c.toplamTutar)}${c.toplam ? ` · ${c.sayfa}/${c.sayfaSayisi}. sayfa` : ''}</p>
-      ${c.liste.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>Makbuz</th><th>Ödeme</th><th>Öğrenci</th><th>Tutar</th><th>Ödeme şekli</th><th>Durum</th><th>Giren</th><th></th></tr></thead><tbody>${c.liste.map(m => { const dA = DURUM_AD[m.iptal ? 'iptal' : m.durum] || ['', '']; return `<tr><td>${esc(m.no)}</td><td>${kisaT(m.tarih)}${m.saat ? ' ' + esc(m.saat) : ''}</td><td><button type="button" class="geri-link" data-ac="${esc(m.oid)}">${esc(m.ad)}</button> <small>${esc(m.ogrNo)}</small></td><td>${ftl(m.tutar)}</td><td class="g">${esc(m.kasa)}${m.duzeltme ? ' <span class="fin-s">(düzeltildi)</span>' : ''}</td><td class="${dA[1]}">${dA[0]}</td><td class="g">${esc(m.alan)}</td><td>${makLink(m.no)}${m.iptal ? '' : ` <button class="fin-iptal" data-ac="${esc(m.oid)}" data-lduz="${esc(m.no)}">Düzelt</button>`}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="bos">Makbuz yok.</div>'}
-      ${c.sayfaSayisi > 1 ? `<div class="dugmeler"><button class="btn sade kucuk" data-sy="${c.sayfa - 1}"${c.sayfa <= 1 ? ' disabled' : ''}>‹ Önceki 10</button><button class="btn sade kucuk" data-sy="${c.sayfa + 1}"${c.sayfa >= c.sayfaSayisi ? ' disabled' : ''}>Sonraki 10 ›</button></div>` : ''}`;
-    let z = null;
-    el('ftq').oninput = () => { clearTimeout(z); z = setTimeout(() => tahListe(g, 1, el('ftq').value.trim()), 300); };
+    kutu.innerHTML = `<h3 class="fin-b">Bütün tahsilatlar</h3>
+      <div class="tf-s"><input id="ftq" type="search" class="fin-ara" placeholder="Listede ara: öğrenci adı, numarası ya da makbuz no" value="${esc(q)}" autocomplete="off" spellcheck="false">
+      <select id="ftk" aria-label="Kaynak">${[['hepsi', 'Hepsi'], ['portal', 'Portalda alınan'], ['k12', 'K12 aktarımı']].map(([k, a]) => `<option value="${k}"${k === kaynak ? ' selected' : ''}>${a}</option>`).join('')}</select></div>
+      <p class="fin-s">${c.toplam} tahsilat${c.toplamTutar != null ? ` · iptaller hariç toplam ${ftl(c.toplamTutar)}` : ''}</p>
+      ${c.liste.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>Makbuz</th><th>Ödeme</th><th>Öğrenci</th><th>Tutar</th><th>Ödeme şekli</th><th>Durum</th><th>Giren</th><th></th></tr></thead><tbody>${c.liste.map(m => { const dA = m.portal ? (DURUM_AD[m.iptal ? 'iptal' : m.durum] || ['', '']) : ['K12', 'g']; return `<tr><td>${esc(m.no)}</td><td>${kisaT(m.tarih)}${m.saat ? ' ' + esc(m.saat) : ''}</td><td><button type="button" class="geri-link" data-ac="${esc(m.oid)}">${esc(m.ad)}</button> <small>${esc(m.ogrNo)}</small></td><td>${ftl(m.tutar)}</td><td class="g">${esc(m.kasa)}${m.duzeltme ? ' <span class="fin-s">(düzeltildi)</span>' : ''}</td><td class="${dA[1]}">${dA[0]}</td><td class="g">${esc(m.alan)}</td><td>${m.portal ? makLink(m.no) : ''}${tam && m.portal && !m.iptal ? ` <button class="fin-iptal" data-ac="${esc(m.oid)}" data-lduz="${esc(m.no)}">Düzelt</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="bos">Tahsilat yok.</div>'}
+      ${sayfaDug(c, 10)}`;
+    aramaBagla('ftq', () => tahListe(g, 1, el('ftq').value.trim(), el('ftk').value));
+    el('ftk').onchange = () => tahListe(g, 1, el('ftq').value.trim(), el('ftk').value);
     kutu.onclick = async e => {
       const sy = e.target.closest('[data-sy]'), ac = e.target.closest('[data-ac]');
-      if (sy && !sy.disabled) return tahListe(g, +sy.dataset.sy, q);
-      if (ac) {
-        const duz = ac.dataset.lduz;
-        await finOgr(g, ac.dataset.ac, true);
-        if (duz && el('fd')) { const b = el('fd').querySelector(`[data-duz="${CSS.escape(duz)}"]`); if (b) b.click(); }
-        else el('fd').scrollIntoView({behavior: 'smooth', block: 'start'});
-      }
+      if (sy && !sy.disabled) return tahListe(g, +sy.dataset.sy, q, kaynak);
+      if (ac) { const duz = ac.dataset.lduz, b = await ogrAc(g, ac.dataset.ac, duz ? `[data-duz="${CSS.escape(duz)}"]` : ''); if (duz && b) b.click(); }
     };
     if (q) { const i = el('ftq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+  // Kurum Kayıt: yılın bütün öğrenci kayıtları
+  function finKurum(g, d) {
+    const tam = d.yetki === 'tam';
+    ic().innerHTML = `<h2 class="bas">Kurum Kayıt</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
+      <p class="fin-not">Yılın bütün öğrenci kayıtları. Öğrenciye tıklayınca kaydı, sözleşmeleri ve ödemeleri açılır.${tam ? ' Portalda açılan kayıtlar burada düzeltilir; K12net\'ten gelenler K12net\'te düzeltilir.' : ''}</p>
+      <div class="tf-s"><input id="kq" type="search" class="fin-ara" placeholder="Ara: ad, numara, veli ya da okul" autocomplete="off" spellcheck="false"><select id="ks" aria-label="Sınıf"><option value="">Bütün sınıflar</option></select></div><div id="kl"></div><div id="fd"></div>`;
+    finYilBagla('kurum');
+    let sinif = '', q = '', ilk = true;
+    const yukle = async sayfa => {
+      let c;
+      try { c = await iste('kayit_liste', {yil: finYil, q, sinif, sayfa}, 'finans-api.php'); } catch (h) { return bildir(h.message, true); }
+      if (g !== gecerli || !el('kl')) return;
+      if (ilk) { el('ks').insertAdjacentHTML('beforeend', c.siniflar.map(x => `<option value="${esc(x)}">${esc(x.replace(/^0/, ''))}. sınıf</option>`).join('')); ilk = false; }
+      el('kl').innerHTML = `<p class="fin-s">${c.toplam} öğrenci</p>${c.liste.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>No</th><th>Öğrenci</th><th>Sınıf</th><th>Okul</th><th>Veli</th><th>Sözleşme</th><th>Kalan</th><th>Kaynak</th></tr></thead><tbody>${c.liste.map(o => `<tr><td>${esc(o.no)}</td><td><button type="button" class="geri-link" data-ac="${esc(o.oid)}">${esc(o.ad)}</button></td><td>${sinifYaz(o)}</td><td class="g">${esc(o.okul)}</td><td class="g">${esc(o.veli)}</td><td>${o.soz ? `${o.aktif} aktif${o.soz > o.aktif ? ' / ' + o.soz : ''}` : '<span class="fin-r">yok</span>'}</td><td>${ftl(o.kalan)}</td><td>${kaynakYaz(o.panel)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="bos">Kayıt bulunamadı.</div>'}${sayfaDug(c, 20)}`;
+      el('kl').onclick = e => { const sy = e.target.closest('[data-sy]'), ac = e.target.closest('[data-ac]'); if (sy && !sy.disabled) yukle(+sy.dataset.sy); if (ac) ogrAc(g, ac.dataset.ac); };
+    };
+    aramaBagla('kq', () => { q = el('kq').value.trim(); yukle(1); });
+    el('ks').onchange = () => { sinif = el('ks').value; yukle(1); };
+    yukle(1);
+  }
+  // Kayıt Sözleşmeleri: yılın bütün sözleşmeleri
+  function finSozler(g, d) {
+    const tam = d.yetki === 'tam';
+    ic().innerHTML = `<h2 class="bas">Kayıt Sözleşmeleri</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
+      <p class="fin-not">Yılın bütün sözleşmeleri. Tıklayınca öğrencinin kartında sözleşme, ödeme planı ve ödemeleri açılır.${tam ? ' Portalda açılan sözleşmeler (S ile başlayan) orada düzeltilir ya da iptal edilir.' : ''}</p>
+      <div class="tf-s"><input id="sq" type="search" class="fin-ara" placeholder="Ara: öğrenci, numara, sözleşme no ya da kalem" autocomplete="off" spellcheck="false"><select id="sd" aria-label="Durum"><option value="">Bütün durumlar</option><option value="aktif">Aktif</option><option value="pasif">Pasif</option><option value="iptal">İptal</option></select></div><div id="sl"></div><div id="fd"></div>`;
+    finYilBagla('sozler');
+    let q = '', durum = '';
+    const yukle = async sayfa => {
+      let c;
+      try { c = await iste('soz_liste', {yil: finYil, q, durum, sayfa}, 'finans-api.php'); } catch (h) { return bildir(h.message, true); }
+      if (g !== gecerli || !el('sl')) return;
+      el('sl').innerHTML = `<p class="fin-s">${c.toplam} sözleşme</p>${c.liste.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>Sözleşme</th><th>Tarih</th><th>Öğrenci</th><th>Kalemler</th><th>Tutar</th><th>Kalan</th><th>Geciken</th><th>Durum</th><th>Kaynak</th></tr></thead><tbody>${c.liste.map(x => `<tr><td><button type="button" class="geri-link" data-ac="${esc(x.oid)}" data-sz="${esc(x.id)}">${esc(x.id)}</button></td><td>${kisaT(x.tarih)}</td><td><button type="button" class="geri-link" data-ac="${esc(x.oid)}">${esc(x.ad)}</button> <small>${esc(x.no)}</small></td><td class="g">${esc(x.kalemler)}</td><td>${ftl(x.net)}</td><td>${ftl(x.kalan)}</td><td class="${x.geciken > 0 ? 'n' : 'hic'}">${ftl(x.geciken)}</td><td class="${x.durum === 'aktif' ? '' : 'n'}">${esc(x.durum)}</td><td>${kaynakYaz(x.panel)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="bos">Sözleşme bulunamadı.</div>'}${sayfaDug(c, 20)}`;
+      el('sl').onclick = e => { const sy = e.target.closest('[data-sy]'), ac = e.target.closest('[data-ac]'); if (sy && !sy.disabled) yukle(+sy.dataset.sy); if (ac) ogrAc(g, ac.dataset.ac, ac.dataset.sz ? `[data-szid="${CSS.escape(ac.dataset.sz)}"]` : ''); };
+    };
+    aramaBagla('sq', () => { q = el('sq').value.trim(); yukle(1); });
+    el('sd').onchange = () => { durum = el('sd').value; yukle(1); };
+    yukle(1);
+  }
+  // portalda açılan öğrenci kaydını düzeltir (K12'den gelenler K12'de)
+  async function ogrDuzeltForm(g, c, tam) {
+    const kutu = el('odz'); if (!kutu) return;
+    let h; try { h = await iste('kayit_hazirlik', {yil: finYil}, 'finans-api.php'); } catch (x) { return bildir(x.message, true); }
+    const o = c.ogrenci, vl = [...o.veliler, {}, {}, {}].slice(0, 3);
+    kutu.innerHTML = `<div class="kart tf"><h4>Öğrenci bilgilerini düzelt</h4>
+      <label>Ad soyad<input id="oda" maxlength="80" value="${esc(o.ad)}"></label>
+      <div class="tf-s"><label>Sınıf<select id="ods">${['04', '05', '06', '07', '08'].map(x => `<option value="${x}"${x === o.sinif ? ' selected' : ''}>${+x}. sınıf</option>`).join('')}</select></label>
+      <label>Şube<select id="odg"><option value="">Değişmesin</option>${h.gruplar.map(x => `<option value="${esc(x.grup)}"${x.grup === o.grup ? ' selected' : ''}>${esc(x.ad)}</option>`).join('')}</select></label></div>
+      <label>Okul<input id="odo" maxlength="80" value="${esc(o.okul)}"></label>
+      ${vl.map((v, i) => `<div class="tf-s odv"><input placeholder="${i + 1}. veli adı soyadı" value="${esc(v.ad || '')}"><input placeholder="Yakınlığı" value="${esc(v.yakinlik || '')}"><input inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(v.wa ? '0' + String(v.wa).replace(/^90/, '') : '')}"></div>`).join('')}
+      <p class="fin-s">Deneme döneminde aynı düzeltmeyi K12net'te de yapın.</p>
+      <div class="dugmeler"><button class="btn sari" id="odk">Kaydet</button><button class="btn sade" id="odv">Vazgeç</button></div></div>`;
+    kutu.scrollIntoView({behavior: 'smooth', block: 'center'});
+    el('odv').onclick = () => { kutu.innerHTML = ''; };
+    el('odk').onclick = async () => {
+      const veliler = [...kutu.querySelectorAll('.odv')].map(r => { const i = r.querySelectorAll('input'); return {ad: i[0].value.trim(), yakinlik: i[1].value.trim(), wa: i[2].value.trim()}; }).filter(x => x.ad);
+      el('odk').disabled = true;
+      try { await iste('ogr_duzelt', {yil: finYil, oid: c.oid, ad: el('oda').value, sinif: el('ods').value, grup: el('odg').value, okul: el('odo').value, veliler}, 'finans-api.php'); bildir('Öğrenci bilgileri düzeltildi.'); finOgr(g, c.oid, tam); }
+      catch (x) { bildir(x.message, true); el('odk').disabled = false; }
+    };
+  }
+  // portalda açılan sözleşmenin tarihi, ödeme planı ve notları (toplam değişmez; kalem değişikliği için iptal + yeni kayıt)
+  function sozDuzeltForm(g, c, s, kutu, tam) {
+    const satir = (t = {}) => `<tr><td><input type="date" value="${esc(t.vade || '')}"></td><td><input inputmode="decimal" value="${t.tutar != null ? String(t.tutar).replace('.', ',') : ''}"></td><td><button type="button" class="fin-iptal" data-sil>Sil</button></td></tr>`;
+    kutu.innerHTML = `<div class="tf"><h4>${esc(s.id)} sözleşmesini düzelt</h4>
+      <label>Sözleşme tarihi<input type="date" id="szt" value="${s.tarih}" max="${c.bugun}"></label>
+      <table class="fin-t"><thead><tr><th>Vade</th><th>Tutar (TL)</th><th></th></tr></thead><tbody id="szp">${s.taksitler.map(satir).join('')}</tbody></table>
+      <button type="button" class="geri-link" id="sze">+ Ödeme satırı ekle</button><p id="szo" class="fin-s"></p>
+      <label>İndirim açıklaması<input id="szi" maxlength="120" value="${esc(s.indirimAciklama || '')}"></label>
+      <label>Not<input id="sza" maxlength="300" value="${esc(s.aciklama || '')}"></label>
+      <p class="fin-s">Sözleşme tutarı (${ftl(s.net)}) değişmez; plan toplamı ona eşit olmalı. Alınmış ödemeler yeni plana tarih sırasıyla yeniden dağıtılır. Kalem ya da fiyat değişecekse sözleşmeyi iptal edip Yeni Kayıt'tan yeniden açın.</p>
+      <div class="dugmeler"><button class="btn sari" id="szk">Kaydet</button><button class="btn sade" id="szv">Vazgeç</button></div></div>`;
+    const sayi = v => { const x = String(v).trim().replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
+    const oku = () => [...el('szp').querySelectorAll('tr')].map(r => { const i = r.querySelectorAll('input'); return {vade: i[0].value, tutar: sayi(i[1].value)}; });
+    const ozet = () => { const top = oku().reduce((a, x) => a + (x.tutar || 0), 0), f = Math.round((s.net - top) * 100) / 100; el('szo').innerHTML = `Plan toplamı ${ftl(top)}${Math.abs(f) > 0.009 ? ` · <span class="fin-r">${f > 0 ? ftl(f) + ' eksik' : ftl(-f) + ' fazla'}</span>` : ' · <span class="fin-y">tutuyor</span>'}`; };
+    kutu.oninput = ozet; ozet();
+    el('sze').onclick = () => { if (el('szp').children.length < 12) { el('szp').insertAdjacentHTML('beforeend', satir()); ozet(); } };
+    el('szp').onclick = e => { if (e.target.closest('[data-sil]') && el('szp').children.length > 1) { e.target.closest('tr').remove(); ozet(); } };
+    el('szv').onclick = () => finOgr(g, c.oid, tam);
+    el('szk').onclick = async () => {
+      const t = oku();
+      if (t.some(x => !x.vade || !(x.tutar > 0))) return bildir('Her satırda vade ve geçerli tutar olmalı.', true);
+      el('szk').disabled = true;
+      try { await iste('soz_duzelt', {yil: finYil, id: s.id, tarih: el('szt').value, taksitler: t, aciklama: el('sza').value, indirimAciklama: el('szi').value}, 'finans-api.php'); bildir('Sözleşme düzeltildi. Deneme döneminde K12net\'te de düzeltin.'); finOgr(g, c.oid, tam); }
+      catch (x) { bildir(x.message, true); el('szk').disabled = false; }
+    };
+    kutu.scrollIntoView({behavior: 'smooth', block: 'center'});
   }
   const makLink = (no, yazi = 'Makbuz') => `<a class="fin-mak" href="makbuz.html?yil=${encodeURIComponent(finYil)}&no=${encodeURIComponent(no)}" target="_blank" rel="noopener">${yazi}</a>`;
   async function eslesmeCiz(g) {
@@ -480,23 +581,34 @@
     if (g !== gecerli) return;
     const o = c.ogrenci;
     el('fd').innerHTML = `${yeniNo ? `<div class="kart fin-tamam"><b>Tahsilat kaydedildi: ${esc(yeniNo)}</b>${makLink(yeniNo, 'Makbuzu aç / yazdır')}</div>` : ''}
-      <div class="kart"><h4>${esc(o.ad)}</h4><p>${esc(String(o.sinif).replace(/^0/, ''))}. sınıf${o.sube ? ' · ' + esc(o.sube) : ''} · No ${esc(o.no)}${o.okul ? ' · ' + esc(o.okul) : ''}<br>${o.veliler.map(v => `Veli: ${esc(v.ad)}${v.yakinlik ? ' (' + esc(v.yakinlik) + ')' : ''}${v.wa ? ' · +' + esc(v.wa) : ''}`).join('<br>')}</p></div>
+      <div class="kart"><div class="fin-g-ust"><h4>${esc(o.ad)}</h4>${kaynakYaz(o.panel)}</div><p>${esc(String(o.sinif).replace(/^0/, ''))}. sınıf${o.sube ? ' · ' + esc(o.sube) : ''} · No ${esc(o.no)}${o.okul ? ' · ' + esc(o.okul) : ''}<br>${o.veliler.map(v => `Veli: ${esc(v.ad)}${v.yakinlik ? ' (' + esc(v.yakinlik) + ')' : ''}${v.wa ? ' · +' + esc(v.wa) : ''}`).join('<br>')}</p>${tam && o.panel ? '<div class="dugmeler"><button class="btn sade kucuk" data-odz>Bilgileri düzelt</button></div>' : ''}<div id="odz"></div></div>
       ${(c.panelSoz || []).length ? `<p class="fin-s">Portalda açılan sözleşme: ${c.panelSoz.map(x => `<a class="fin-mak" href="sozlesme.html?yil=${encodeURIComponent(finYil)}&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.id)} yazdır</a>`).join(' · ')}</p>` : ''}
-      ${c.sozlesmeler.map((s, i) => `<div class="kart"><div class="fin-g-ust"><div><h4>Sözleşme · ${kisaT(s.tarih)}${s.durum !== 'aktif' ? ' · <span class="fin-r">' + esc(s.durum) + '</span>' : ''}</h4><small>${s.kalemler.map(k => esc(k.ad)).join(', ')}</small></div><b class="fin-tutar">${ftl(s.net)}</b></div>
+      ${c.sozlesmeler.map((s, i) => `<div class="kart" data-szid="${esc(s.id)}"><div class="fin-g-ust"><div><h4>Sözleşme ${s.panel ? esc(s.id) + ' ' : ''}· ${kisaT(s.tarih)}${s.durum !== 'aktif' ? ' · <span class="fin-r">' + esc(s.durum) + '</span>' : ''}</h4><small>${s.kalemler.map(k => esc(k.ad)).join(', ')}</small></div><b class="fin-tutar">${ftl(s.net)}</b></div>
         <p>Liste ${ftl(s.liste)} · İndirim ${ftl(s.indirim)}${s.indirimAciklama ? ' (' + esc(s.indirimAciklama) + ')' : ''}${s.iade ? ' · İade ' + ftl(s.iade) : ''} · <b>Kalan ${ftl(s.kalan)}</b>${s.geciken ? ` · <span class="fin-r">Geciken ${ftl(s.geciken)}</span>` : ''}${s.aciklama ? '<br><span class="fin-s">' + esc(s.aciklama) + '</span>' : ''}</p>
         ${s.taksitler.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>Taksit</th><th>Vade</th><th>Tutar</th><th>Ödenen</th><th>Kalan</th></tr></thead><tbody>${s.taksitler.map(t => `<tr><td>${t.no}.</td><td>${kisaT(t.vade)}</td><td>${ftl(t.tutar)}</td><td>${ftl(t.odenen)}</td><td class="${t.kalan <= 0 ? 'b' : t.vade < c.bugun ? 'n' : ''}">${t.kalan <= 0 ? 'Ödendi' : ftl(t.kalan)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-        ${s.durum === 'aktif' && s.kalan > 0.009 ? `<div class="dugmeler"><button class="btn sari kucuk" data-al="${i}">Tahsilat al</button></div><div id="tf${i}"></div>` : ''}</div>`).join('') || '<div class="bos">Bu yıl için sözleşme yok.</div>'}
+        ${s.iptal ? `<p class="fin-r">İptal edildi: ${esc(zamanAd(s.iptal.zaman))} · ${esc(s.iptal.kim)} · ${esc(s.iptal.neden)}</p>` : ''}
+        <div class="dugmeler">${s.durum === 'aktif' && s.kalan > 0.009 ? `<button class="btn sari kucuk" data-al="${i}">Tahsilat al</button>` : ''}${s.panel ? `<a class="btn sade kucuk" href="sozlesme.html?yil=${encodeURIComponent(finYil)}&id=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Yazdır</a>` : ''}${tam && s.panel && s.durum !== 'iptal' ? `<button class="btn sade kucuk" data-szd="${i}">Sözleşmeyi düzelt</button><button class="fin-iptal" data-szi="${i}">Sözleşmeyi iptal et</button>` : ''}</div><div id="tf${i}"></div></div>`).join('') || '<div class="bos">Bu yıl için sözleşme yok.</div>'}
       ${c.portal.length ? `<h3 class="fin-b">Portal makbuzları</h3><table class="ozet fin-t"><tbody>${c.portal.map(m => { const dA = DURUM_AD[m.iptal ? 'iptal' : m.durum] || ['', '']; return `<tr><td>${esc(m.no)}</td><td>${kisaT(m.tarih)}${m.saat ? ' ' + esc(m.saat) : ''}</td><td>${ftl(m.tutar)}</td><td class="g">${m.satirlar.map(x => esc(x.kasa)).join(' + ')}${m.duzeltme ? ' <span class="fin-s">(düzeltildi)</span>' : ''}</td><td class="${dA[1]}">${dA[0]}${m.k12 ? ' · ' + esc(m.k12) : ''}</td><td>${makLink(m.no)}${tam && !m.iptal ? ` <button class="fin-iptal fin-duz" data-duz="${esc(m.no)}">Düzelt</button> <button class="fin-iptal" data-iptal="${esc(m.no)}">Sil</button>` : ''}</td></tr>`; }).join('')}</tbody></table><div id="pdz"></div>` : ''}
       <h3 class="fin-b">Ödemeler</h3>${c.tahsilatlar.length ? `<table class="ozet fin-t"><tbody>${c.tahsilatlar.map(t => `<tr><td>${kisaT(t.tarih)}</td><td>${ftl(t.tutar)}</td><td class="g">${esc(t.kasa)}</td><td class="g">${t.portal ? 'Portal ' : 'Makbuz '}${esc(t.makbuz)}</td></tr>`).join('')}</tbody></table>` : '<div class="bos">Ödeme yok.</div>'}
       ${c.iadeler.length ? `<h3 class="fin-b">İadeler</h3><table class="ozet fin-t"><tbody>${c.iadeler.map(t => `<tr><td>${kisaT(t.tarih)}</td><td>${ftl(t.tutar)}</td><td class="g">${esc(t.aciklama)}</td></tr>`).join('')}</tbody></table>` : ''}`;
     el('fd').onclick = async e => {
-      const a = e.target.closest('[data-al]'), ip = e.target.closest('[data-iptal]'), dz = e.target.closest('[data-duz]');
+      const a = e.target.closest('[data-al]'), ip = e.target.closest('[data-iptal]'), dz = e.target.closest('[data-duz]'), szd = e.target.closest('[data-szd]'), szi = e.target.closest('[data-szi]');
+      if (e.target.closest('[data-odz]')) return ogrDuzeltForm(g, c, tam);
+      if (szd) return sozDuzeltForm(g, c, c.sozlesmeler[+szd.dataset.szd], el('tf' + szd.dataset.szd), tam);
+      if (szi) {
+        const s = c.sozlesmeler[+szi.dataset.szi];
+        const neden = (prompt(`${s.id} sözleşmesi iptal edilsin mi? Öğrencinin bu yılki kaydı kapanır (portal erişimi de). İptal nedenini yazın:`) || '').trim();
+        if (!neden) return;
+        try { await iste('soz_iptal', {yil: finYil, id: s.id, neden}, 'finans-api.php'); bildir('Sözleşme iptal edildi. Deneme döneminde K12net\'te de iptal edin.'); finOgr(g, oid, tam); }
+        catch (h) { bildir(h.message, true); }
+        return;
+      }
       if (dz) return duzeltForm(g, c, c.portal.find(m => m.no === dz.dataset.duz), tam);
       if (a) { if (el('tft')) return bildir('Önce açık tahsilat formunu kaydedin ya da vazgeçin.', true); a.parentElement.hidden = true; tahsilatForm(g, c, c.sozlesmeler[+a.dataset.al], el('tf' + a.dataset.al), tam); }
       if (ip) {
         const neden = (prompt(`${ip.dataset.iptal} numaralı makbuz silinsin mi? Ödeme hiçbir hesapta sayılmaz; makbuz "İPTAL" damgasıyla saklanır. Silme nedenini yazın:`) || '').trim();
         if (!neden) return;
-        try { await iste('tahsilat_iptal', {yil: finYil, no: ip.dataset.iptal, neden}, 'finans-api.php'); bildir('Makbuz silindi (iptal). K12net\'teki kaydı da düzeltmeyi unutmayın.'); finOgr(g, oid, tam); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, ''); }
+        try { await iste('tahsilat_iptal', {yil: finYil, no: ip.dataset.iptal, neden}, 'finans-api.php'); bildir('Makbuz silindi (iptal). K12net\'teki kaydı da düzeltmeyi unutmayın.'); finOgr(g, oid, tam); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '', 'hepsi'); }
         catch (h) { bildir(h.message, true); }
       }
     };
@@ -526,7 +638,7 @@
       el('dzk').disabled = true;
       try {
         await iste('tahsilat_duzelt', {yil: finYil, no: m.no, tarih: el('dzt').value, saat: el('dzz').value, satirlar: l.map(x => ({kasa: x.kasa, tutar: x.tutar})), aciklama: el('dza').value}, 'finans-api.php');
-        bildir('Makbuz düzeltildi.'); finOgr(g, c.oid, tam); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '');
+        bildir('Makbuz düzeltildi.'); finOgr(g, c.oid, tam); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '', 'hepsi');
       } catch (h) { bildir(h.message, true); el('dzk').disabled = false; }
     };
   }
@@ -563,7 +675,7 @@
           if (!await sor('Bu ödeme zaten K12 aktarımında olabilir', h.message + ' Bu, aynı ödeme değil de yeni bir ödemeyse kaydedin.', 'Yeni ödeme, kaydet')) { bildir('Kaydedilmedi: ödeme K12 aktarımında zaten var.'); el('tfk').disabled = false; return; }
           r = await iste('tahsilat_yaz', {...veri, ayniDegil: true}, 'finans-api.php');
         }
-        bildir('Tahsilat kaydedildi.'); finOgr(g, kutu.dataset.oid, tam, r.no); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '');
+        bildir('Tahsilat kaydedildi.'); finOgr(g, kutu.dataset.oid, tam, r.no); if (el('fe')) eslesmeCiz(g); if (el('ftl')) tahListe(g, 1, '', 'hepsi');
       } catch (h) { bildir(h.message, true); el('tfk').disabled = false; }
     };
     kutu.dataset.oid = c.oid; kutu.dataset.istek = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');

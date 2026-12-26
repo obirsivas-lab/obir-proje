@@ -18,10 +18,10 @@ if ($yetki === '') pdur('Bu bölüme erişiminiz yok.', 403);
 // işlem => gereken yetki ('tam' yalnız Fırat Bey; 'giris' Müjgan Hanım + Fırat Bey)
 // giris: yalnız tek öğrencinin kaydı; öğrenciler arası toplam ya da toplu tutar listesi YOK.
 const FINANS_ISLEM = [
-    'durum' => 'giris', 'ogrenci_ara' => 'giris', 'ogrenci' => 'giris',
+    'durum' => 'giris', 'ogrenci_ara' => 'giris', 'ogrenci' => 'giris', 'kayit_liste' => 'giris', 'soz_liste' => 'giris', 'tahsilat_liste' => 'giris',   // listeler Müjgan Hanım'a da açık (karar 2026-12-26), toplamlar yalnız tam
     'tahsilat_yaz' => 'giris', 'makbuz' => 'giris',
     'kayit_hazirlik' => 'giris', 'ucret_yaz' => 'tam', 'kayit_kontrol' => 'giris', 'kayit_yaz' => 'giris', 'sozlesme' => 'giris',
-    'ozet' => 'tam', 'geciken' => 'tam', 'hatirlatma_yaz' => 'tam', 'tahsilat_iptal' => 'tam', 'tahsilat_duzelt' => 'tam', 'tahsilat_liste' => 'tam', 'eslesme' => 'tam',
+    'ozet' => 'tam', 'geciken' => 'tam', 'hatirlatma_yaz' => 'tam', 'tahsilat_iptal' => 'tam', 'tahsilat_duzelt' => 'tam', 'ogr_duzelt' => 'tam', 'soz_duzelt' => 'tam', 'soz_iptal' => 'tam', 'eslesme' => 'tam',
 ];
 if (!isset(FINANS_ISLEM[$islem])) pdur('Geçersiz istek.', 400);
 if (FINANS_ISLEM[$islem] === 'tam' && $yetki !== 'tam') pdur('Bu bölüme erişiminiz yok.', 403);
@@ -50,7 +50,7 @@ function fin_kayit_oku($yil) {
 // Panelde açılan sözleşmeleri K12 aktarımına ekler. K12'ye de girilip aktarımda görünen (aynı öğrencinin, panel kaydından
 // en çok 7 gün önce ya da sonra açılmış aktif sözleşmesi) panel sözleşmesi gizlenir: esas K12 kaydıdır.
 function fin_kayit_birlestir(array $v, array $k) {
-    foreach ($k['ogrenciler'] ?? [] as $oid => $o) if (!isset($v['ogrenciler'][$oid])) $v['ogrenciler'][$oid] = $o;
+    foreach ($k['ogrenciler'] ?? [] as $oid => $o) if (!isset($v['ogrenciler'][$oid])) $v['ogrenciler'][$oid] = $o + ['panel' => true];
     foreach ($k['sozlesmeler'] ?? [] as $s) {
         $k12 = false;
         foreach ($v['sozlesmeler'] as $x) if (empty($x['panel']) && ($x['oid'] ?? '') === $s['oid'] && ($x['durum'] ?? '') === 'aktif' && $x['tarih'] >= date('Y-m-d', strtotime($s['tarih'] . ' -7 days'))) $k12 = true;
@@ -424,13 +424,13 @@ if ($islem === 'ogrenci') {
     $iade = array_values(array_map(fn($x) => ['tarih' => $x['tarih'] ?? '', 'tutar' => $para($x['tutar'] ?? 0), 'aciklama' => $x['aciklama'] ?? ''],
         array_filter($v['iadeler'] ?? [], fn($x) => in_array($x['soz'] ?? '', $ids, true))));
     $szCevap = array_map(fn($s) => [
-        'id' => $s['id'], 'tarih' => $s['tarih'] ?? '', 'durum' => $s['durum'] ?? '', 'aciklama' => $s['aciklama'] ?? '', 'indirimAciklama' => $s['indirimAciklama'] ?? '',
+        'id' => $s['id'], 'tarih' => $s['tarih'] ?? '', 'durum' => $s['durum'] ?? '', 'aciklama' => $s['aciklama'] ?? '', 'indirimAciklama' => $s['indirimAciklama'] ?? '', 'panel' => !empty($s['panel']), 'iptal' => $s['iptal'] ?? null,
         'kalemler' => array_map(fn($k) => ['ad' => $k['ad'] ?? '', 'liste' => $para($k['liste'] ?? 0), 'indirim' => $para($k['indTutar'] ?? 0), 'net' => $para($k['net'] ?? 0)], $s['kalemler'] ?? []),
         'liste' => $para($s['liste'] ?? 0), 'indirim' => $para($s['indirim'] ?? 0), 'net' => $para($s['net'] ?? 0), 'iade' => $para($s['iade'] ?? 0), 'kalan' => $para($s['kalan'] ?? 0),
         'taksitler' => array_map(fn($t) => ['no' => $t['no'] ?? 0, 'vade' => $t['vade'] ?? '', 'tutar' => $para($t['tutar'] ?? 0), 'odenen' => $para($t['odenen'] ?? 0), 'kalan' => $para($t['kalan'] ?? 0)], $s['taksitler'] ?? []),
         'geciken' => $para(array_sum(array_map(fn($t) => $t['kalan'] ?? 0, fin_geciken($s, $bugun)))),
     ], $sz);
-    cevap(['ok' => true, 'oid' => $oid, 'ogrenci' => ['ad' => $o['ad'] ?? '', 'no' => $o['no'] ?? '', 'sinif' => $o['sinif'] ?? '', 'sube' => $o['sube'] ?? '', 'okul' => $o['okul'] ?? '',
+    cevap(['ok' => true, 'oid' => $oid, 'ogrenci' => ['ad' => $o['ad'] ?? '', 'no' => $o['no'] ?? '', 'sinif' => $o['sinif'] ?? '', 'sube' => $o['sube'] ?? '', 'okul' => $o['okul'] ?? '', 'panel' => !empty($o['panel']), 'grup' => $o['grup'] ?? '',
         'veliler' => array_map(fn($x) => ['ad' => $x['ad'] ?? '', 'yakinlik' => $x['yakinlik'] ?? '', 'wa' => $x['wa'] ?? ''], $o['veliler'] ?? [])],
         'sozlesmeler' => $szCevap, 'tahsilatlar' => $th, 'iadeler' => $iade, 'portal' => $pm,
         'panelSoz' => array_values(array_map(fn($x) => ['id' => $x['id'], 'tarih' => $x['tarih']], array_filter(fin_kayit_oku($yil)['sozlesmeler'] ?? [], fn($x) => ($x['oid'] ?? '') === $oid))),
@@ -548,21 +548,167 @@ if ($islem === 'makbuz') {
         'odemeler' => $odemeler] + $meta);
 }
 
-if ($islem === 'tahsilat_liste') {
-    // portalda alınan bütün makbuzlar, en son girilen başta, 10'ar 10'ar; q: öğrenci adı/no ya da makbuz no
-    $q = fin_kucuk(trim((string)($g['q'] ?? ''))); $sy = max(1, (int)($g['sayfa'] ?? 1)); $n = 10;
+// sayfalı liste yardımcıları (Kurum Kayıt / Kayıt Sözleşmeleri / Tahsilat sekmeleri)
+function fin_sayfa(array $l, $sy, $n) { $top = count($l); $syS = max(1, (int)ceil($top / $n)); $sy = min(max(1, (int)$sy), $syS); return [array_slice($l, ($sy - 1) * $n, $n), $top, $sy, $syS]; }
+$tamMi = $yetki === 'tam';
+
+if ($islem === 'kayit_liste') {
+    // {yil, q, sinif, sayfa}: yılın bütün öğrenci kayıtları (K12 + portal)
+    $q = fin_kucuk(trim((string)($g['q'] ?? ''))); $sf = (string)($g['sinif'] ?? '');
+    $sz = [];
+    foreach ($v['sozlesmeler'] as $x) { $o = $x['oid'] ?? ''; $sz[$o][] = $x; }
     $l = [];
-    foreach ($giris['makbuzlar'] as $m) {
-        $o = $ogr[$m['oid']] ?? [];
-        if ($q !== '' && strpos(fin_kucuk(($o['ad'] ?? '') . ' ' . ($o['no'] ?? '') . ' ' . $m['no']), $q) === false) continue;
-        $l[] = ['no' => $m['no'], 'tarih' => $m['tarih'], 'saat' => $m['saat'] ?? '', 'zaman' => $m['zaman'] ?? '', 'oid' => $m['oid'], 'ad' => $o['ad'] ?? '', 'ogrNo' => $o['no'] ?? '',
-            'tutar' => $para(array_sum(array_column($m['satirlar'], 'tutar'))), 'kasa' => implode(' + ', array_map(fn($x) => $kasaAd[$x['kasa']] ?? $x['kasa'], $m['satirlar'])),
-            'alan' => $m['alan'] ?? '', 'iptal' => !empty($m['iptal']), 'duzeltme' => count($m['duzeltmeler'] ?? [])] + ($esl[$m['no']] ?? []);
+    foreach ($ogr as $oid => $o) {
+        if ($sf !== '' && (string)($o['sinif'] ?? '') !== $sf) continue;
+        $vel = implode(', ', array_map(fn($x) => $x['ad'] ?? '', $o['veliler'] ?? []));
+        if ($q !== '' && strpos(fin_kucuk(($o['ad'] ?? '') . ' ' . ($o['no'] ?? '') . ' ' . $vel . ' ' . ($o['okul'] ?? '')), $q) === false) continue;
+        $ss = $sz[$oid] ?? [];
+        $l[] = ['oid' => $oid, 'no' => $o['no'] ?? '', 'ad' => $o['ad'] ?? '', 'sinif' => $o['sinif'] ?? '', 'sube' => $o['sube'] ?? '', 'okul' => $o['okul'] ?? '', 'veli' => $vel, 'panel' => !empty($o['panel']),
+            'soz' => count($ss), 'aktif' => count(array_filter($ss, fn($x) => ($x['durum'] ?? '') === 'aktif')), 'kalan' => $para(array_sum(array_map(fn($x) => ($x['durum'] ?? '') === 'iptal' ? 0 : ($x['kalan'] ?? 0), $ss)))];
     }
-    usort($l, fn($a, $b) => strcmp($b['zaman'], $a['zaman']) ?: strcmp($b['no'], $a['no']));
-    $top = count($l); $syS = max(1, (int)ceil($top / $n)); $sy = min($sy, $syS);
-    cevap(['ok' => true, 'liste' => array_slice($l, ($sy - 1) * $n, $n), 'toplam' => $top, 'sayfa' => $sy, 'sayfaSayisi' => $syS,
-        'toplamTutar' => $para(array_sum(array_map(fn($x) => $x['iptal'] ? 0 : $x['tutar'], $l)))] + $meta);
+    usort($l, fn($a, $b) => (int)$b['no'] <=> (int)$a['no']);
+    [$par, $top, $sy, $syS] = fin_sayfa($l, $g['sayfa'] ?? 1, 20);
+    $siniflar = array_values(array_unique(array_filter(array_map(fn($o) => (string)($o['sinif'] ?? ''), $ogr))));
+    sort($siniflar);
+    cevap(['ok' => true, 'liste' => $par, 'toplam' => $top, 'sayfa' => $sy, 'sayfaSayisi' => $syS, 'siniflar' => $siniflar] + $meta);
+}
+
+if ($islem === 'soz_liste') {
+    // {yil, q, durum, sayfa}: yılın bütün sözleşmeleri
+    $q = fin_kucuk(trim((string)($g['q'] ?? ''))); $dr = (string)($g['durum'] ?? '');
+    $l = [];
+    foreach ($v['sozlesmeler'] as $x) {
+        if ($dr !== '' && ($x['durum'] ?? '') !== $dr) continue;
+        $o = $ogr[$x['oid'] ?? ''] ?? [];
+        $kal = implode(', ', array_map(fn($k) => $k['ad'] ?? '', $x['kalemler'] ?? []));
+        if ($q !== '' && strpos(fin_kucuk(($o['ad'] ?? '') . ' ' . ($o['no'] ?? '') . ' ' . $x['id'] . ' ' . $kal), $q) === false) continue;
+        $l[] = ['id' => $x['id'], 'tarih' => $x['tarih'] ?? '', 'oid' => $x['oid'] ?? '', 'ad' => $o['ad'] ?? '', 'no' => $o['no'] ?? '', 'sinif' => $o['sinif'] ?? '', 'kalemler' => $kal,
+            'net' => $para($x['net'] ?? 0), 'kalan' => $para($x['kalan'] ?? 0), 'durum' => $x['durum'] ?? '', 'panel' => !empty($x['panel']), 'taksit' => count($x['taksitler'] ?? []),
+            'geciken' => $para(array_sum(array_map(fn($t) => $t['kalan'] ?? 0, fin_geciken($x, $bugun))))];
+    }
+    usort($l, fn($a, $b) => strcmp($b['tarih'], $a['tarih']) ?: strcmp($b['id'], $a['id']));
+    [$par, $top, $sy, $syS] = fin_sayfa($l, $g['sayfa'] ?? 1, 20);
+    cevap(['ok' => true, 'liste' => $par, 'toplam' => $top, 'sayfa' => $sy, 'sayfaSayisi' => $syS] + $meta);
+}
+
+if ($islem === 'ogr_duzelt') {
+    // yalnız portalda açılan öğrenci kaydı; K12'den gelenler K12'de düzeltilir
+    $oid = (string)($g['oid'] ?? '');
+    $ad = fin_buyuk(fin_yazi($g['ad'] ?? '', 80)); $sinif = (string)($g['sinif'] ?? ''); $grup = (string)($g['grup'] ?? '');
+    if (!preg_match('/^\S+(\s+\S+)+$/u', $ad)) pdur('Ad ve soyadı yazın.');
+    if (!preg_match('/^0[4-8]$/', $sinif)) pdur('Sınıf seviyesi geçersiz.');
+    $grupAd = ders_programi()['gruplar'] ?? [];
+    if ($grup !== '' && !isset($grupAd[$grup])) pdur('Şube bulunamadı.');
+    $vel = [];
+    foreach (is_array($g['veliler'] ?? null) ? $g['veliler'] : [] as $x) {
+        $va = fin_buyuk(fin_yazi($x['ad'] ?? '', 80)); $tel = preg_replace('/\D+/', '', (string)($x['wa'] ?? ''));
+        if ($va === '') continue;
+        if ($tel !== '') { $tel = preg_replace('/^(90|0)/', '', $tel); if (!preg_match('/^5\d{9}$/', $tel)) pdur('Veli telefonu geçersiz: ' . $va); $tel = '90' . $tel; }
+        $vel[] = ['ad' => $va, 'yakinlik' => fin_yazi($x['yakinlik'] ?? '', 30), 'wa' => $tel];
+    }
+    if (!$vel || count($vel) > 3) pdur('En az bir, en çok üç veli girin.');
+    $kl = kilitle();
+    if (!$kl) pdur('Şu an kaydedilemiyor, tekrar deneyin.', 503);
+    $k = fin_kayit_oku($yil);
+    if (!isset($k['ogrenciler'][$oid])) { kilit_ac($kl); pdur('Bu öğrenci K12net\'ten geliyor; bilgisini K12net\'te düzeltin.', 409); }
+    $o = $k['ogrenciler'][$oid];
+    $o['duzeltmeler'][] = ['zaman' => date('c'), 'kim' => $ben['ad'] ?? $ben['pid'], 'onceki' => array_intersect_key($o, array_flip(['ad', 'sinif', 'sube', 'grup', 'okul', 'veliler']))];
+    $o['ad'] = $ad; $o['sinif'] = $sinif; $o['okul'] = fin_yazi($g['okul'] ?? '', 80); $o['veliler'] = $vel;
+    if ($grup !== '') { $o['grup'] = $grup; $o['sube'] = $grupAd[$grup]; }
+    $k['ogrenciler'][$oid] = $o;
+    @copy(fin_kayit_yol($yil), finans_klasor() . '/' . $yil . '-kayit-onceki.json');
+    $ok = json_yaz(fin_kayit_yol($yil), $k);
+    // portala açılmış yeni kayıt varsa adı ve şubesi de güncellenir
+    $yy = json_oku(finans_klasor() . '/yeni-kayit.json', null);
+    if ($ok && is_array($yy)) {
+        $dg = false;
+        foreach ($yy['ogrenciler'] ?? [] as $an => $x) if (($x['oid'] ?? '') === $oid) { $yy['ogrenciler'][$an]['ad'] = $ad; $yy['ogrenciler'][$an]['sube'] = ltrim($sinif, '0'); if ($grup !== '') $yy['ogrenciler'][$an]['grup'] = $grup; $dg = true; }
+        if ($dg) json_yaz(finans_klasor() . '/yeni-kayit.json', $yy);
+    }
+    kilit_ac($kl);
+    if (!$ok) pdur('Kaydedilemedi.', 500);
+    cevap(['ok' => true]);
+}
+
+if ($islem === 'soz_duzelt' || $islem === 'soz_iptal') {
+    // yalnız portalda açılan sözleşme: tarih, notlar, ödeme planı (toplam = net) ya da iptal
+    $id = (string)($g['id'] ?? '');
+    $kl = kilitle();
+    if (!$kl) pdur('Şu an kaydedilemiyor, tekrar deneyin.', 503);
+    $k = fin_kayit_oku($yil); $i = null;
+    foreach ($k['sozlesmeler'] as $j => $x) if ($x['id'] === $id) $i = $j;
+    if ($i === null) { kilit_ac($kl); pdur('Bu sözleşme K12net\'ten geliyor ya da bulunamadı; düzeltmesi K12net\'te yapılır.', 409); }
+    $s0 = $k['sozlesmeler'][$i];
+    if (($s0['durum'] ?? '') === 'iptal') { kilit_ac($kl); pdur('Sözleşme iptal edilmiş.'); }
+    $giris = fin_giris_oku($yil);
+    $mk = [];   // bu sözleşmeye düşen geçerli portal makbuzları
+    foreach ($giris['makbuzlar'] as $j => $m) if (empty($m['iptal']) && in_array($id, array_column($m['dagilim'] ?? [], 'soz'), true)) $mk[] = $j;
+    $once = array_intersect_key($s0, array_flip(['tarih', 'aciklama', 'indirimAciklama', 'taksitler', 'durum']));
+    if ($islem === 'soz_iptal') {
+        $neden = fin_yazi($g['neden'] ?? '', 200);
+        if ($neden === '') { kilit_ac($kl); pdur('İptal nedenini yazın.'); }
+        if ($mk) { kilit_ac($kl); pdur('Bu sözleşmeye alınmış ' . count($mk) . ' tahsilat var; önce o makbuzları silin.'); }
+        $s0['durum'] = 'iptal'; $s0['iptal'] = ['zaman' => date('c'), 'kim' => $ben['ad'] ?? $ben['pid'], 'neden' => $neden];
+    } else {
+        $tarih = (string)($g['tarih'] ?? '');
+        if (!tarih_mi($tarih) || $tarih > $bugun || $tarih < substr($yil, 0, 4) . '-01-01') { kilit_ac($kl); pdur('Sözleşme tarihi geçersiz.'); }
+        $tk = [];
+        foreach (is_array($g['taksitler'] ?? null) ? $g['taksitler'] : [] as $n => $x) {
+            $vd = (string)($x['vade'] ?? ''); $tt = round((float)($x['tutar'] ?? 0), 2);
+            if (!tarih_mi($vd) || $tt <= 0) { kilit_ac($kl); pdur(($n + 1) . '. ödemenin tarihi ya da tutarı geçersiz.'); }
+            $tk[] = ['no' => $n + 1, 'vade' => $vd, 'tutar' => $tt, 'odenen' => 0, 'kalan' => $tt, 'kalem' => $s0['taksitler'][$n]['kalem'] ?? ''];
+        }
+        if (!$tk || count($tk) > 12) { kilit_ac($kl); pdur('Ödeme planında 1-12 satır olmalı.'); }
+        if (abs(array_sum(array_column($tk, 'tutar')) - (float)$s0['net']) > 0.009) { kilit_ac($kl); pdur('Ödeme planının toplamı sözleşme tutarına (' . number_format((float)$s0['net'], 2, ',', '.') . ' TL) eşit olmalı.'); }
+        $s0['tarih'] = $tarih; $s0['taksitler'] = $tk; $s0['taksitSayisi'] = count($tk);
+        $s0['aciklama'] = fin_yazi($g['aciklama'] ?? '', 300); $s0['indirimAciklama'] = fin_yazi($g['indirimAciklama'] ?? '', 120);
+        // alınmış portal tahsilatları yeni plana tarih sırasıyla yeniden dağıtılır
+        usort($mk, fn($a, $b) => strcmp($giris['makbuzlar'][$a]['tarih'] . $giris['makbuzlar'][$a]['no'], $giris['makbuzlar'][$b]['tarih'] . $giris['makbuzlar'][$b]['no']));
+        $sd = $s0;
+        foreach ($mk as $j) {
+            $m = $giris['makbuzlar'][$j];
+            $bu = round(array_sum(array_map(fn($d) => $d['soz'] === $id ? $d['tutar'] : 0, $m['dagilim'])), 2);
+            [$dag, $art] = fin_dagit($sd, $bu);
+            if ($art > 0.009) { kilit_ac($kl); pdur('Alınmış tahsilatlar yeni plana sığmıyor.'); }
+            foreach ($dag as $d) foreach ($sd['taksitler'] as &$t) if ($t['no'] === $d['taksitNo']) { $t['kalan'] = round($t['kalan'] - $d['tutar'], 2); } unset($t);
+            $giris['makbuzlar'][$j]['dagilim'] = array_merge(array_values(array_filter($m['dagilim'], fn($d) => $d['soz'] !== $id)), $dag);
+        }
+    }
+    if ($islem === 'soz_duzelt' && json_encode($once) === json_encode(array_intersect_key($s0, $once))) { kilit_ac($kl); pdur('Değişiklik yok.'); }
+    $s0['duzeltmeler'][] = ['zaman' => date('c'), 'kim' => $ben['ad'] ?? $ben['pid'], 'islem' => $islem === 'soz_iptal' ? 'iptal' : 'duzelt', 'onceki' => $once];
+    $k['sozlesmeler'][$i] = $s0;
+    @copy(fin_kayit_yol($yil), finans_klasor() . '/' . $yil . '-kayit-onceki.json');
+    $ok = json_yaz(fin_kayit_yol($yil), $k);
+    if ($ok && $islem === 'soz_duzelt' && $mk) { @copy(fin_giris_yol($yil), finans_klasor() . '/' . $yil . '-giris-onceki.json'); $ok = json_yaz(fin_giris_yol($yil), $giris); }
+    if ($ok) fin_aktif_yaz($yil);
+    kilit_ac($kl);
+    if (!$ok) pdur('Kaydedilemedi.', 500);
+    cevap(['ok' => true]);
+}
+
+if ($islem === 'tahsilat_liste') {
+    // {yil, q, kaynak: hepsi|portal|k12, sayfa}: bütün tahsilatlar, en yeni başta, 10'ar 10'ar
+    $q = fin_kucuk(trim((string)($g['q'] ?? ''))); $kay = (string)($g['kaynak'] ?? 'hepsi');
+    $l = [];
+    $uy = fn($o, $no) => $q === '' || strpos(fin_kucuk(($o['ad'] ?? '') . ' ' . ($o['no'] ?? '') . ' ' . $no), $q) !== false;
+    if ($kay !== 'k12') foreach ($giris['makbuzlar'] as $m) {
+        $o = $ogr[$m['oid']] ?? [];
+        if (!$uy($o, $m['no'])) continue;
+        $l[] = ['no' => $m['no'], 'tarih' => $m['tarih'], 'saat' => $m['saat'] ?? '', 'sira' => $m['tarih'] . ' ' . ($m['saat'] ?? '') . ' ' . ($m['zaman'] ?? ''), 'oid' => $m['oid'], 'ad' => $o['ad'] ?? '', 'ogrNo' => $o['no'] ?? '',
+            'tutar' => $para(array_sum(array_column($m['satirlar'], 'tutar'))), 'kasa' => implode(' + ', array_map(fn($x) => $kasaAd[$x['kasa']] ?? $x['kasa'], $m['satirlar'])),
+            'alan' => $m['alan'] ?? '', 'iptal' => !empty($m['iptal']), 'duzeltme' => count($m['duzeltmeler'] ?? []), 'portal' => true, 'soz' => $m['dagilim'][0]['soz'] ?? ''] + ($esl[$m['no']] ?? []);
+    }
+    if ($kay !== 'portal') foreach ($v['tahsilatlar'] as $t) {
+        if (!empty($t['portal'])) continue;
+        $o = $ogr[$t['oid'] ?? ''] ?? [];
+        if (!$uy($o, (string)($t['makbuz'] ?? ''))) continue;
+        $l[] = ['no' => (string)($t['makbuz'] ?? ''), 'tarih' => $t['tarih'] ?? '', 'saat' => '', 'sira' => ($t['tarih'] ?? '') . ' ', 'oid' => $t['oid'] ?? '', 'ad' => $o['ad'] ?? '', 'ogrNo' => $o['no'] ?? '',
+            'tutar' => $para($t['tutar'] ?? 0), 'kasa' => $kasaAd[$t['kasa'] ?? ''] ?? ($t['kasa'] ?? ''), 'alan' => '', 'iptal' => false, 'duzeltme' => 0, 'portal' => false, 'soz' => $t['soz'] ?? '', 'aciklama' => $t['aciklama'] ?? ''];
+    }
+    usort($l, fn($a, $b) => strcmp($b['sira'], $a['sira']) ?: strcmp($b['no'], $a['no']));
+    $tt = $para(array_sum(array_map(fn($x) => $x['iptal'] ? 0 : $x['tutar'], $l)));
+    [$par, $top, $sy, $syS] = fin_sayfa($l, $g['sayfa'] ?? 1, 10);
+    cevap(['ok' => true, 'liste' => $par, 'toplam' => $top, 'sayfa' => $sy, 'sayfaSayisi' => $syS] + ($tamMi ? ['toplamTutar' => $tt] : []) + $meta);
 }
 
 if ($islem === 'eslesme') {
@@ -591,6 +737,7 @@ if ($islem === 'ozet') {
     }
     foreach ($v['iadeler'] ?? [] as $x) $T['iade'] += $x['tutar'] ?? 0;
     foreach ($v['sozlesmeler'] as $s) {
+        if (($s['durum'] ?? '') === 'iptal') continue;      // portalda iptal edilen sözleşme hiç sayılmaz
         $T['ciro'] += $s['net'] ?? 0; $T['liste'] += $s['liste'] ?? 0; $T['indirim'] += $s['indirim'] ?? 0; $T['kalan'] += $s['kalan'] ?? 0;
         if (($s['durum'] ?? '') !== 'aktif') { $T['pasif']++; continue; }
         $T['sozlesme']++;
