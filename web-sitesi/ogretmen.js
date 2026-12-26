@@ -461,23 +461,53 @@
         <p>Liste ${ftl(s.liste)} · İndirim ${ftl(s.indirim)}${s.indirimAciklama ? ' (' + esc(s.indirimAciklama) + ')' : ''}${s.iade ? ' · İade ' + ftl(s.iade) : ''} · <b>Kalan ${ftl(s.kalan)}</b>${s.geciken ? ` · <span class="fin-r">Geciken ${ftl(s.geciken)}</span>` : ''}${s.aciklama ? '<br><span class="fin-s">' + esc(s.aciklama) + '</span>' : ''}</p>
         ${s.taksitler.length ? `<div class="ozet-kap"><table class="ozet fin-t"><thead><tr><th>Taksit</th><th>Vade</th><th>Tutar</th><th>Ödenen</th><th>Kalan</th></tr></thead><tbody>${s.taksitler.map(t => `<tr><td>${t.no}.</td><td>${kisaT(t.vade)}</td><td>${ftl(t.tutar)}</td><td>${ftl(t.odenen)}</td><td class="${t.kalan <= 0 ? 'b' : t.vade < c.bugun ? 'n' : ''}">${t.kalan <= 0 ? 'Ödendi' : ftl(t.kalan)}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${s.durum === 'aktif' && s.kalan > 0.009 ? `<div class="dugmeler"><button class="btn sari kucuk" data-al="${i}">Tahsilat al</button></div><div id="tf${i}"></div>` : ''}</div>`).join('') || '<div class="bos">Bu yıl için sözleşme yok.</div>'}
-      ${c.portal.length ? `<h3 class="fin-b">Portal makbuzları</h3><table class="ozet fin-t"><tbody>${c.portal.map(m => { const dA = DURUM_AD[m.iptal ? 'iptal' : m.durum] || ['', '']; return `<tr><td>${esc(m.no)}</td><td>${kisaT(m.tarih)}</td><td>${ftl(m.tutar)}</td><td class="g">${m.satirlar.map(x => esc(x.kasa)).join(' + ')}</td><td class="${dA[1]}">${dA[0]}${m.k12 ? ' · ' + esc(m.k12) : ''}</td><td>${makLink(m.no)}${tam && !m.iptal ? ` <button class="fin-iptal" data-iptal="${esc(m.no)}">İptal</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}
+      ${c.portal.length ? `<h3 class="fin-b">Portal makbuzları</h3><table class="ozet fin-t"><tbody>${c.portal.map(m => { const dA = DURUM_AD[m.iptal ? 'iptal' : m.durum] || ['', '']; return `<tr><td>${esc(m.no)}</td><td>${kisaT(m.tarih)}${m.saat ? ' ' + esc(m.saat) : ''}</td><td>${ftl(m.tutar)}</td><td class="g">${m.satirlar.map(x => esc(x.kasa)).join(' + ')}${m.duzeltme ? ' <span class="fin-s">(düzeltildi)</span>' : ''}</td><td class="${dA[1]}">${dA[0]}${m.k12 ? ' · ' + esc(m.k12) : ''}</td><td>${makLink(m.no)}${tam && !m.iptal ? ` <button class="fin-iptal fin-duz" data-duz="${esc(m.no)}">Düzelt</button> <button class="fin-iptal" data-iptal="${esc(m.no)}">Sil</button>` : ''}</td></tr>`; }).join('')}</tbody></table><div id="pdz"></div>` : ''}
       <h3 class="fin-b">Ödemeler</h3>${c.tahsilatlar.length ? `<table class="ozet fin-t"><tbody>${c.tahsilatlar.map(t => `<tr><td>${kisaT(t.tarih)}</td><td>${ftl(t.tutar)}</td><td class="g">${esc(t.kasa)}</td><td class="g">${t.portal ? 'Portal ' : 'Makbuz '}${esc(t.makbuz)}</td></tr>`).join('')}</tbody></table>` : '<div class="bos">Ödeme yok.</div>'}
       ${c.iadeler.length ? `<h3 class="fin-b">İadeler</h3><table class="ozet fin-t"><tbody>${c.iadeler.map(t => `<tr><td>${kisaT(t.tarih)}</td><td>${ftl(t.tutar)}</td><td class="g">${esc(t.aciklama)}</td></tr>`).join('')}</tbody></table>` : ''}`;
     el('fd').onclick = async e => {
-      const a = e.target.closest('[data-al]'), ip = e.target.closest('[data-iptal]');
+      const a = e.target.closest('[data-al]'), ip = e.target.closest('[data-iptal]'), dz = e.target.closest('[data-duz]');
+      if (dz) return duzeltForm(g, c, c.portal.find(m => m.no === dz.dataset.duz), tam);
       if (a) { if (el('tft')) return bildir('Önce açık tahsilat formunu kaydedin ya da vazgeçin.', true); a.parentElement.hidden = true; tahsilatForm(g, c, c.sozlesmeler[+a.dataset.al], el('tf' + a.dataset.al), tam); }
       if (ip) {
-        const neden = (prompt(`${ip.dataset.iptal} numaralı makbuz iptal edilsin mi? İptal nedenini yazın:`) || '').trim();
+        const neden = (prompt(`${ip.dataset.iptal} numaralı makbuz silinsin mi? Ödeme hiçbir hesapta sayılmaz; makbuz "İPTAL" damgasıyla saklanır. Silme nedenini yazın:`) || '').trim();
         if (!neden) return;
-        try { await iste('tahsilat_iptal', {yil: finYil, no: ip.dataset.iptal, neden}, 'finans-api.php'); bildir('Makbuz iptal edildi.'); finOgr(g, oid, tam); if (el('fe')) eslesmeCiz(g); }
+        try { await iste('tahsilat_iptal', {yil: finYil, no: ip.dataset.iptal, neden}, 'finans-api.php'); bildir('Makbuz silindi (iptal). K12net\'teki kaydı da düzeltmeyi unutmayın.'); finOgr(g, oid, tam); if (el('fe')) eslesmeCiz(g); }
         catch (h) { bildir(h.message, true); }
       }
     };
   }
+  const yilBas = () => String(finYil).slice(0, 4) + '-06-01';
+  const simdi = () => new Date().toTimeString().slice(0, 5);
+  // yanlış girilen portal makbuzunu düzeltir (tarih, saat, ödeme şekli/tutar, not); eski hali sunucuda saklanır
+  function duzeltForm(g, c, m, tam) {
+    const kutu = el('pdz');
+    if (!m || !kutu) return;
+    const satir = (x = {}) => `<div class="tf-s"><select aria-label="Ödeme şekli"><option value="">Ödeme şekli</option>${c.kasalar.map(k => `<option value="${k.id}"${k.id === x.kasaId ? ' selected' : ''}>${esc(k.ad)}</option>`).join('')}</select><input type="text" inputmode="decimal" placeholder="Tutar (TL)" aria-label="Tutar" value="${x.tutar != null ? String(x.tutar).replace('.', ',') : ''}"></div>`;
+    kutu.innerHTML = `<div class="kart tf"><h4>${esc(m.no)} numaralı makbuzu düzelt</h4>
+      <div class="tf-s"><label>Ödeme tarihi<input type="date" id="dzt" value="${m.tarih}" min="${yilBas()}" max="${c.bugun}"></label><label>Saat<input type="time" id="dzz" value="${esc(m.saat || '')}"></label></div>
+      <div id="dzs">${m.satirlar.map(satir).join('')}</div><button type="button" class="geri-link" id="dze">+ Başka ödeme şekli ekle</button>
+      <label>Not<input type="text" id="dza" maxlength="200" value="${esc(m.aciklama || '')}"></label>
+      <p class="fin-s">Tutar değişirse ödeme taksitlere yeniden dağıtılır. Makbuz numarası aynı kalır, eski hali kayıtta saklanır.</p>
+      <div class="dugmeler"><button class="btn sari" id="dzk">Düzeltmeyi kaydet</button><button class="btn sade" id="dzv">Vazgeç</button></div></div>`;
+    kutu.scrollIntoView({behavior: 'smooth', block: 'center'});
+    const sayi = v => { const x = String(v).trim().replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
+    el('dze').onclick = () => { if (kutu.querySelectorAll('#dzs .tf-s').length < 5) el('dzs').insertAdjacentHTML('beforeend', satir()); };
+    el('dzv').onclick = () => { kutu.innerHTML = ''; };
+    el('dzk').onclick = async () => {
+      const l = [...kutu.querySelectorAll('#dzs .tf-s')].map(r => ({kasa: r.querySelector('select').value, tutar: sayi(r.querySelector('input').value), bos: !r.querySelector('input').value.trim()})).filter(x => !(x.bos && !x.kasa));
+      if (!l.length || l.some(x => !x.kasa || !(x.tutar > 0))) return bildir('Her satırda ödeme şekli ve geçerli tutar olmalı.', true);
+      const top = l.reduce((a, x) => a + x.tutar, 0);
+      if (!await sor('Makbuz düzeltilsin mi?', `${m.no} · ${kisaT(el('dzt').value)}${el('dzz').value ? ' ' + el('dzz').value : ''} · ${ftl(top)} · ${l.map(x => (c.kasalar.find(k => k.id === x.kasa) || {}).ad).join(' + ')}. Deneme döneminde K12net'teki kaydı da aynı şekilde düzeltin.`, 'Kaydet')) return;
+      el('dzk').disabled = true;
+      try {
+        await iste('tahsilat_duzelt', {yil: finYil, no: m.no, tarih: el('dzt').value, saat: el('dzz').value, satirlar: l.map(x => ({kasa: x.kasa, tutar: x.tutar})), aciklama: el('dza').value}, 'finans-api.php');
+        bildir('Makbuz düzeltildi.'); finOgr(g, c.oid, tam); if (el('fe')) eslesmeCiz(g);
+      } catch (h) { bildir(h.message, true); el('dzk').disabled = false; }
+    };
+  }
   function tahsilatForm(g, c, s, kutu, tam) {
     const satir = () => `<div class="tf-s"><select aria-label="Ödeme şekli"><option value="">Ödeme şekli</option>${c.kasalar.map(k => `<option value="${k.id}">${esc(k.ad)}</option>`).join('')}</select><input type="text" inputmode="decimal" placeholder="Tutar (TL)" aria-label="Tutar"></div>`;
-    kutu.innerHTML = `<div class="tf"><label>Ödeme tarihi<input type="date" id="tft" value="${c.bugun}" max="${c.bugun}"></label>
+    kutu.innerHTML = `<div class="tf"><div class="tf-s"><label>Ödeme tarihi<input type="date" id="tft" value="${c.bugun}" min="${yilBas()}" max="${c.bugun}"></label><label>Saat<input type="time" id="tfz" value="${simdi()}"></label></div>
       <div id="tfs">${satir()}</div><button type="button" class="geri-link" id="tfe">+ Başka ödeme şekli ekle (karma ödeme)</button>
       <label>Not (isteğe bağlı)<input type="text" id="tfa" maxlength="200" placeholder="Örn. kalan kısmı ay sonunda ödeyecek"></label>
       <div id="tfo" class="tf-o"></div>
@@ -499,7 +529,7 @@
       if (!await sor('Tahsilat kaydedilsin mi?', `${c.ogrenci.ad} · ${ftl(top)} · ${l.map(x => (c.kasalar.find(k => k.id === x.kasa) || {}).ad).join(' + ')}. Deneme döneminde bu ödemeyi K12net'e de girdiğinizden emin olun.`, 'Kaydet')) return;
       el('tfk').disabled = true;
       try {
-        const veri = {yil: finYil, oid: kutu.dataset.oid, soz: s.id, tarih: el('tft').value, satirlar: l.map(x => ({kasa: x.kasa, tutar: x.tutar})), aciklama: el('tfa').value, istek: kutu.dataset.istek};
+        const veri = {yil: finYil, oid: kutu.dataset.oid, soz: s.id, tarih: el('tft').value, saat: el('tfz').value, satirlar: l.map(x => ({kasa: x.kasa, tutar: x.tutar})), aciklama: el('tfa').value, istek: kutu.dataset.istek};
         let r;
         try { r = await iste('tahsilat_yaz', veri, 'finans-api.php'); }
         catch (h) {

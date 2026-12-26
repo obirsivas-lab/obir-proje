@@ -33,7 +33,7 @@
       <div class="ust"><img src="assets/obir-logo.svg" alt="Obir"><div class="kurum"><b>ÖZEL O BİR SOSYAL ETKİNLİK VE GELİŞİM MERKEZİ</b>Kardeşler Mah. Bağdat Cad. 51-48 Sk. No: 8A · Sivas<br>0533 229 80 58 · obirkurs.com.tr</div></div>
       <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">
         <div><h1>TAHSİLAT MAKBUZU</h1><div class="kucuk">${esc(c.yil.replace('-', '–'))} Eğitim Yılı</div></div>
-        <table style="width:auto"><tr><th>Makbuz No</th><td>${esc(m.no)}</td></tr><tr><th>Ödeme Tarihi</th><td>${trh(m.tarih)}</td></tr></table></div>
+        <table style="width:auto"><tr><th>Makbuz No</th><td>${esc(m.no)}</td></tr><tr><th>Ödeme Tarihi</th><td>${trh(m.tarih)}${m.saat ? ' ' + esc(m.saat) : ''}</td></tr></table></div>
       <table class="bilgi" style="margin-top:10px">
         <tr><td>Öğrenci</td><td>${esc(o.no)} – ${esc(o.ad)} (${esc(String(o.sinif).replace(/^0/, ''))}${o.sube ? ' · ' + esc(o.sube) : ''})</td><td>Sözleşme</td><td>${s ? trh(s.tarih) + ' · ' + tl(s.net) + ' ₺' : ''}</td></tr>
         <tr><td>Velisi</td><td>${esc(o.veli)}${o.yakinlik ? ' (' + esc(o.yakinlik) + ')' : ''}</td><td>Ödeme Şekli</td><td>${kasa}</td></tr></table>
@@ -44,6 +44,7 @@
         <tr class="top"><td colspan="3">TOPLAM</td><td class="t">${tl(top)} ₺</td><td></td></tr></table>
       <div class="tutar-yazi">Yalnız ${esc(yaziyla(top))} (${tl(top)} ₺) tahsil edilmiştir.</div>
       ${kisaltma ? `<div class="kucuk">${kisaltma}</div>` : ''}${m.aciklama ? `<div class="kucuk">Not: ${esc(m.aciklama)}</div>` : ''}
+      ${(m.duzeltme || []).length ? `<div class="kucuk">Düzeltildi: ${m.duzeltme.map(d => trh(d.zaman) + ' · ' + esc(d.kim)).join('; ')}</div>` : ''}
       ${m.iptal ? `<div class="kucuk" style="color:#c0392b"><b>İptal edildi:</b> ${trh(m.iptal.zaman)} · ${esc(m.iptal.kim)} · ${esc(m.iptal.neden)}</div>` : ''}
       <div class="imza"><div>Ödemeyi Alan<br><b>${esc(m.alan)}</b></div><div>Ödeyen (Veli)<br><b>${esc(o.veli)}</b></div></div>
       ${s ? `<div class="ikili" style="margin-top:6px">
