@@ -650,7 +650,7 @@
       <div id="tfo" class="tf-o"></div>
       <div class="dugmeler"><button class="btn sari" id="tfk" disabled>Kaydet ve makbuz ver</button><button class="btn sade" id="tfv">Vazgeç</button></div></div>`;
     const sayi = v => { const x = String(v).trim().replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? +x : NaN; };
-    const oku = () => [...kutu.querySelectorAll('.tf-s')].map(r => ({kasa: r.querySelector('select').value, tutar: sayi(r.querySelector('input').value), bos: !r.querySelector('input').value.trim()})).filter(x => !(x.bos && !x.kasa));
+    const oku = () => [...kutu.querySelectorAll('#tfs .tf-s')].map(r => ({kasa: r.querySelector('select').value, tutar: sayi(r.querySelector('input').value), bos: !r.querySelector('input').value.trim()})).filter(x => !(x.bos && !x.kasa));
     const onizle = () => {
       const l = oku(), top = l.reduce((a, x) => a + (x.tutar || 0), 0), hata = l.some(x => !x.kasa || !(x.tutar > 0)) || !l.length;
       const [dag, art] = finDagit(s, top);
@@ -659,7 +659,7 @@
       el('tfk').disabled = hata || art > 0.009;
     };
     kutu.oninput = onizle; kutu.onchange = onizle;
-    el('tfe').onclick = () => { if (kutu.querySelectorAll('.tf-s').length < 5) el('tfs').insertAdjacentHTML('beforeend', satir()); };
+    el('tfe').onclick = () => { if (kutu.querySelectorAll('#tfs .tf-s').length < 5) el('tfs').insertAdjacentHTML('beforeend', satir()); };
     el('tfv').onclick = () => finOgr(g, kutu.dataset.oid, tam);
     el('tfk').onclick = async () => {
       const l = oku(), top = l.reduce((a, x) => a + x.tutar, 0);
