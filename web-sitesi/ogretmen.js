@@ -88,10 +88,12 @@
       s.push(['tum', 'Tüm Program', 'program'], ['program', 'Programım', 'program'], ['prg', 'Çalışma Programı', 'program'], ['burs', 'Bursluluk', 'etkinlik'], ['yarisma', 'Yarışma', 'etkinlik']);
       finYetki = '';
       try { finYetki = (await iste('durum', {}, 'finans-api.php')).yetki || ''; } catch (_) {}   // sunucu izin vermezse grup hiç çıkmaz
-      if (finYetki === 'tam') s.push(['finans', 'Finans Özeti', 'finans'], ['geciken', 'Gecikmiş Ödemeler', 'finans']);
+      // 2026-12-27: Müjgan Hanım Finans Özeti dışında hepsini görür; Finans Özeti en sonda
+      if (finYetki) s.push(['geciken', 'Gecikmiş Ödemeler', 'finans']);
       // K12'deki gibi birbirine bağlı ayrı sekmeler: Kurum Kayıt, Kayıt Sözleşmeleri, Tahsilat (karar 2026-12-26)
       if (finYetki) s.push(['kurum', 'Kurum Kayıt', 'finans'], ['sozler', 'Kayıt Sözleşmeleri', 'finans'], ['tahsilat', 'Tahsilat', 'finans'], ['kayit', 'Yeni Kayıt', 'finans']);
-      if (finYetki === 'tam') s.push(['ucret', 'Ücret Kalemleri', 'finans']);
+      if (finYetki) s.push(['ucret', 'Ücret Kalemleri', 'finans']);
+      if (finYetki === 'tam') s.push(['finans', 'Finans Özeti', 'finans']);
     } else {
       s.push(['bugun', 'Bugün']);
       if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık']);
@@ -286,7 +288,7 @@
       } catch (x) { bildir(x.message, true); } finally { el('ksor').disabled = false; }
     };
   }
-  // Ücret Kalemleri (yalnız tam yetki): yıl + sınıf tarifesi; kayıt ekranında seçilir
+  // Ücret Kalemleri (finans yetkisi olan herkes): yıl + sınıf tarifesi; kayıt ekranında seçilir
   async function finUcret(g) {
     const h = await iste('kayit_hazirlik', {yil: finYil}, 'finans-api.php');
     if (g !== gecerli) return;
@@ -329,7 +331,7 @@
         ${yen ? '' : `<label>Bizi nereden duydu<input id="kner" maxlength="60" placeholder="Örn. arkadaş, Instagram"></label>`}
         <b>Veliler</b><div id="kvl">${(o.veliler && o.veliler.length ? o.veliler : [{}]).map(veliS).join('')}</div><button type="button" class="geri-link" id="kve">+ Veli ekle</button></div></details>
       <div class="kart tf" id="kuc"><b>2. Ücret kalemleri <span class="fin-s">(${esc(yil)} tarifesi; birden çok seçilebilir)</span></b>
-        ${h.tarife.taslak ? `<p class="fin-eski">${esc(yil)} fiyatları henüz girilmedi; görünen fiyatlar geçen yılınki. ${finYetki === 'tam' ? 'Finans > Ücret Kalemleri ekranından güncelleyin.' : 'Fırat Bey\'e haber verin.'}</p>` : ''}
+        ${h.tarife.taslak ? `<p class="fin-eski">${esc(yil)} fiyatları henüz girilmedi; görünen fiyatlar geçen yılınki. ${finYetki ? 'Finans > Ücret Kalemleri ekranından güncelleyin.' : 'Fırat Bey\'e haber verin.'}</p>` : ''}
         ${yen && son ? `<p class="fin-s">Geçen kayıt (${esc(son.yil)}): ${son.kalemler.map(k => esc(k.ad)).join(', ')}. Aynı programlar ${esc(yil)} tarifesinden, yeni sınıfın kalemiyle işaretlendi; indirim oranı korundu.</p>` : ''}
         <div id="ktar"></div>
         <div id="kkal"></div><button type="button" class="geri-link" id="kke">+ Tarifede olmayan kalem ekle</button>
@@ -433,7 +435,7 @@
   }
 
   function finTahsilat(g, d) {
-    const tam = d.yetki === 'tam';
+    const tam = !!d.yetki;   // düzeltme/silme finans yetkisi olan herkeste (2026-12-27)
     ic().innerHTML = `<h2 class="bas">Tahsilat</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
       <p class="fin-not">Deneme döneminde ödeme <b>önce K12net'e, sonra buraya</b> girilir. Portal kendi makbuzunu basar (P ile başlayan numara); K12 verisi yenilenince ikisi eşleştirilir.</p>
       ${tam ? '<div id="fe"></div>' : ''}
@@ -458,7 +460,7 @@
   const sinifYaz = x => `${esc(String(x.sinif || '').replace(/^0/, ''))}${x.sinif ? '. sınıf' : ''}${x.sube ? ' · ' + esc(x.sube) : ''}`;
   const kaynakYaz = p => p ? '<span class="fin-y">Portal</span>' : '<span class="fin-s">K12</span>';
   async function ogrAc(g, oid, odak) {   // listeden öğrenci kartına: kayıt + sözleşmeler + ödemeler
-    await finOgr(g, oid, finYetki === 'tam');
+    await finOgr(g, oid, !!finYetki);
     const fd = el('fd'); if (!fd) return;
     const h = odak && fd.querySelector(odak);
     (h || fd).scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -468,7 +470,7 @@
   // Tahsilat ekranının altı: bütün tahsilatlar (K12 + portal), 10'ar 10'ar; düzeltme yalnız tam yetki
   async function tahListe(g, sayfa, q, kaynak) {
     const kutu = el('ftl'); if (!kutu) return;
-    const tam = finYetki === 'tam';
+    const tam = !!finYetki;
     let c;
     try { c = await iste('tahsilat_liste', {yil: finYil, sayfa, q, kaynak}, 'finans-api.php'); } catch (h) { kutu.innerHTML = `<p class="fin-r">${esc(h.message)}</p>`; return; }
     if (g !== gecerli || !el('ftl')) return;
@@ -489,7 +491,7 @@
   }
   // Kurum Kayıt: yılın bütün öğrenci kayıtları
   function finKurum(g, d) {
-    const tam = d.yetki === 'tam';
+    const tam = !!d.yetki;   // düzeltme/silme finans yetkisi olan herkeste (2026-12-27)
     ic().innerHTML = `<h2 class="bas">Kurum Kayıt</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
       <p class="fin-not">Yılın bütün öğrenci kayıtları. Öğrenciye tıklayınca kaydı, sözleşmeleri ve ödemeleri açılır.${tam ? ' Portalda açılan kayıtlar burada düzeltilir; K12net\'ten gelenler K12net\'te düzeltilir.' : ''}</p>
       <div class="tf-s"><input id="kq" type="search" class="fin-ara" placeholder="Ara: ad, numara, veli ya da okul" autocomplete="off" spellcheck="false"><select id="ks" aria-label="Sınıf"><option value="">Bütün sınıflar</option></select></div><div id="kl"></div><div id="fd"></div>`;
@@ -509,7 +511,7 @@
   }
   // Kayıt Sözleşmeleri: yılın bütün sözleşmeleri
   function finSozler(g, d) {
-    const tam = d.yetki === 'tam';
+    const tam = !!d.yetki;   // düzeltme/silme finans yetkisi olan herkeste (2026-12-27)
     ic().innerHTML = `<h2 class="bas">Kayıt Sözleşmeleri</h2>${finBant({yillar: d.yillar, yil: finYil, olusturma: (d.veri || {}).olusturma})}
       <p class="fin-not">Yılın bütün sözleşmeleri. Tıklayınca öğrencinin kartında sözleşme, ödeme planı ve ödemeleri açılır.${tam ? ' Portalda açılan sözleşmeler (S ile başlayan) orada düzeltilir ya da iptal edilir.' : ''}</p>
       <div class="tf-s"><input id="sq" type="search" class="fin-ara" placeholder="Ara: öğrenci, numara, sözleşme no ya da kalem" autocomplete="off" spellcheck="false"><select id="sd" aria-label="Durum"><option value="">Bütün durumlar</option><option value="aktif">Aktif</option><option value="pasif">Pasif</option><option value="iptal">İptal</option></select></div><div id="sl"></div><div id="fd"></div>`;

@@ -16,12 +16,13 @@ $yetki = finans_yetki($ben['pid']);
 if ($yetki === '') pdur('Bu bölüme erişiminiz yok.', 403);
 
 // işlem => gereken yetki ('tam' yalnız Fırat Bey; 'giris' Müjgan Hanım + Fırat Bey)
-// giris: yalnız tek öğrencinin kaydı; öğrenciler arası toplam ya da toplu tutar listesi YOK.
+// 2026-12-27 karar: Müjgan Hanım Finans Özeti dışında her şeyi görür ve yapar (gecikmiş ödemeler, düzeltme/silme, ücret kalemleri, toplamlar).
 const FINANS_ISLEM = [
-    'durum' => 'giris', 'ogrenci_ara' => 'giris', 'ogrenci' => 'giris', 'kayit_liste' => 'giris', 'soz_liste' => 'giris', 'tahsilat_liste' => 'giris',   // listeler Müjgan Hanım'a da açık (karar 2026-12-26), toplamlar yalnız tam
+    'durum' => 'giris', 'ogrenci_ara' => 'giris', 'ogrenci' => 'giris', 'kayit_liste' => 'giris', 'soz_liste' => 'giris', 'tahsilat_liste' => 'giris',
     'tahsilat_yaz' => 'giris', 'makbuz' => 'giris',
-    'kayit_hazirlik' => 'giris', 'ucret_yaz' => 'tam', 'kayit_kontrol' => 'giris', 'kayit_yaz' => 'giris', 'sozlesme' => 'giris',
-    'ozet' => 'tam', 'geciken' => 'tam', 'hatirlatma_yaz' => 'tam', 'tahsilat_iptal' => 'tam', 'tahsilat_duzelt' => 'tam', 'ogr_duzelt' => 'tam', 'soz_duzelt' => 'tam', 'soz_iptal' => 'tam', 'eslesme' => 'tam',
+    'kayit_hazirlik' => 'giris', 'ucret_yaz' => 'giris', 'kayit_kontrol' => 'giris', 'kayit_yaz' => 'giris', 'sozlesme' => 'giris',
+    'ozet' => 'tam',   // Finans Özeti (kurucu raporu) yalnız Fırat Bey
+    'geciken' => 'giris', 'hatirlatma_yaz' => 'giris', 'tahsilat_iptal' => 'giris', 'tahsilat_duzelt' => 'giris', 'ogr_duzelt' => 'giris', 'soz_duzelt' => 'giris', 'soz_iptal' => 'giris', 'eslesme' => 'giris',
 ];
 if (!isset(FINANS_ISLEM[$islem])) pdur('Geçersiz istek.', 400);
 if (FINANS_ISLEM[$islem] === 'tam' && $yetki !== 'tam') pdur('Bu bölüme erişiminiz yok.', 403);
@@ -550,7 +551,7 @@ if ($islem === 'makbuz') {
 
 // sayfalı liste yardımcıları (Kurum Kayıt / Kayıt Sözleşmeleri / Tahsilat sekmeleri)
 function fin_sayfa(array $l, $sy, $n) { $top = count($l); $syS = max(1, (int)ceil($top / $n)); $sy = min(max(1, (int)$sy), $syS); return [array_slice($l, ($sy - 1) * $n, $n), $top, $sy, $syS]; }
-$tamMi = $yetki === 'tam';
+$tamMi = $yetki !== '';   // liste toplamları finans yetkisi olan herkese (2026-12-27)
 
 if ($islem === 'kayit_liste') {
     // {yil, q, sinif, sayfa}: yılın bütün öğrenci kayıtları (K12 + portal)
