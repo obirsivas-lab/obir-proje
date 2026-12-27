@@ -1,13 +1,15 @@
 <?php
 // Özel dersler: öğrenci kaydı, ders işaretleme, ödemeler, ders başı ücretli öğretmen hesabı. Doğrudan açılmaz.
 // obir-odev/ozel-ders.json: {ogr: {id: {...kimlik, veliler[], odeme, devir, bas, bitti?, planlar: {pl: {ders, hoca, ucretler: [{bas, ucret}], saatler: [{g, saat, adet, ilk, son?}], bitti?}}}},
-//   kayit: {id: {o, plan, hoca, tarih, slot, saat, adet, d, telafi, ucretli, not, kim, z, veliNot?: {m, kim, z}, veliHaber?: {kim, z}}}, odeme: {id: {o, tarih, tutar, yol, not, kim, z}},
+//   kayit: {id: {o, plan, hoca, tarih, slot, saat, adet, d, telafi, ucretli, not, kim, z, veliNot?: {m, kim, z}, veliHaber?: {kim, z},
+//     telafiP?: {tarih, saat, bit, adet, kim, z, degisti?, haber?: {kim, z}} (yapılmayan dersin planlanan telafisi), telafiIcin?: yapılmayan dersin kayıt id'si (telafi işaretlenince)}}, odeme: {id: {o, tarih, tutar, yol, not, kim, z}},
 //   hocaUcret: {pid: [{bas, ucret}]}, hocaOdeme: {id: {hoca, tarih, tutar, not, kim, z}}}
 // T.C., doğum tarihi, telefon ve para bilgisi yalnız yönetime gider; öğretmen yalnız kendi derslerini görür.
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_response_code(404); exit; }
 
 const OZEL_DK = 45, OZEL_GERI = 14, OZEL_GERI_YON = 60;        // bir ders (dk); öğretmenin / yönetimin geriye dönük gördüğü işaretlenmemiş gün
 const OZEL_ILERI = 92;                                         // ders tablosunda gösterilen gelecek gün (yaklaşık 3 ay)
+const OZEL_TELAFI_ILERI = 90;                                  // telafi en çok bu kadar gün sonraya planlanır
 const OZEL_TOLERANS = 10;                                      // 45 dk'lık ders teneffüse taşabilir; bu kadar çakışma sayılmaz
 const OZEL_HOCA_UCRET = ['ufuk-tunc' => 500, 'fatmanur-bal' => 500];       // ders başı ücretli öğretmenler (kullanıcı 2026-12-12); diğerleri maaşlı
 const OZEL_ODEME = ['donem' => '4 haftada bir', 'pesin' => '4 haftalık peşin', 'ay' => 'Ay sonunda', 'ders' => 'Her dersten sonra'];
@@ -41,9 +43,18 @@ function ozel_ucret_koy(array $g, $bas, $u) {
 function ozel_saat_gecerli(array $o, array $s, $t) {
     return $t >= $s['ilk'] && (empty($s['son']) || $t <= $s['son']) && (empty($o['bitti']) || $t <= $o['bitti']) && (int)date('N', strtotime($t . ' 12:00')) === (int)$s['g'];
 }
-// O günkü özel dersler: [[bas, bit, ad, öğrenci id, plan id, pid, oid], …]
+// Yapılmayan dersin telafisi işaretlendiyse o kaydın id'si, yoksa ''
+function ozel_telafi_kaydi(array $v, $id) { foreach ($v['kayit'] as $i => $k) if (($k['telafiIcin'] ?? '') === (string)$id) return (string)$i; return ''; }
+// Planlanmış, daha işaretlenmemiş telafiler: {yapılmayan dersin kayıt id'si: kayıt}
+function ozel_telafiler(array $v) {
+    $yap = [];
+    foreach ($v['kayit'] as $k) if (isset($k['telafiIcin'])) $yap[$k['telafiIcin']] = 1;
+    return array_filter($v['kayit'], function ($k, $id) use ($v, $yap) { return isset($k['telafiP']) && !isset($yap[$id]) && (empty($v['ogr'][$k['o']]['bitti']) || $k['telafiP']['tarih'] <= $v['ogr'][$k['o']]['bitti']); }, ARRAY_FILTER_USE_BOTH);
+}
+// O günkü özel dersler: [[bas, bit, ad, öğrenci id, plan id, pid, oid, telafiyse yapılmayan dersin kayıt id'si], …]
 function ozel_gunu(array $v, $t) {
     $l = [];
+    foreach (ozel_telafiler($v) as $id => $k) if ($k['telafiP']['tarih'] === $t) { $o = $v['ogr'][$k['o']]; $l[] = [saat_dk($k['telafiP']['saat']), saat_dk($k['telafiP']['bit']), $o['ad'], $k['o'], $k['plan'], $k['hoca'], $o['oid'] ?? '', (string)$id]; }
     foreach ($v['ogr'] as $id => $o) foreach ($o['planlar'] as $pl => $p) foreach ($p['saatler'] as $s)
         if (ozel_saat_gecerli($o, $s, $t)) { $b = saat_dk($s['saat']); $l[] = [$b, $b + OZEL_DK * $s['adet'], $o['ad'], (string)$id, (string)$pl, $p['hoca'], $o['oid'] ?? '']; }
     return $l;
@@ -53,6 +64,9 @@ function ozel_program(array $v) {
     $l = [];
     foreach ($v['ogr'] as $o) if (empty($o['bitti'])) foreach ($o['planlar'] as $p) foreach ($p['saatler'] as $s)
         if (empty($s['son'])) $l[] = ['g' => (int)$s['g'], 'saat' => $s['saat'], 'pid' => $p['hoca'], 'ad' => $o['ad'] . ' · ' . $p['ders'] . ($s['adet'] > 1 ? ' (' . $s['adet'] . ' ders)' : ''), 'ozel' => true];
+    $b = date('Y-m-d'); $son = date('Y-m-d', strtotime('+6 days'));          // önümüzdeki 7 günün telafileri o günün altında görünür
+    foreach (ozel_telafiler($v) as $k) if (($t = $k['telafiP']['tarih']) >= $b && $t <= $son)
+        $l[] = ['g' => (int)date('N', strtotime($t . ' 12:00')), 'saat' => $k['telafiP']['saat'], 'pid' => $k['hoca'], 'ad' => $v['ogr'][$k['o']]['ad'] . ' · ' . $v['ogr'][$k['o']]['planlar'][$k['plan']]['ders'] . ' (telafi, ' . tr_tarih($t) . ')', 'ozel' => true];
     return $l;
 }
 // Ders programı dosyasındaki eski özel dersler; portala kaydı girilmiş olanlar çıkar (yoksa aynı ders iki kez görünür).
@@ -81,9 +95,9 @@ function ozel_bekleyen(array $v, $pid, $gun) {
         $t = date('Y-m-d', strtotime("-$i days"));
         foreach (ozel_gunu($v, $t) as $x) {
             $s = dk_saat($x[0]);
-            if (($pid !== null && $x[5] !== $pid) || isset($var[$x[4] . $t . $s])) continue;
+            if (($pid !== null && $x[5] !== $pid) || (!isset($x[7]) && isset($var[$x[4] . $t . $s]))) continue;
             $l[] = ['o' => $x[3], 'plan' => $x[4], 'ad' => $x[2], 'ders' => $v['ogr'][$x[3]]['planlar'][$x[4]]['ders'], 'hoca' => $x[5], 'tarih' => $t, 'slot' => $s, 'bit' => dk_saat(min(1439, $x[1])),
-                    'adet' => intdiv($x[1] - $x[0], OZEL_DK), 'sonra' => $t === $bugun && $x[0] > $simdi];
+                    'adet' => isset($x[7]) ? $v['kayit'][$x[7]]['telafiP']['adet'] : intdiv($x[1] - $x[0], OZEL_DK), 'sonra' => $t === $bugun && $x[0] > $simdi, 'telafi' => $x[7] ?? ''];
         }
     }
     usort($l, function ($a, $b) { return strcmp($a['tarih'] . $a['slot'], $b['tarih'] . $b['slot']); });
@@ -120,6 +134,12 @@ function ozel_tablo(array $v, $id) {
         if ($k['slot'] !== '') $var[$k['plan'] . $k['tarih'] . $k['slot']] = 1;
         $l[] = ['id' => (string)$kid, 'plan' => $k['plan'], 'hoca' => $k['hoca'], 'tarih' => $k['tarih'], 'slot' => $k['slot'], 'saat' => $k['saat'], 'adet' => $k['adet'], 'h' => $k['d'], 'telafi' => $k['telafi'], 'not' => $k['not'], 'tutar' => ozel_tutar($v, $k),
                 'veliNot' => isset($k['veliNot']), 'veliHaber' => isset($k['veliHaber'])];
+    }
+    // planlanan telafi: yapılmayan dersin parası zaten alınıyorsa telafi ücretsizdir
+    foreach (ozel_telafiler($v) as $kid => $k) if ($k['o'] === $id) {
+        $x = $k['telafiP'];
+        $l[] = ['id' => '', 'tel' => (string)$kid, 'plan' => $k['plan'], 'hoca' => $k['hoca'], 'tarih' => $x['tarih'], 'slot' => '', 'saat' => $x['saat'], 'adet' => $x['adet'], 'h' => $x['tarih'] < $bugun || ($x['tarih'] === $bugun && $x['saat'] <= $simdi) ? 'bekliyor' : 'planli', 'telafi' => true, 'not' => '', 'veliNot' => false, 'veliHaber' => false,
+                'tutar' => $k['ucretli'] ? 0 : $x['adet'] * ozel_ucret($o['planlar'][$k['plan']]['ucretler'], $x['tarih'])];
     }
     foreach ($o['planlar'] as $pl => $p) foreach ($p['saatler'] as $s) {
         $t = max($alt, $s['ilk']); $t = date('Y-m-d', strtotime($t . ' 12:00 +' . (((int)$s['g'] - (int)date('N', strtotime($t . ' 12:00')) + 7) % 7) . ' days'));
@@ -200,6 +220,12 @@ function ozel_veli_mesaji(array $v, array $k, $hoca) {
          . 'Öğrencimiz ' . $o['ad'] . ' ile ' . $p['ders'] . ' birebir dersimiz' . ($k['adet'] > 1 ? ' (' . $k['adet'] . ' ders)' : '') . ' yapılmıştır. Ders ile ilgili öğretmen notu aşağıdaki gibidir:' . "\n\n"
          . $k['veliNot']['m'] . "\n\n" . ($hoca !== '' ? 'Öğretmen: ' . $hoca . "\n" : '') . 'Obir Kurs Merkezi';
 }
+// Planlanan telafinin veli mesajı (yönetim gönderir)
+function ozel_telafi_mesaji(array $v, array $k, $hoca) {
+    $o = $v['ogr'][$k['o']]; $x = $k['telafiP']; $ders = $o['planlar'][$k['plan']]['ders'];
+    return "Sayın Velimiz,\nÖğrencimiz " . $o['ad'] . ' ile ' . tr_tarih($k['tarih']) . ' günü yapılamayan ' . $ders . ' birebir dersimizin telafi' . (!empty($x['degisti']) ? " zamanı değişmiştir. Yeni gün ve saat:\n\n" : "si planlanmıştır:\n\n")
+         . tr_tarih($x['tarih']) . ', saat ' . str_replace(':', '.', $x['saat'] . ' – ' . $x['bit']) . ($hoca !== '' ? "\nÖğretmen: " . $hoca : '') . "\n\nBilginize sunarız.\nObir Kurs Merkezi";
+}
 // Veli telefonları: özel ders kaydındaki veliler; yoksa kurumda kayıtlı öğrencinin velileri. Yalnız cep numarası WhatsApp'a gider.
 function ozel_veli_wa(array $o, $m) {
     $l = [];
@@ -223,9 +249,13 @@ function ozel_islem($islem, array $g, array $ben) {
     $bitir = function () use (&$v) { ozel_kaydet($v); cevap(['ok' => true]); };
     $kid = function ($on) { return $on . '-' . bin2hex(random_bytes(5)); };
     $gid = is_string($g['id'] ?? null) ? $g['id'] : '';
-    $kayitGor = function ($id, $k) use ($v, $yon, $ad, $ben, $gunOnce) {
-        $o = $v['ogr'][$k['o']];
-        return ['id' => (string)$id, 'ad' => $o['ad'], 'ders' => $o['planlar'][$k['plan']]['ders'], 'hocaAd' => $ad($k['hoca']), 'kimAd' => $k['kim'] !== $k['hoca'] ? $ad($k['kim']) : '',
+    $kayitGor = function ($id, $k) use (&$v, $yon, $ad, $ben, $gunOnce) {
+        $o = $v['ogr'][$k['o']]; $tp = null;
+        if (isset($k['telafiP'])) {
+            $tk = ozel_telafi_kaydi($v, $id); $h = $k['telafiP']['haber'] ?? null;
+            $tp = array_intersect_key($k['telafiP'], array_flip(['tarih', 'saat', 'bit', 'adet'])) + ['d' => $tk !== '' ? $v['kayit'][$tk]['d'] : '', 'haber' => $h ? ['ad' => $ad($h['kim']), 'z' => substr($h['z'], 0, 16)] : null];
+        }
+        return ['id' => (string)$id, 'telP' => $tp, 'ad' => $o['ad'], 'ders' => $o['planlar'][$k['plan']]['ders'], 'hocaAd' => $ad($k['hoca']), 'kimAd' => $k['kim'] !== $k['hoca'] ? $ad($k['kim']) : '',
                 'duzenle' => $yon || $k['tarih'] >= $gunOnce(OZEL_GERI),
                 'veliNot' => $k['veliNot']['m'] ?? '', 'veliNotAd' => isset($k['veliNot']) ? $ad($k['veliNot']['kim']) : '',
                 'veliHaber' => isset($k['veliHaber']) ? ['ad' => $ad($k['veliHaber']['kim']), 'z' => substr($k['veliHaber']['z'], 0, 16)] : null]
@@ -257,8 +287,15 @@ function ozel_islem($islem, array $g, array $ben) {
             }
             $og[] = $x;
         }
+        $tl = [];
+        foreach (ozel_telafiler($v) as $id => $k) if (($yon || $k['hoca'] === $ben['pid']) && $k['telafiP']['tarih'] >= $bugun) {
+            $x = $kayitGor($id, $k);
+            if ($yon) { $m = ozel_telafi_mesaji($v, $k, $ad($k['hoca'])); $x += ['mesaj' => $m, 'veli' => ozel_veli_wa($v['ogr'][$k['o']], $m)]; }
+            $tl[] = $x;
+        }
+        usort($tl, function ($a, $b) { return strcmp($a['telP']['tarih'] . $a['telP']['saat'], $b['telP']['tarih'] . $b['telP']['saat']); });
         $gun = $yon ? OZEL_GERI_YON : OZEL_GERI;
-        $c = ['ok' => true, 'bugun' => $bugun, 'yonetim' => $yon, 'dk' => OZEL_DK, 'ogrenciler' => $og, 'kayitlar' => $ky,
+        $c = ['ok' => true, 'bugun' => $bugun, 'yonetim' => $yon, 'dk' => OZEL_DK, 'ogrenciler' => $og, 'kayitlar' => $ky, 'telafiler' => $tl,
               'bekleyen' => array_map(function ($x) use ($ad) { return $x + ['hocaAd' => $ad($x['hoca'])]; }, ozel_bekleyen($v, $yon ? null : $ben['pid'], $gun))];
         if ($yon) {
             $hl = [];
@@ -296,13 +333,20 @@ function ozel_islem($islem, array $g, array $ben) {
         cevap($c);
     }
 
-    if ($islem === 'ozd_isaretle') {                // {id?, o, plan, tarih, slot, saat, adet, d, telafi, not, ucretli?} ; slot boşsa haftalık saat dışında yapılan ders
+    if ($islem === 'ozd_isaretle') {                // {id?, o, plan, tarih, slot, saat, adet, d, telafi, not, ucretli?, tel?} ; tel = planlanan telafi hangi kaydın yerine; slot boşsa haftalık saat dışında yapılan ders
         $id = $gid; $e = null;
         if ($id !== '') { $e = $v['kayit'][$id] ?? null; if (!$e || (!$yon && $e['hoca'] !== $ben['pid'])) pdur('Kayıt bulunamadı; sayfayı yenileyin.', 404); }
         $o = $e ? $e['o'] : (string)($g['o'] ?? ''); $pl = $e ? $e['plan'] : (string)($g['plan'] ?? '');
+        $tel = !$e && is_string($g['tel'] ?? null) ? $g['tel'] : '';
+        if ($tel !== '') {
+            $tk = ozel_telafiler($v)[$tel] ?? null;
+            if (!$tk || (!$yon && $tk['hoca'] !== $ben['pid'])) pdur('Planlanan telafi bulunamadı; sayfayı yenileyin.', 404);
+            $o = $tk['o']; $pl = $tk['plan'];
+        } elseif (!$e && ($g['slot'] ?? '') === '') foreach (ozel_telafiler($v) as $i => $k)       // elle eklenen ders planlı telafinin kendisiyse ona bağlanır, iki kez görünmez
+            if (($yon || $k['hoca'] === $ben['pid']) && $k['plan'] === $pl && $k['telafiP']['tarih'] === ($g['tarih'] ?? '')) { $tel = (string)$i; break; }
         $p = $v['ogr'][$o]['planlar'][$pl] ?? null;
-        if (!$p || (!$e && !$yon && $p['hoca'] !== $ben['pid'])) pdur('Özel ders kaydı bulunamadı; sayfayı yenileyin.', 404);
-        $t = (string)($g['tarih'] ?? ''); $s = saat_gecerli($g['saat'] ?? ''); $slot = $e ? $e['slot'] : saat_gecerli($g['slot'] ?? ''); $d = (string)($g['d'] ?? '');
+        if (!$p || (!$e && $tel === '' && !$yon && $p['hoca'] !== $ben['pid'])) pdur('Özel ders kaydı bulunamadı; sayfayı yenileyin.', 404);
+        $t = (string)($g['tarih'] ?? ''); $s = saat_gecerli($g['saat'] ?? ''); $slot = $e ? $e['slot'] : ($tel !== '' ? '' : saat_gecerli($g['slot'] ?? '')); $d = (string)($g['d'] ?? '');
         $alt = $gunOnce($yon ? 400 : OZEL_GERI);
         if (!tarih_mi($t) || $t > $bugun || $t < $alt || ($e && $e['tarih'] < $alt)) pdur($yon ? 'Günü kontrol edin; ders günü gelmeden işaretlenemez.' : 'Yalnız bugünü ve son ' . OZEL_GERI . ' günü işaretleyebilirsiniz. Daha eskisi için yönetime haber verin.', 403);
         if ($s === '') pdur('Ders saatini yazın.');
@@ -313,14 +357,15 @@ function ozel_islem($islem, array $g, array $ben) {
         if ($e && $t !== $e['tarih'] && $slot !== '') pdur('Haftalık saatteki dersin günü değişmez. Bu dersi “Olmadı” yapıp yapılan günü ayrıca ekleyin.', 409);
         if (!$e && $slot !== '' && !array_filter($p['saatler'], function ($x) use ($v, $o, $slot, $t) { return $x['saat'] === $slot && ozel_saat_gecerli($v['ogr'][$o], $x, $t); })) pdur('Ders saati değişmiş; sayfayı yenileyin.', 409);
         foreach ($v['kayit'] as $i => $k) if ((string)$i !== $id && $k['plan'] === $pl && $k['tarih'] === $t && ($k['saat'] === $s || ($slot !== '' && $k['slot'] === $slot))) pdur('Bu ders zaten işaretlenmiş; sayfayı yenileyin.', 409);
-        $uc = $e && $e['d'] === $d ? $e['ucretli'] : $d === 'yapildi';
+        $uc = $e && $e['d'] === $d ? $e['ucretli'] : $d === 'yapildi' && ($tel === '' || !$v['kayit'][$tel]['ucretli']);      // yapılmayan dersin parası alındıysa telafiden bir daha alınmaz
         if ($yon && is_bool($g['ucretli'] ?? null)) $uc = $g['ucretli'];
         if ($id === '') $id = $kid('ok');
-        $v['kayit'][$id] = ['o' => $o, 'plan' => $pl, 'hoca' => $e['hoca'] ?? $p['hoca'], 'tarih' => $t, 'slot' => $slot, 'saat' => $s, 'adet' => $a, 'd' => $d, 'telafi' => !empty($g['telafi']), 'ucretli' => $uc,
+        $v['kayit'][$id] = ['o' => $o, 'plan' => $pl, 'hoca' => $e['hoca'] ?? ($tel !== '' ? $v['kayit'][$tel]['hoca'] : $p['hoca']), 'tarih' => $t, 'slot' => $slot, 'saat' => $s, 'adet' => $a, 'd' => $d, 'telafi' => $tel !== '' || !empty($g['telafi']), 'ucretli' => $uc,
                             'not' => metni($g['not'] ?? '', 200), 'kim' => $ben['pid'], 'z' => date('c')]
-                           + ($e && $d === 'yapildi' ? array_intersect_key($e, ['veliNot' => 1, 'veliHaber' => 1]) : []);      // düzeltmede veli notu ve gönderildi işareti kalır
+                           + ($e && $d === 'yapildi' ? array_intersect_key($e, ['veliNot' => 1, 'veliHaber' => 1]) : [])
+                           + ($e ? array_intersect_key($e, ['telafiIcin' => 1] + ($d === 'yapildi' ? [] : ['telafiP' => 1])) : ($tel !== '' ? ['telafiIcin' => $tel] : []));      // düzeltmede veli notu ve gönderildi işareti kalır
         ozel_kaydet($v);
-        cevap(['ok' => true, 'id' => $id]);
+        cevap(['ok' => true, 'id' => $id, 'kayit' => $kayitGor($id, $v['kayit'][$id])]);
     }
     if ($islem === 'ozd_kayit_sil') {
         $k = $v['kayit'][$gid] ?? null;
@@ -328,6 +373,48 @@ function ozel_islem($islem, array $g, array $ben) {
         if (!$yon && $k['tarih'] < $gunOnce(OZEL_GERI)) pdur('Eski kaydı yalnız yönetim değiştirir.', 403);
         unset($v['kayit'][$gid]);
         $bitir();
+    }
+
+    if ($islem === 'ozd_telafi') {                  // {id: yapılmayan dersin kaydı, tarih, saat, bit, adet, onay?} ya da {id, sil: true}
+        $k = $v['kayit'][$gid] ?? null;
+        if (!$k || (!$yon && $k['hoca'] !== $ben['pid'])) pdur('Kayıt bulunamadı; sayfayı yenileyin.', 404);
+        if ($k['d'] === 'yapildi') pdur('Telafi yalnız yapılmayan derse planlanır.', 409);
+        if (ozel_telafi_kaydi($v, $gid) !== '') pdur('Bu dersin telafisi zaten işaretlenmiş.', 409);
+        if (!empty($g['sil'])) { unset($v['kayit'][$gid]['telafiP']); $bitir(); }
+        $o = $v['ogr'][$k['o']]; $t = (string)($g['tarih'] ?? ''); $s = saat_gecerli($g['saat'] ?? ''); $b = saat_gecerli($g['bit'] ?? ''); $a = $g['adet'] ?? null;
+        if (!empty($o['bitti'])) pdur('Öğrencinin özel dersi bitmiş; önce kartından yeniden başlatın.', 409);
+        if (!tarih_mi($t) || $t < $bugun || $t > date('Y-m-d', strtotime('+' . OZEL_TELAFI_ILERI . ' days'))) pdur('Telafi gününü kontrol edin; bugün ya da sonraki bir gün olmalı.');
+        if ($s === '' || $b === '' || $b <= $s) pdur('Başlama ve bitiş saatini kontrol edin.');
+        if (!is_int($a) || $a < 1 || $a > 6) pdur('Ders sayısını seçin.');
+        $x0 = saat_dk($s); $x1 = saat_dk($b); $gn = (int)date('N', strtotime($t . ' 12:00')); $ck = [];
+        $bk = function ($b0, $b1, $kim) use ($x0, $x1, &$ck) { if (min($x1, $b1) - max($x0, $b0) > OZEL_TOLERANS) $ck[] = str_replace(':', '.', dk_saat($b0) . ' – ' . dk_saat($b1)) . ': ' . $kim; };
+        $w = $v; unset($w['kayit'][$gid]['telafiP']); $oid = (string)($o['oid'] ?? ''); $gr = '';
+        if ($oid !== '') foreach (portal_ogrenciler() as $q) if (($q['oid'] ?? '') === $oid) $gr = (string)($q['grup'] ?? '');
+        foreach (ders_programi()['dersler'] ?? [] as $q) if ((int)$q['g'] === $gn) {
+            $b0 = saat_dk($q['saat']);
+            if (($q['pid'] ?? '') === $k['hoca']) $bk($b0, $b0 + DERS_DK, $ad($k['hoca']) . ', ' . grup_adi($q['grup']) . ' dersinde');
+            if ($gr !== '' && $q['grup'] === $gr) $bk($b0, $b0 + DERS_DK, $o['ad'] . ', sınıfta ' . $q['ders'] . ' dersinde');
+        }
+        foreach (ozel_gunu($w, $t) as $q) {
+            if ($q[4] === $k['plan'] && $q[0] === $x0) pdur('Öğrencinin bu gün ve saatte zaten bu dersi var; başka bir saat seçin.', 409);
+            if ($q[3] === $k['o']) $bk($q[0], $q[1], $o['ad'] . ', ' . $o['planlar'][$q[4]]['ders'] . ' özel dersinde');
+            elseif ($q[5] === $k['hoca']) $bk($q[0], $q[1], $ad($k['hoca']) . ', ' . $q[2] . ' ile özel derste');
+        }
+        foreach (dosya_json('etut.json') as $q) if ($q['durum'] === 'planli' && $q['tarih'] === $t) {
+            if ($q['hoca'] === $k['hoca']) $bk(saat_dk($q['bas']), saat_dk($q['bit']), $ad($k['hoca']) . ', etütte');
+            if ($oid !== '' && isset($q['ogr'][$oid])) $bk(saat_dk($q['bas']), saat_dk($q['bit']), $o['ad'] . ', etütte');
+        }
+        if ($ck && empty($g['onay'])) cevap(['ok' => true, 'cakisma' => array_slice(array_values(array_unique($ck)), 0, 6)]);
+        $e = $k['telafiP'] ?? null;
+        $ayni = $e && $e['tarih'] === $t && $e['saat'] === $s && $e['bit'] === $b;
+        $n = ['tarih' => $t, 'saat' => $s, 'bit' => $b, 'adet' => $a, 'kim' => $ben['pid'], 'z' => date('c')];
+        if ($ayni) $n += array_intersect_key($e, ['haber' => 1, 'degisti' => 1]);
+        elseif ($e && (isset($e['haber']) || !empty($e['degisti']))) $n['degisti'] = true;       // veliye eski saat bildirilmişti: yeni mesaj "değişmiştir" der
+        $v['kayit'][$gid]['telafiP'] = $n;
+        ozel_kaydet($v);
+        $c = ['ok' => true, 'kayit' => $kayitGor($gid, $v['kayit'][$gid])];
+        if ($yon) { $m = ozel_telafi_mesaji($v, $v['kayit'][$gid], $ad($k['hoca'])); $c += ['mesaj' => $m, 'veli' => ozel_veli_wa($o, $m)]; }
+        cevap($c);
     }
 
     if ($islem === 'ozd_veli_not') {               // {id, m} ; dersi yapan öğretmen (son OZEL_GERI gün) ya da yönetim. Boş m notu siler.
@@ -344,6 +431,11 @@ function ozel_islem($islem, array $g, array $ben) {
 
     if (!$yon) pdur('Bu işlemi yönetim yapar.', 403);
 
+    if ($islem === 'ozd_telafi_haber') {           // {id, geri?} ; telafi günü veliye bildirildi işareti
+        if (!isset($v['kayit'][$gid]['telafiP'])) pdur('Planlanan telafi bulunamadı; sayfayı yenileyin.', 404);
+        if (!empty($g['geri'])) unset($v['kayit'][$gid]['telafiP']['haber']); else $v['kayit'][$gid]['telafiP']['haber'] = ['kim' => $ben['pid'], 'z' => date('c')];
+        $bitir();
+    }
     if ($islem === 'ozd_veli_haber') {             // {id, geri?} ; veliye gönderildi işareti
         $k = $v['kayit'][$gid] ?? null;
         if (!$k || !isset($k['veliNot'])) pdur('Ders notu bulunamadı; sayfayı yenileyin.', 404);
