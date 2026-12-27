@@ -2,7 +2,7 @@
 // Özel dersler: öğrenci kaydı, ders işaretleme, ödemeler, ders başı ücretli öğretmen hesabı. Doğrudan açılmaz.
 // obir-odev/ozel-ders.json: {ogr: {id: {...kimlik, veliler[], odeme, devir, bas, bitti?, planlar: {pl: {ders, hoca, ucretler: [{bas, ucret}], saatler: [{g, saat, adet, ilk, son?}], bitti?}}}},
 //   kayit: {id: {o, plan, hoca, tarih, slot, saat, adet, d, telafi, ucretli, not, kim, z, veliNot?: {m, kim, z}, veliHaber?: {kim, z},
-//     telafiP?: {tarih, saat, bit, adet, kim, z, degisti?, haber?: {kim, z}} (yapılmayan dersin planlanan telafisi), telafiIcin?: yapılmayan dersin kayıt id'si (telafi işaretlenince)}}, odeme: {id: {o, tarih, tutar, yol, not, kim, z}},
+//     telafiP?: {tarih, saat, bit, adet, kim, z, degisti?, haber?: {kim, z}, hocaDegisti?, hocaHaber?: {kim, z}} (yapılmayan dersin planlanan telafisi), telafiIcin?: yapılmayan dersin kayıt id'si (telafi işaretlenince)}}, odeme: {id: {o, tarih, tutar, yol, not, kim, z}},
 //   hocaUcret: {pid: [{bas, ucret}]}, hocaOdeme: {id: {hoca, tarih, tutar, not, kim, z}}}
 // T.C., doğum tarihi, telefon ve para bilgisi yalnız yönetime gider; öğretmen yalnız kendi derslerini görür.
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_response_code(404); exit; }
@@ -226,6 +226,12 @@ function ozel_telafi_mesaji(array $v, array $k, $hoca) {
     return "Sayın Velimiz,\nÖğrencimiz " . $o['ad'] . ' ile ' . tr_tarih($k['tarih']) . ' günü yapılamayan ' . $ders . ' birebir dersimizin telafi' . (!empty($x['degisti']) ? " zamanı değişmiştir. Yeni gün ve saat:\n\n" : "si planlanmıştır:\n\n")
          . tr_tarih($x['tarih']) . ', saat ' . str_replace(':', '.', $x['saat'] . ' – ' . $x['bit']) . ($hoca !== '' ? "\nÖğretmen: " . $hoca : '') . "\n\nBilginize sunarız.\nObir Kurs Merkezi";
 }
+// Planlanan telafinin öğretmene giden mesajı (yönetim gönderir)
+function ozel_telafi_hoca_mesaji(array $v, array $k, $hoca) {
+    $o = $v['ogr'][$k['o']]; $x = $k['telafiP']; $ders = $o['planlar'][$k['plan']]['ders'];
+    return 'Sayın ' . $hoca . ', ' . $o['ad'] . ' ile ' . tr_tarih($k['tarih']) . ' günü yapılamayan ' . $ders . ' özel dersinizin telafi' . (!empty($x['hocaDegisti']) ? " zamanı değişmiştir. Yeni gün ve saat:\n" : "si planlanmıştır:\n")
+         . tr_tarih($x['tarih']) . ', saat ' . str_replace(':', '.', $x['saat'] . ' – ' . $x['bit']) . ' (' . $x['adet'] . " ders)\nBilginize sunarız. Obir Kurs Merkezi";
+}
 // Veli telefonları: özel ders kaydındaki veliler; yoksa kurumda kayıtlı öğrencinin velileri. Yalnız cep numarası WhatsApp'a gider.
 function ozel_veli_wa(array $o, $m) {
     $l = [];
@@ -238,7 +244,7 @@ function ozel_para($x, $enCok = 1000000) { return is_int($x) && $x > 0 && $x <= 
 
 function ozel_islem($islem, array $g, array $ben) {
     $bugun = date('Y-m-d'); $yon = rol($ben, 'yonetim');
-    $yazar = !in_array($islem, ['ozd_liste', 'ozd_ogr', 'ozd_aktar', 'ozd_hatirlat', 'ozd_durum', 'ozd_veli_mesaj'], true);
+    $yazar = !in_array($islem, ['ozd_liste', 'ozd_ogr', 'ozd_aktar', 'ozd_hatirlat', 'ozd_durum', 'ozd_veli_mesaj', 'ozd_telafi_hoca'], true);
     $kilit = $yazar ? kilitle() : true;
     if (!$kilit) pdur('Kaydedilemedi.', 503);
     $v = ozel_oku();
@@ -253,7 +259,8 @@ function ozel_islem($islem, array $g, array $ben) {
         $o = $v['ogr'][$k['o']]; $tp = null;
         if (isset($k['telafiP'])) {
             $tk = ozel_telafi_kaydi($v, $id); $h = $k['telafiP']['haber'] ?? null;
-            $tp = array_intersect_key($k['telafiP'], array_flip(['tarih', 'saat', 'bit', 'adet'])) + ['d' => $tk !== '' ? $v['kayit'][$tk]['d'] : '', 'haber' => $h ? ['ad' => $ad($h['kim']), 'z' => substr($h['z'], 0, 16)] : null];
+            $tp = array_intersect_key($k['telafiP'], array_flip(['tarih', 'saat', 'bit', 'adet'])) + ['d' => $tk !== '' ? $v['kayit'][$tk]['d'] : '', 'haber' => $h ? ['ad' => $ad($h['kim']), 'z' => substr($h['z'], 0, 16)] : null,
+                'hocaHaber' => isset($k['telafiP']['hocaHaber']), 'hocaBilir' => $k['telafiP']['kim'] === $k['hoca']];      // öğretmen kendisi planladıysa haber vermeye gerek yok
         }
         return ['id' => (string)$id, 'telP' => $tp, 'ad' => $o['ad'], 'ders' => $o['planlar'][$k['plan']]['ders'], 'hocaAd' => $ad($k['hoca']), 'kimAd' => $k['kim'] !== $k['hoca'] ? $ad($k['kim']) : '',
                 'duzenle' => $yon || $k['tarih'] >= $gunOnce(OZEL_GERI),
@@ -409,7 +416,9 @@ function ozel_islem($islem, array $g, array $ben) {
         $ayni = $e && $e['tarih'] === $t && $e['saat'] === $s && $e['bit'] === $b;
         $n = ['tarih' => $t, 'saat' => $s, 'bit' => $b, 'adet' => $a, 'kim' => $ben['pid'], 'z' => date('c')];
         if ($ayni) $n += array_intersect_key($e, ['haber' => 1, 'degisti' => 1]);
-        elseif ($e && (isset($e['haber']) || !empty($e['degisti']))) $n['degisti'] = true;       // veliye eski saat bildirilmişti: yeni mesaj "değişmiştir" der
+        if ($ayni && $e['adet'] === $a) $n += array_intersect_key($e, ['hocaHaber' => 1, 'hocaDegisti' => 1]);
+        elseif ($e && (isset($e['hocaHaber']) || !empty($e['hocaDegisti']))) $n['hocaDegisti'] = true;
+        if (!$ayni && $e && (isset($e['haber']) || !empty($e['degisti']))) $n['degisti'] = true;       // veliye eski saat bildirilmişti: yeni mesaj "değişmiştir" der
         $v['kayit'][$gid]['telafiP'] = $n;
         ozel_kaydet($v);
         $c = ['ok' => true, 'kayit' => $kayitGor($gid, $v['kayit'][$gid])];
@@ -431,6 +440,23 @@ function ozel_islem($islem, array $g, array $ben) {
 
     if (!$yon) pdur('Bu işlemi yönetim yapar.', 403);
 
+    if (in_array($islem, ['ozd_telafi_hoca', 'ozd_telafi_hoca_tel', 'ozd_telafi_hoca_haber'], true)) {      // telafiyi öğretmene haber verme; numara etütlerle ortak (hoca-tel.json)
+        $k = $v['kayit'][$gid] ?? null;
+        if (!isset($k['telafiP'])) pdur('Planlanan telafi bulunamadı; sayfayı yenileyin.', 404);
+        $h = $k['hoca']; $tl = dosya_json('hoca-tel.json');
+        if ($ad($h) === '') pdur('Öğretmen bulunamadı.', 404);
+        if ($islem === 'ozd_telafi_hoca_tel') {     // {id, tel} ; boş gelirse numara silinir
+            $ham = metni($g['tel'] ?? '', 30); $no = cep_no($ham);
+            if ($ham !== '' && $no === '') pdur('Cep telefonunu 05xx xxx xx xx biçiminde yazın.');
+            if ($no === '') unset($tl[$h]); else $tl[$h] = $no;
+            dosya_yaz('hoca-tel.json', $tl);
+        } elseif ($islem === 'ozd_telafi_hoca_haber') {         // {id, geri?}
+            if (!empty($g['geri'])) unset($v['kayit'][$gid]['telafiP']['hocaHaber']); else $v['kayit'][$gid]['telafiP']['hocaHaber'] = ['kim' => $ben['pid'], 'z' => date('c')];
+            ozel_kaydet($v);
+        }
+        $hb = $v['kayit'][$gid]['telafiP']['hocaHaber'] ?? null; $m = ozel_telafi_hoca_mesaji($v, $k, $ad($h)); $no = $tl[$h] ?? '';
+        cevap(['ok' => true, 'ad' => $ad($h), 'tel' => $no !== '' ? '0' . substr($no, 2) : '', 'wa' => 'https://wa.me/' . $no . '?text=' . rawurlencode($m), 'mesaj' => $m, 'haber' => $hb ? ($ad($hb['kim']) ?: '?') : '']);
+    }
     if ($islem === 'ozd_telafi_haber') {           // {id, geri?} ; telafi günü veliye bildirildi işareti
         if (!isset($v['kayit'][$gid]['telafiP'])) pdur('Planlanan telafi bulunamadı; sayfayı yenileyin.', 404);
         if (!empty($g['geri'])) unset($v['kayit'][$gid]['telafiP']['haber']); else $v['kayit'][$gid]['telafiP']['haber'] = ['kim' => $ben['pid'], 'z' => date('c')];

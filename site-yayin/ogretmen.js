@@ -1265,9 +1265,10 @@
     ciz(); pencere.showModal();
   }
   // aynısı etüdü yapacak öğretmen için; numara bir kez girilir, girilmezse WhatsApp'ta kişi elle seçilir
-  async function etutHoca(id, sonra) {
+  // on: 'etut_hoca' ya da özel ders telafisi için 'ozd_telafi_hoca'
+  async function etutHoca(id, sonra, on = 'etut_hoca') {
     let c, duz = false;
-    try { c = await iste('etut_hoca', {id}); } catch (h) { return bildir(h.message, true); }
+    try { c = await iste(on, {id}); } catch (h) { return bildir(h.message, true); }
     const ciz = () => { pencere.innerHTML = `<h2>Öğretmene haber ver</h2><p>WhatsApp hazır mesajla açılır; gönderdikten sonra işaretleyin.</p>
       <div class="ogr" style="margin-top:10px"><div class="ad"><span>${esc(c.ad)}</span>${c.haber ? '<span class="rozet iyi">Haber verildi</span>' : ''}</div>
         <div class="velis"><div class="veli"><span>${c.tel ? esc(c.tel) : 'Numara kayıtlı değil; WhatsApp’ta kişiyi siz seçersiniz.'}</span><a class="btn wa kucuk" href="${esc(c.wa)}" target="_blank" rel="noopener">WhatsApp</a></div>
@@ -1282,12 +1283,13 @@
       if (!b.dataset.hh && !b.dataset.hk) return;
       b.disabled = true;
       try {
-        if (b.dataset.hk) { c = await iste('etut_hoca_tel', {id, tel: el('htel').value.trim()}); duz = false; }
-        else c = await iste('etut_hoca_haber', {id, geri: !!c.haber});
+        if (b.dataset.hk) { c = await iste(on + '_tel', {id, tel: el('htel').value.trim()}); duz = false; }
+        else c = await iste(on + '_haber', {id, geri: !!c.haber});
         ciz();
       } catch (h) { b.disabled = false; if (b.dataset.hk) el('hu').textContent = h.message; else bildir(h.message, true); }
     };
-    pencere.addEventListener('close', () => { pencere.onclick = null; sonra(); }, {once: true});
+    const kapandi = () => { if (pencere.open) return; pencere.removeEventListener('close', kapandi); pencere.onclick = null; sonra(); };      // önceki pencerenin geciken 'close' olayı sayılmaz
+    pencere.addEventListener('close', kapandi);
     ciz(); pencere.showModal();
   }
   function etutForm(c, e) {
@@ -1636,9 +1638,10 @@
     pencere.innerHTML = `<h2>${tel ? 'Telafiyi veliye bildir' : 'Veliyi bilgilendir'}</h2><p>${esc(k.ad)} · ${esc(k.ders)} · ${tarih(k.tarih)}</p><div class="oz-mesaj">${esc(x.mesaj)}</div>
       <div class="velis" style="margin-top:12px">${x.veli.map(v => `<div class="veli"><span>${esc(v.ad)}</span><a class="btn wa kucuk" href="${esc(v.wa)}" target="_blank" rel="noopener" data-vwa>WhatsApp</a></div>`).join('')}</div>
       ${hb ? `<p class="oz-dip">Veliye gönderildi olarak işaretli${hb.ad ? ` · ${esc(hb.ad)}` : ''}${hb.z ? ` · ${ozGun(hb.z.slice(0, 10))} ${nokta(hb.z.slice(11, 16))}` : ''}</p>` : '<p class="oz-dip" id="ozvb">Önce WhatsApp’ta mesajı gönderin, sonra “Gönderdim, işaretle”ye basın.</p>'}
-      <p class="uyari" id="ozu" role="alert"></p><div class="dugmeler">${hb ? '<button class="btn sade" id="ozvg">Gönderildi işaretini kaldır</button>' : '<button class="btn sade" id="ozvev">Gönderdim, işaretle</button>'}<button class="btn sade" id="ozvdz">${tel ? 'Telafiyi değiştir' : 'Notu düzelt'}</button><button class="btn sade" id="ozv">Kapat</button></div>`;
+      <p class="uyari" id="ozu" role="alert"></p><div class="dugmeler">${hb ? '<button class="btn sade" id="ozvg">Gönderildi işaretini kaldır</button>' : '<button class="btn sade" id="ozvev">Gönderdim, işaretle</button>'}<button class="btn sade" id="ozvdz">${tel ? 'Telafiyi değiştir' : 'Notu düzelt'}</button>${tel && !k.telP.hocaBilir ? `<button class="btn sade" id="ozvho">${k.telP.hocaHaber ? 'Öğretmene haber verildi ✓' : 'Öğretmeni bilgilendir'}</button>` : ''}<button class="btn sade" id="ozv">Kapat</button></div>`;
     pencere.onclick = async e => {
       if (e.target.closest('#ozv')) return pencere.close();
+      if (e.target.closest('#ozvho')) { pencere.close(); return etutHoca(k.id, sonra, 'ozd_telafi_hoca'); }
       if (e.target.closest('#ozvdz')) { pencere.close(); return tel ? ozTelafiPencere(k, sonra) : ozVeliNotPencere(k, sonra); }
       if (e.target.closest('[data-vwa]')) { const b = el('ozvev'); if (b) { b.className = 'btn sari'; el('ozvb').textContent = 'WhatsApp açıldı. Mesaj gittiyse “Gönderdim, işaretle”ye basın.'; } return; }
       const geri = !!e.target.closest('#ozvg');
@@ -1677,7 +1680,7 @@
         : notsuz.length ? `<h3 class="ara">Ders notu yazılmamış dersler (${notsuz.length})</h3><div class="kart oz-liste">${notsuz.map(k => `<div class="oz-kayit"><div><b>${ozGun(k.tarih)} ${nokta(k.saat)} · ${esc(k.ad)}</b><span>${esc(k.ders)} · Velinin göreceği ders notunu girin</span></div><button class="btn sari kucuk" data-vnot="${esc(k.id)}">Ders notu yaz</button></div>`).join('')}</div>` : '';
       const tel = (c.telafiler || []).filter(uy);
       const telKart = k => `<div class="kart et oz-vg"><div class="satir"><div><b class="et-saat">${ozTelSaat(k.telP)}</b><h4>${esc(k.ad)}</h4><p>${esc(k.ders)} · ${k.telP.adet} ders${y ? ` · ${esc(k.hocaAd)}` : ''} · ${ozGun(k.tarih)} dersinin yerine</p></div>${y ? `<span class="rozet ${k.telP.haber ? 'iyi' : 'orta'}">${k.telP.haber ? 'Veliye bildirildi' : 'Veliye bildirilmedi'}</span>` : ''}</div>
-        <div class="dugmeler">${y ? `<button class="btn ${k.telP.haber ? 'sade' : 'sari'} kucuk" data-tvel="${esc(k.id)}">${k.telP.haber ? 'Mesajı göster' : 'Veliyi bilgilendir'}</button>` : ''}<button class="btn sade kucuk" data-tel="${esc(k.id)}">Telafiyi değiştir</button></div></div>`;
+        <div class="dugmeler">${y ? `<button class="btn ${k.telP.haber ? 'sade' : 'sari'} kucuk" data-tvel="${esc(k.id)}">${k.telP.haber ? 'Mesajı göster' : 'Veliyi bilgilendir'}</button>${k.telP.hocaBilir ? '' : `<button class="btn ${k.telP.hocaHaber ? 'sade' : 'sari'} kucuk" data-thoca="${esc(k.id)}">${k.telP.hocaHaber ? 'Öğretmene haber verildi ✓' : 'Öğretmeni bilgilendir'}</button>`}` : ''}<button class="btn sade kucuk" data-tel="${esc(k.id)}">Telafiyi değiştir</button></div></div>`;
       const tBol = tel.length ? `<h3 class="ara">Planlanan telafiler (${tel.length})</h3>${tel.map(telKart).join('')}` : '';
       return `${vBol}${tBol}${hl.length > 1 ? `<div class="filtre"><select id="ozh" aria-label="Öğretmen"><option value="">Tüm öğretmenler</option>${hl.map(h => `<option value="${esc(h[0])}"${h[0] === ozHoca ? ' selected' : ''}>${esc(h[1])}</option>`).join('')}</select></div>` : ''}
         ${gunlu.length ? `<h3 class="ara">İşaretlenmemiş dersler (${esk.length})</h3>${gunlu.map(x => `<p class="oz-gun">${tarih(x[0])}</p>${x[1].map(kart).join('')}`).join('')}` : ''}
@@ -1726,6 +1729,7 @@
       if (t('#ozyaz')) return yazdir();
       if ((b = t('[data-kduz]'))) return ozDersPencere(c, c.kayitlar.find(k => k.id === b.dataset.kduz), yenile);
       if ((b = t('[data-tel]'))) return ozTelafiPencere([...c.telafiler, ...c.kayitlar].find(k => k.id === b.dataset.tel), yenile);
+      if ((b = t('[data-thoca]'))) return etutHoca(b.dataset.thoca, yenile, 'ozd_telafi_hoca');
       if ((b = t('[data-tvel]'))) { const k = c.telafiler.find(x => x.id === b.dataset.tvel); return ozVeliPencere(k, k, yenile, true); }
       if ((b = t('[data-vnot]'))) return ozVeliNotPencere([...(c.veliGonder || []), ...c.kayitlar].find(k => k.id === b.dataset.vnot), yenile);
       if ((b = t('[data-vtam]'))) { const k = [...(c.veliGonder || []), ...(c.veliGitti || [])].find(x => x.id === b.dataset.vtam); return ozVeliPencere(k, k, yenile); }
