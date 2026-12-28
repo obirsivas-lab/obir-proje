@@ -751,6 +751,32 @@
   // ---- canlı yarışma (yarisma-sekme.js) ----  Bütün sınıflar ilanları görür; odaya yalnız kendi sınıfınınkinden girilir (sunucu denetler)
   const yarVar = () => !!(window.ObirYarisma && veri && oturum !== 'ornek' && veri.havuzSinif);
   const yarSecenek = () => { const benim = nesil; return {sinif: veri.havuzSinif, jeton: () => benim === nesil ? oturum : 'bitti', jetonYaz: j => { if (benim === nesil) oturum = j; }, kapandi: bitti => { if (benim === nesil && bitti) listeGetir(true); }}; };
+  // ---- ana sayfada yarışma duyurusu (2026-12-28) ----  Öğrencinin kendi sınıfının sıradaki yarışması, geri sayımla; yarışma yoksa görünmez
+  el('odSekmeler').insertAdjacentHTML('afterend', '<section id="odYar" aria-label="Canlı yarışma duyurusu" hidden></section>');
+  const yarAlan = el('odYar'); let yd = null;
+  function yarKapat() { if (yd) { clearInterval(yd.z); yd = null; } yarAlan.hidden = true; yarAlan.innerHTML = ''; }
+  async function yarDuyuru() {
+    if (!yarVar()) { yarKapat(); return; }
+    const benim = nesil; let y;
+    try { y = (await window.ObirYarisma.iste(yarSecenek(), 'ozet')).yarisma; } catch (_) { return; }
+    if (benim !== nesil || !veri) return;
+    yarKapat();
+    if (!y || y.evre === 'son') return;
+    const Y = window.ObirYarisma, bas = performance.now(), [yl, ay, gn] = y.bas.slice(0, 10).split('-').map(Number), bg = gun(veri.bugun);
+    const fark = Math.round((new Date(yl, ay - 1, gn, 12) - new Date(bg.getFullYear(), bg.getMonth(), bg.getDate(), 12)) / 86400000);
+    const ne = fark === 0 ? 'Bugün' : fark === 1 ? 'Yarın' : Y.gunYaz(y.bas) + ' günü';
+    yarAlan.innerHTML = `<div class="yd"><div class="yd-yuz">${window.ObirLogo.yuz()}</div><div class="yd-yazi"><small>🏆 Canlı yarışma</small><h3>${+y.sinif}. sınıflar yarışıyor!</h3><p>${ne} saat <b>${Y.saatte(y.bas)}</b> · ${+y.soru} soru · Bitiren herkes yıldız kazanır ⭐</p></div><div class="yd-say" role="timer" aria-label="Yarışmaya kalan süre"></div><button type="button" class="yd-git"></button></div>`;
+    const sayac = yarAlan.querySelector('.yd-say'), dugme = yarAlan.querySelector('.yd-git'), ben = yd = {son: performance.now()};
+    const ciz = () => {
+      const k = y.kalan - (performance.now() - bas), s = Math.max(0, Math.floor(k / 1000)), acik = y.hazir && k <= y.kapi * 1000;
+      sayac.innerHTML = k > 0 ? [...(s >= 86400 ? [['gün', s / 86400]] : []), ['saat', s / 3600 % 24], ['dakika', s / 60 % 60], ['saniye', s % 60]].map(x => `<div><b>${String(Math.floor(x[1])).padStart(2, '0')}</b>${x[0]}</div>`).join('') : '<strong>Yarışma başladı!</strong>';
+      const yazi = acik ? 'Yarışmaya gir' : 'Yarışma sayfasına git'; if (dugme.textContent !== yazi) dugme.textContent = yazi;
+      yarAlan.firstChild.classList.toggle('acik', acik);
+      if (!document.hidden && performance.now() - ben.son > (acik ? 60000 : 300000)) { ben.son = performance.now(); yarDuyuru(); }   // saat değişirse ya da yarışma biterse
+    };
+    dugme.onclick = () => sekme('yarisma');
+    ciz(); yd.z = setInterval(ciz, 1000); yarAlan.hidden = false;
+  }
   // ---- Etkinlikler (etkinlik.js, 2026-12-15) ----  Cevaplar sunucuda denetlenir; istasyon yıldızı liste yenilenince kutlanır
   const etkVar = () => !!(window.ObirEtkinlik && veri && oturum !== 'ornek' && veri.etkinlikVar);
   const projeVar = () => !!(veri && oturum !== 'ornek' && veri.projeVar);
@@ -806,6 +832,7 @@
       veri = {program: [], dersler: [], devam: {}, ...c};
       el('odSekmeler').style.display = '';
       listeCiz();
+      yarDuyuru();                                     // beklenmez: duyuru kartı öteki pencereleri geciktirmesin
       if (uyar) oneriGetir();
       const benim = nesil;
       await yildizBildir();                            // yıldız ekranları önce, bekleyen ödev penceresi sonra
@@ -1071,6 +1098,7 @@
   // ---- giriş / çıkış ----
   function temizle() {
     if (window.ObirYarisma) window.ObirYarisma.odaKapat();
+    yarKapat();                                      // önceki öğrencinin geri sayımı kalmasın
     nesil++; oturum = ''; veri = null; seciliGun = null; dersGun = 0; clearTimeout(zaman); hvKapat(); hv = null; oneri = null; onAlan.hidden = true; onAlan.innerHTML = '';
     if (pencere.open) pencere.close();
     if (YZ() && YZ().temizle) YZ().temizle();        // önceki öğrencinin yıldız ekranları kalmasın

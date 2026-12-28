@@ -396,3 +396,21 @@ svg.odh-g text{font:800 16px Nunito,sans-serif;fill:#1f1f24}
 /* çizim görselleri de dokununca büyür; telefonda küçük yazılar okunsun diye ipucu (2026-12-22) */
 .odh-rzg{background:transparent}.odh-rzg img.odh-g{margin:6px auto 4px}
 @media (max-width:640px){.odh-rzg::after{content:'🔍 Dokun, büyüsün';display:block;text-align:center;font:700 12px Nunito,sans-serif;color:#6b6b73;margin-bottom:4px}.odh-rzg.buyuk::after{content:'Küçültmek için yine dokun'}}
+/* ana sayfada yarışma duyurusu ve geri sayım (2026-12-28) */
+#odYar{background:#F6D70C;color:#1D1D20;padding:16px}
+#odYar[hidden],#panel.od-acik #odYar{display:none}
+#odYar .yd{max-width:1068px;margin:0 auto;display:grid;grid-template-columns:72px minmax(0,1fr) auto auto;gap:18px;align-items:center}
+#odYar .yd-yuz{width:72px;color:#fff}
+#odYar small{display:block;font-size:14px;font-weight:800}
+#odYar h3{font-size:24px;font-weight:900;line-height:1.2;margin:2px 0 4px;color:#1D1D20}
+#odYar p{font-size:15.5px;font-weight:700;line-height:1.4;margin:0;color:#1D1D20}
+#odYar .yd-say{display:flex;gap:6px}
+#odYar .yd-say div{background:#1D1D20;color:#e9e6dd;border-radius:12px;width:60px;padding:7px 0;text-align:center;font-size:12px;font-weight:700}
+#odYar .yd-say b{display:block;font-size:25px;font-weight:900;line-height:1.15;color:#F6D70C;font-variant-numeric:tabular-nums}
+#odYar .yd-say strong{font-size:18px;font-weight:900}
+#odYar .yd-git{background:#1D1D20;color:#fff;border:0;border-radius:14px;min-height:50px;padding:12px 20px;font:inherit;font-size:16px;font-weight:900;cursor:pointer}
+#odYar .yd-git:focus-visible{outline:3px solid #3d6fd6;outline-offset:2px}
+#odYar .acik .yd-git{animation:ydCagir 2.2s infinite}@keyframes ydCagir{0%,80%,100%{transform:none}90%{transform:scale(1.06)}}
+@media(max-width:900px){#odYar .yd{grid-template-columns:60px minmax(0,1fr);gap:12px}#odYar .yd-yuz{width:60px}#odYar h3{font-size:20px}#odYar .yd-say,#odYar .yd-git{grid-column:1/-1}#odYar .yd-say div{flex:1;width:auto}#odYar .yd-git{width:100%}}
+@media(prefers-reduced-motion:reduce){#odYar *{animation:none!important}}
+#odYar .yuz{display:block}#odYar .yuz svg{display:block;width:100%;overflow:visible}

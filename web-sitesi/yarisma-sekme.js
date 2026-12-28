@@ -53,7 +53,7 @@
   const SAYFA = (s, y, ilan) => `
     <link rel="stylesheet" href="yarisma-ortak.css?v=${SURUM}"><link rel="stylesheet" href="yarisma-sekme.css?v=${SURUM}">
     <div class="sayfa">
-    ${y ? `<section class="afis"><div><h1>Yıldız avı ${gunYaz(y.bas)} günü saat ${saat(y.bas)}’${ek(+y.bas.slice(14, 16))}! ⭐</h1><p>${s}. sınıflar, ${y.soru} soru, hep birlikte! Yarışmayı bitiren herkes yıldız kazanır.</p><p class="ipucu" id="ipucu"></p><div class="sayac" id="say" role="timer" aria-label="Yarışmaya kalan süre"></div><button type="button" class="gir" id="gir"></button><p class="kapi" id="kapi"></p></div><div class="oduller">${oduller()}</div></section>`
+    ${y ? `<section class="afis"><div><h1>Yıldız avı ${gunYaz(y.bas)} günü saat ${saatte(y.bas)}! ⭐</h1><p>${s}. sınıflar, ${y.soru} soru, hep birlikte! Yarışmayı bitiren herkes yıldız kazanır.</p><p class="ipucu" id="ipucu"></p><div class="sayac" id="say" role="timer" aria-label="Yarışmaya kalan süre"></div><button type="button" class="gir" id="gir"></button><p class="kapi" id="kapi"></p></div><div class="oduller">${oduller()}</div></section>`
       : `<section class="afis"><div><h1>Yıldızlar sizi bekliyor! ⭐</h1><p>Şu anda sizin sınıfınız için planlanmış bir yarışma yok. Yenisi belli olunca geri sayım burada başlar. Beklemek istemiyorsanız sınıfça isteyin!</p><p class="ipucu" id="ipucu"></p></div><div id="uyku">${yuz()}</div></section>`}
     ${ilan.map(ILAN).join('')}
     <section class="surpriz"><i>🎁</i><div><b>Altın Soru sürpriz belirir. Sakın kaçırma!</b><span>Ne zaman çıkacağını kimse bilmez. Süresi kısadır, doğru yapan herkes 1 yıldız kazanır.</span></div></section>
@@ -103,7 +103,7 @@
         const hal = !a ? 'kapali' : k > 0 ? 'bekle' : y.evre === 'son' ? 'son' : 'suruyor'; if (hal === kapiAcik) return; kapiAcik = hal;
         const g = $('gir'), [sa, dk] = y.bas.slice(11, 16).split(':').map(Number), q = (sa * 60 + dk - y.kapi / 60 + 1440) % 1440;
         g.disabled = !a; g.classList.toggle('kilitli', !a);
-        g.textContent = a ? 'Yarışmaya gir' : `🔒 Oda ${String(Math.floor(q / 60)).padStart(2, '0')}.${String(q % 60).padStart(2, '0')}’te açılacak`.replace(/(\d\d)’te/, (_, d) => `${d}’${ek(+d)}`);
+        g.textContent = a ? 'Yarışmaya gir' : `🔒 Oda ${String(Math.floor(q / 60)).padStart(2, '0')}.${String(q % 60).padStart(2, '0')}’te açılacak`.replace(/(\d\d)\.(\d\d)’te/, (_, a, d) => `${a}.${d}’${ek(+d || +a)}`);
         $('kapi').textContent = !a ? 'Yarışma odasına son 5 dakikada girebilirsin.' : k > 0 ? 'Oda açıldı, yerini al! Yarışma birazdan başlıyor.' : y.evre === 'son' ? 'Yarışma bitti; sonuçlara bakabilirsin.' : 'Yarışma başladı, hâlâ katılabilirsin!';
       };
       const tazele = async () => { try { const c = (await iste(o, 'ozet')).yarisma; if (ben !== acik) return; if (!c || c.id !== y.id || c.bas !== y.bas || c.hazir !== y.hazir) return sekme(kap, o); y = c; h = performance.now(); kapiAcik = null; say(); } catch (_) {} };
@@ -113,5 +113,7 @@
   }
   // sayının okunuşuna göre bulunma eki (20.25’te, 20.30’da, 20.40’ta, 20.00’de)
   function ek(d) { const b = d % 10, o = Math.floor(d / 10); return b ? ['', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'][b] : ['de', 'da', 'de', 'da', 'ta', 'de'][o] || 'da'; }
-  window.ObirYarisma = {sekme, sekmeKapat, odaAc, odaKapat, iste, gunYaz, saat, saatte: b => saat(b) + '’' + ek(+b.slice(14, 16))};
+  // tam saatte ek saate göre gelir: 19.00’da, 20.00’de
+  function saatte(b) { return saat(b) + '’' + ek(+b.slice(14, 16) || +b.slice(11, 13)); }
+  window.ObirYarisma = {sekme, sekmeKapat, odaAc, odaKapat, iste, gunYaz, saat, saatte};
 })();
