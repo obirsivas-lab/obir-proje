@@ -2,6 +2,7 @@
 // Öğretmen portalı servisi (ogretmen.html). Şifreler yalnız özet olarak saklanır; veli telefonu yalnız devamsızlık yetkisine gider.
 require __DIR__ . '/_personel-ortak.php';
 require __DIR__ . '/_ozel-ders.php';
+require __DIR__ . '/_ders-notu.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') pdur('Geçersiz istek.', 405);
 if (($_SERVER['HTTP_X_OBIR'] ?? '') !== '1' || stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) pdur('Geçersiz istek.', 400);   // başka siteden gönderilemesin
@@ -643,6 +644,9 @@ if (strncmp($islem, 'etut_', 5) === 0) {
     dosya_yaz('etut.json', $et);
     cevap(['ok' => true]);
 }
+
+// ---------------- haftalık ders notları (veli görseli) ----------------
+if (strpos($islem, 'dn_') === 0) dn_islem($islem, $g, $ben);
 
 // ---------------- soru havuzu ----------------
 function havuz_gorunen($ben) {

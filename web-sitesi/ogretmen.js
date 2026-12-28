@@ -79,7 +79,7 @@
     if (PANEL) {
       s.push(['bugun', 'Bugün', 'bugun']);
       if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık', 'ogrenci']);
-      s.push(['etut', 'Etütler', 'ogrenci']);
+      s.push(['dnot', 'Ders Özetleri', 'ogrenci'], ['etut', 'Etütler', 'ogrenci']);
       if (ben.ozd) s.push(['ozel', 'Özel Dersler', 'ogrenci']);
       s.push(['eksik', 'Eksik Ödevler', 'akademik'], ['analiz', 'Deneme Analizi', 'akademik'],
              ['hvh', 'Havuz Hareketleri', 'akademik'], ['proje', 'Proje ve Bursluluk', 'akademik'], ['etkt', 'Etkinlikler', 'akademik'], ['yzl', 'Yazılı Çalışmaları', 'akademik'], ['yildiz', 'Yıldızlar', 'akademik']);
@@ -97,6 +97,7 @@
     } else {
       s.push(['bugun', 'Bugün']);
       if (r.includes('devamsizlik')) s.push(['devam', 'Devamsızlık']);
+      if (ben.dersler.some(x => !x.ozel)) s.push(['dnot', 'Ders Notları']);
       if (ben.siniflar.length) s.push(['kitap', 'Kitap Ödevi']);
       if (ben.siniflar.length) s.push(['test', 'Online Test']);
       if (ben.siniflar.length || r.includes('rehberlik') || yon) s.push(['analiz', 'Deneme Analizi']);
@@ -143,7 +144,7 @@
     window.scrollTo(0, 0);
     const ak = document.querySelector('.sekme.aktif'); if (ak) ak.parentElement.scrollLeft = ak.offsetLeft - 40;
     ozHatCiz();
-    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yzl: yaziliCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kurum: () => finansCiz('kurum'), sozler: () => finansCiz('sozler'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
+    ({bugun: bugunCiz, devam: devamCiz, kitap: kitapCiz, test: testCiz, eksik: eksikCiz, havuz: havuzCiz, hvh: hvhCiz, proje: () => projeCiz(), etkt: () => projeCiz(true), yzl: yaziliCiz, yildiz: yildizCiz, burs: bursCiz, analiz: analizCiz, etut: etutCiz, dnot: dnCiz, ozel: ozelCiz, prg: prgCiz, yarisma: yarismaCiz, finans: () => finansCiz('ozet'), geciken: () => finansCiz('geciken'), tahsilat: () => finansCiz('tahsilat'), kurum: () => finansCiz('kurum'), sozler: () => finansCiz('sozler'), kayit: () => finansCiz('kayit'), ucret: () => finansCiz('ucret'), program: () => programCiz(ben.dersler, 'Ders programım', false), tum: () => programCiz(ben.tumDersler, 'Tüm ders programı', true)})[s]();
   }
   const ic = () => el('ic');
   // ---- Yönetim paneli: üstte 6 grup, altta seçili grubun sekmeleri ----
@@ -760,7 +761,7 @@
     ic().innerHTML = `${selam}<p class="yukleniyor">Hatırlatmalar yükleniyor…</p>${dersler}`;
     try {
       // istekler sırayla değil aynı anda gider (sırayla ~10 gidiş-dönüş, ara ara biri 10 sn takılınca 20 sn'yi buluyordu)
-      const [k, dv, ek, tl, ol, hl, an, et, oz] = await Promise.all([
+      const [k, dv, ek, tl, ol, hl, an, et, oz, dn] = await Promise.all([
         sn ? iste('kitap_liste') : {odevler: []},
         ro.includes('devamsizlik') ? iste('devam_ozet') : null,
         yon ? iste('eksik') : null,
@@ -770,6 +771,7 @@
         genis ? iste('analiz').catch(() => null) : null,
         genis ? iste('etut_liste').catch(() => null) : null,
         ben.ozd ? iste('ozd_liste').catch(() => null) : null,
+        yon || sn ? iste('dn_liste').catch(() => null) : null,
       ]);
       if (g !== gecerli) return;
       const ts = tl ? tl.testler.filter(x => x.supheli && (x.benim || yon)) : [];
@@ -778,12 +780,17 @@
       const ozB = oz ? oz.bekleyen.filter(x => !x.sonra).length : 0, ozV = oz && oz.yonetim ? oz.ogrenciler.filter(o => o.hesap.vade).length : 0;
       const etB = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih === ben.bugun && (x.benim || et.planlar)) : [], etBek = et && et.planlar ? et.etutler.filter(x => x.durum === 'bekliyor').length : 0;
       const etY = et ? et.etutler.filter(x => x.durum === 'planli' && x.tarih < ben.bugun && x.tarih >= gunEk(ben.bugun, -14) && x.benim && x.ogr.some(o => !o.d)).length : 0;
+      // ders notları: yönetim panelinde hazır görseller, öğretmende yazılmamış notlar (hafta bitmeden, Cumartesi'den itibaren hatırlatılır)
+      const dnHaz = dn && PANEL ? dn.siniflar.filter(s => s.dolu && !s.kalan && (!s.gitti || s.gitti.degisti)) : [];
+      const dnBek = dn && !PANEL && (n >= 6 || n <= 2) ? dn.siniflar.flatMap(s => s.dersler.filter(d => d.benim && !d.metin && !d.yok).map(d => s.ad)) : [];
       const bek = k.odevler.filter(o => o.kontrol <= k.bugun && o.isaretli < o.ogrenci && (o.benim || !ben.kisi.roller.includes('yonetim')));
       const eksik = dv ? dv.gunler.flatMap(x => x.siniflar.filter(s => !s.bitti).map(s => ({...s, t: x.t, gun: x.ad}))) : [];
       const mesaj = dv ? dv.gunler.reduce((a, x) => a + x.siniflar.reduce((b, s) => b + s.mesajsiz, 0), 0) : 0;
       ic().innerHTML = `${selam}
         ${eksik.length || mesaj ? `<div class="kart"><h4>Devamsızlık</h4><p>${eksik.length ? `${eksik.length} sınıfın yoklaması bekliyor` : 'Yoklamalar tamam'}${mesaj ? ` · ${mesaj} veli mesajı gönderilmedi` : ''}</p><div class="dugmeler"><button class="btn sari" data-git="devam">Devamsızlığa git</button></div></div>` : ''}
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
+        ${dnHaz.length ? `<div class="kart"><h4>Haftalık ders özetleri</h4><p>${dnHaz.length} sınıfın görseli veli grubuna gönderilmeye hazır: ${esc(dnHaz.map(s => s.ad).join(', '))}</p><div class="dugmeler"><button class="btn sari" data-git="dnot">Görsellere git</button></div></div>` : ''}
+        ${dnBek.length ? `<div class="kart"><h4>Haftalık ders notları</h4><p>${dnBek.length} ders notunuz bekliyor: ${esc([...new Set(dnBek)].join(', '))}</p><div class="dugmeler"><button class="btn sari" data-git="dnot">Notları yaz</button></div></div>` : ''}
         ${etB.length || etBek || etY ? `<div class="kart"><h4>Etütler</h4>${etB.map(x => `<p><b>${nokta(x.bas)} – ${nokta(x.bit)}</b> · ${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''} · ${esc(x.ogr.map(o => o.ad).join(', '))}${x.benim ? '' : ` · ${esc(x.hocaAd)}`}</p>`).join('')}${etBek ? `<p>${etBek} etüt isteği gün bekliyor</p>` : ''}${etY ? `<p>${etY} etüdünüzün yoklaması bekliyor</p>` : ''}<div class="dugmeler"><button class="btn ${etBek || etY ? 'sari' : 'sade'}" data-git="etut">Etütlere git</button></div></div>` : ''}
         ${ozB || ozV ? `<div class="kart"><h4>Özel dersler</h4>${ozB ? `<p>${ozB} ders işaretlenmeyi bekliyor: ${esc([...new Set(oz.bekleyen.filter(x => !x.sonra).reverse().map(x => x.ad))].slice(0, 4).join(', '))}</p>` : ''}${ozV ? `<p>${ozV} öğrencinin ödeme zamanı geldi</p>` : ''}<div class="dugmeler"><button class="btn sari" data-git="ozel">Özel derslere git</button></div></div>` : ''}
         ${an && an.bekleyen ? `<div class="kart" style="border-color:#d2493c"><h4>Deneme analizi: ${an.bekleyen} konu önlem bekliyor</h4><p>${esc(an.kartlar.filter(k => !k.onlem && k.ogrenciler.length).slice(0, 3).map(k => `${k.grupAd} ${k.konu}`).join(' · '))}</p><div class="dugmeler"><button class="btn sari" data-git="analiz">Analize git</button></div></div>` : ''}
@@ -794,6 +801,117 @@
         ${dersler}`;
       ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); const oc = e.target.closest('[data-onay]'); if (oc) return onayCiz(oc.dataset.onay); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
     } catch (h) { hataCiz(g, h); }
+  }
+
+  // ---------------- haftalık ders notları (2026-12-28) ----------------
+  // Öğretmen sınıf sınıf ne işlediğini yazar; sınıfın dersleri tamamlanınca ders-notu.js tek görsel çizer, yönetim veli grubuna gönderir.
+  let dnHafta = '', dnGorsel = new Map();
+  const dnHaftaSec = c => `<div class="secim dn-hafta">${c.haftalar.map((h, i) => `<button type="button" data-h="${esc(h.t)}" aria-pressed="${c.hafta === h.t}">${i ? i === 1 ? 'Geçen hafta' : 'Önceki hafta' : 'Bu hafta'} · ${esc(ObirDersNotu.aralik(h.t, h.son).replace(/ \d{4}$/, ''))}</button>`).join('')}</div>`;
+  const dnDurum = d => d.metin ? '<span class="rozet iyi">Yazıldı</span>' : d.yok ? '<span class="rozet">Ders işlenmedi</span>' : '<span class="rozet kotu">Bekliyor</span>';
+  async function dnCiz() {
+    const g = bekle();
+    let c;
+    try { c = await iste('dn_liste', {hafta: dnHafta}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    dnHafta = c.hafta;
+    (PANEL ? dnPanel : dnOgretmen)(c);
+  }
+  function dnOgretmen(c) {
+    const l = c.siniflar.flatMap(s => s.dersler.filter(d => d.benim).map(d => ({...d, grup: s.grup, ad: s.ad, s})));
+    const kalan = l.filter(d => !d.metin && !d.yok).length;
+    ic().innerHTML = `<h2 class="bas">Haftalık ders notları</h2><div class="kart"><p>Bu hafta sınıfta ne işlediğinizi kısaca yazın. Sınıfın bütün dersleri tamamlanınca velilere tek bir görsel olarak gönderilir; gruba ayrıca mesaj atmanız gerekmez.</p></div>${dnHaftaSec(c)}
+      <p class="dn-ozet">${!l.length ? '' : kalan ? `${l.length} dersten ${kalan} tanesi bekliyor` : 'Bu haftanın bütün notlarını yazdınız. Teşekkürler!'}</p>
+      ${l.map((d, i) => `<div class="kart"><div class="satir"><h4>${esc(d.ad)} · ${esc(d.ders)}</h4>${dnDurum(d)}</div>${d.metin ? `<p class="dn-metin">${esc(d.metin)}</p>` : ''}<p class="kim">${esc(d.ad)}: ${d.s.dersler.length} dersin ${d.s.dersler.length - d.s.kalan} tanesi tamam${d.s.gitti ? ' · velilere gönderildi' : ''}</p><div class="dugmeler"><button class="btn ${d.metin || d.yok ? 'sade' : 'sari'} kucuk" data-y="${i}">${d.metin || d.yok ? 'Düzelt' : 'Notu yaz'}</button></div></div>`).join('') || '<div class="bos">Ders programında size ait sınıf dersi görünmüyor.</div>'}`;
+    ic().onclick = e => {
+      const h = e.target.closest('[data-h]'), y = e.target.closest('[data-y]');
+      if (h) { dnHafta = h.dataset.h; dnCiz(); } else if (y) dnForm(c, l[y.dataset.y]);
+    };
+  }
+  // d: {grup, ad, ders, pid, hoca, metin, yok}; aynı öğretmenin aynı dersi verdiği öbür sınıflara da birlikte yazılabilir
+  function dnForm(c, d) {
+    gecerli++;
+    const ayni = c.siniflar.flatMap(s => s.dersler.filter(x => x.pid === d.pid && x.ders === d.ders).map(x => ({...x, grup: s.grup, ad: s.ad})));
+    let sec = [d.grup];
+    ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">${esc(d.ders)}${d.benim ? '' : ` · ${esc(d.hoca)}`}</h2><div class="kart">
+      <div class="alan"><span class="et">Sınıf${ayni.length > 1 ? ' (aynı konuyu işlediyseniz birden çok seçebilirsiniz)' : ''}</span><div class="secim" id="ds"></div></div>
+      <div class="alan"><label for="dm">Bu hafta ne işlendi, ne yapıldı?</label><textarea id="dm" maxlength="${c.boy}" rows="5" placeholder="Örn. Dikdörtgenin çevresi ve alanı işlendi, yazılıya hazırlık soruları çözüldü.">${esc(d.metin)}</textarea><p class="kim"><span id="dk"></span> · Selamlama ve ad yazmanıza gerek yok, görselde zaten var. Velinin anlayacağı sade cümleler yeterli.</p></div>
+      <p class="uyari" id="du" role="alert"></p><button class="btn sari tam" id="dg">Kaydet</button>
+      <div class="dugmeler"><button class="btn sade kucuk" id="dy">Bu hafta ders işlenmedi</button>${d.metin || d.yok ? '<button class="btn sade kucuk" id="dz">Notu sil</button>' : ''}</div></div>`;
+    const ciz = () => { el('ds').innerHTML = ayni.map(x => `<button type="button" data-v="${esc(x.grup)}" aria-pressed="${sec.includes(x.grup)}">${esc(x.ad)}${x.grup !== d.grup && x.metin ? ' ✓' : ''}</button>`).join(''); };
+    const say = () => { el('dk').textContent = `${el('dm').value.length}/${c.boy}`; };
+    ciz(); say(); el('dm').oninput = say; el('dm').focus({preventScroll: true});
+    el('geri').onclick = async () => { if (el('dm').value.trim() === d.metin || await sor('Not kaydedilmedi', 'Kaydetmeden çıkarsanız yazdıklarınız silinir.', 'Çık')) dnCiz(); };
+    el('ds').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { const v = b.dataset.v; sec = sec.includes(v) ? sec.filter(x => x !== v) : [...sec, v]; ciz(); } };
+    const yaz = async ek => {
+      if (!sec.length) return el('du').textContent = 'Sınıf seçin.';
+      const ez = ayni.filter(x => x.grup !== d.grup && sec.includes(x.grup) && (x.metin || x.yok));
+      if (ez.length && !await sor('Önceki not değişecek', `${ez.map(x => x.ad).join(', ')} için yazılmış not bununla değiştirilsin mi?`, 'Değiştir')) return;
+      el('du').textContent = ''; const dg = [...ic().querySelectorAll('.btn')]; dg.forEach(b => b.disabled = true);
+      try { await iste('dn_yaz', {hafta: c.hafta, grup: sec, ders: d.ders, pid: d.pid, ...ek}); bildir('Kaydedildi'); dnCiz(); }
+      catch (h) { if (el('du')) { el('du').textContent = h.message; dg.forEach(b => b.disabled = false); } }
+    };
+    el('dg').onclick = () => { const m = el('dm').value.trim(); if (!m) { el('du').textContent = 'Notu yazın ya da “Bu hafta ders işlenmedi”yi seçin.'; return; } yaz({metin: m}); };
+    el('dy').onclick = () => yaz({yok: true});
+    if (el('dz')) el('dz').onclick = async () => { sec = [d.grup]; if (await sor('Not silinsin mi?', `${d.ad} · ${d.ders}`, 'Sil')) yaz({metin: ''}); };
+  }
+  // Yönetim: tamamlanan sınıfın görseli önceden hazırlanır; paylaşım penceresi yalnız dokunuş anında açılabildiği için düğmede beklenmez
+  const dnPaylasir = f => { try { return !!(navigator.canShare && navigator.canShare({files: [f]})); } catch (_) { return false; } };
+  const dnBilgisayar = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  function dnPanel(c) {
+    const g = gecerli, zorla = new Set(), son = c.haftalar.find(h => h.t === c.hafta).son;
+    const anahtar = s => JSON.stringify([c.hafta, s.ad, s.dersler.map(d => [d.ders, d.hoca, d.metin])]);
+    const hazir = s => s.dolu > 0 && (!s.kalan || zorla.has(s.grup));
+    const kart = s => {
+      const eksik = s.dersler.filter(d => !d.metin && !d.yok), v = dnGorsel.get(anahtar(s)), gt = s.gitti;
+      return `<div class="kart" data-kart="${esc(s.grup)}"><div class="satir"><h4>${esc(s.ad)}</h4><span class="rozet ${gt ? gt.degisti ? 'orta' : 'iyi' : s.kalan ? 'kotu' : 'orta'}">${gt ? gt.degisti ? 'Gönderildikten sonra not değişti' : 'Veli grubuna gönderildi' : s.kalan ? `${s.dersler.length - s.kalan}/${s.dersler.length} ders` : s.dolu ? 'Gönderilmeye hazır' : 'Bu hafta ders yok'}</span></div>
+        ${eksik.length ? `<p>Bekleyen: ${esc(eksik.map(d => `${d.ders} (${d.hoca})`).join(', '))}</p>` : ''}
+        ${gt ? `<p class="kim">${esc(gt.kim)} · ${zamanAd(gt.z)}</p>` : ''}
+        ${hazir(s) ? v ? v.hata ? `<p class="uyari">${esc(v.hata)}</p>` : `<a class="dn-gorsel" href="${v.url}" target="_blank" rel="noopener"><img src="${v.url}" alt="${esc(s.ad)} haftalık ders özeti"></a>
+          <div class="dugmeler">${dnPaylasir(v.f) ? `<button class="btn wa" data-is="paylas">Veli grubuna gönder</button>` : ''}${dnBilgisayar || !dnPaylasir(v.f) ? '<button class="btn sade" data-is="kopya">Kopyala</button>' : ''}<a class="btn sade" href="${v.url}" download="${esc(v.f.name)}">İndir</a><button class="btn sade" data-is="gitti">${gt ? 'İşareti kaldır' : 'Gönderdim, işaretle'}</button>${gt && gt.degisti ? '<button class="btn sade" data-is="yeniden">Yeni halini gönderdim</button>' : ''}</div>` : '<p class="kim">Görsel hazırlanıyor…</p>'
+        : s.dolu && s.kalan ? '<div class="dugmeler"><button class="btn sade kucuk" data-is="zorla">Eksik haliyle hazırla</button></div>' : ''}
+        <details class="dn-notlar"><summary>Notları gör ve düzelt</summary>${ObirDersNotu.sirala(s.dersler).map(d => `<div class="dn-satir"><div><b>${esc(d.ders)}</b> · ${esc(d.hoca)} ${dnDurum(d)}${d.metin ? `<p>${esc(d.metin)}</p>` : ''}</div><button class="btn sade kucuk" data-d="${s.dersler.indexOf(d)}">${d.metin || d.yok ? 'Düzelt' : 'Yaz'}</button></div>`).join('')}</details></div>`;
+    };
+    const ciz = () => {
+      const sr = s => s.gitti && !s.gitti.degisti ? 3 : hazir(s) ? 0 : s.kalan ? 1 : 2;
+      const l = [...c.siniflar].sort((a, b) => sr(a) - sr(b)), hz = l.filter(s => sr(s) === 0).length, gd = l.filter(s => sr(s) === 3).length;
+      const acik = new Set([...document.querySelectorAll('.dn-notlar[open]')].map(x => x.closest('[data-kart]').dataset.kart));
+      ic().innerHTML = `<h2 class="bas">Haftalık ders özetleri</h2>${dnHaftaSec(c)}<p class="dn-ozet">${hz} sınıf gönderilmeye hazır · ${l.filter(s => s.kalan && sr(s) === 1).length} sınıfta eksik not var · ${gd} sınıf gönderildi</p>${l.map(kart).join('') || '<div class="bos">Ders programı boş.</div>'}`;
+      acik.forEach(gr => { const k = [...ic().querySelectorAll('[data-kart]')].find(x => x.dataset.kart === gr); if (k) k.querySelector('.dn-notlar').open = true; });
+    };
+    const hazirla = async () => {
+      for (const s of c.siniflar) {
+        const a = anahtar(s);
+        if (!hazir(s) || dnGorsel.has(a)) continue;
+        let v;
+        try { const f = await ObirDersNotu.dosya({ad: s.ad, bas: c.hafta, son, dersler: s.dersler}); v = {f, url: URL.createObjectURL(f)}; }
+        catch (_) { v = {hata: 'Görsel hazırlanamadı. Sayfayı yenileyip tekrar deneyin.'}; }
+        if (!v.hata) dnGorsel.set(a, v);
+        if (g !== gecerli) return;
+        if (v.hata) { bildir(v.hata, true); return; }
+        ciz();
+      }
+    };
+    const isaretle = async (s, geri) => {
+      try { const r = await iste('dn_gitti', {hafta: c.hafta, grup: s.grup, geri}); if (g !== gecerli) return; c.siniflar = r.siniflar; ciz(); hazirla(); } catch (h) { bildir(h.message, true); }
+    };
+    ciz(); hazirla();
+    ic().onclick = async e => {
+      const h = e.target.closest('[data-h]'); if (h) { dnHafta = h.dataset.h; return dnCiz(); }
+      const k = e.target.closest('[data-kart]'); if (!k) return;
+      const s = c.siniflar.find(x => x.grup === k.dataset.kart), d = e.target.closest('[data-d]'), b = e.target.closest('[data-is]');
+      if (d) return dnForm(c, {...s.dersler[d.dataset.d], grup: s.grup, ad: s.ad});
+      if (!b) return;
+      const v = dnGorsel.get(anahtar(s)), is = b.dataset.is;
+      if (is === 'zorla') { zorla.add(s.grup); ciz(); return hazirla(); }
+      if (is === 'gitti') return isaretle(s, !!s.gitti);
+      if (is === 'yeniden') return isaretle(s, false);
+      try {
+        if (is === 'paylas') await navigator.share({files: [v.f]});            // beklemeden: dokunuş izni kaybolmasın
+        else { await navigator.clipboard.write([new ClipboardItem({'image/png': v.f})]); bildir('Görsel kopyalandı; WhatsApp grubunda Ctrl+V ile yapıştırın.'); return; }
+      } catch (x) { if (x.name !== 'AbortError') bildir(is === 'paylas' ? 'Paylaşım açılamadı. Görseli indirip gruba ekleyin.' : 'Kopyalanamadı. Görseli indirip gruba ekleyin.', true); return; }
+      // Paylaşım penceresinin kapanması gönderildiği anlamına gelmez; işareti kişi koyar
+      if (g === gecerli && await sor(`${s.ad} veli grubuna gönderildi mi?`, 'Görsel gruba ulaştıysa işaretleyin; listede “gönderildi” görünür.', 'Evet, gönderdim')) isaretle(s, false);
+    };
   }
 
   // ---------------- ders programı ----------------

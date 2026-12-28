@@ -570,3 +570,14 @@ table.fin-t tr.fin-top td{font-weight:900;background:#faf9f5}
 .tf-s:has(> [data-ssil]){grid-template-columns:1fr 1fr auto;align-items:center}.tf-s [data-ssil]{font-size:16px;line-height:1;padding:6px 10px}
 .tf-o{font-size:14px;font-weight:700;line-height:1.55;background:#faf9f5;border-radius:12px;padding:10px 12px}.tf-o:empty{display:none}
 .fin-eksik{border-color:#c0392b!important;box-shadow:0 0 0 2px #f3c7c1}
+
+/* haftalık ders notları (2026-12-28) */
+.dn-hafta{margin-bottom:12px}
+.dn-ozet{font-weight:900;font-size:15px;margin:0 2px 12px}
+.kart p.dn-metin{margin-top:8px;color:var(--metin)}
+.dn-gorsel{display:block;margin-top:12px;max-width:300px;max-height:340px;overflow:hidden;border:1px solid var(--cizgi);border-radius:12px}
+.dn-gorsel img{display:block;width:100%}
+.dn-notlar{margin-top:12px;border-top:1px solid var(--cizgi);padding-top:10px}
+.dn-notlar summary{cursor:pointer;font-weight:900;font-size:14.5px;padding:6px 0}
+.dn-satir{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--cizgi);font-size:14.5px}
+.dn-satir:last-child{border-bottom:0}
