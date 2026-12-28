@@ -28,8 +28,8 @@ function dr_aylar() {
 function dr_dosya($ay) { return dosya_json('ders-notu/ay-' . $ay . '.json') + ['neden' => [], 'onay' => []]; }
 function dr_kilitli($pzt, $pid) { static $o = []; $ay = dr_ayi($pzt); if ($ay < DR_ILK) return false; if (!isset($o[$ay])) $o[$ay] = dr_dosya($ay)['onay']; return isset($o[$ay][$pid]); }
 
-function dr_konusu($n) { return array_intersect_key($n, ['k' => 1, 'ks' => 1, 'tek' => 1, 'kz' => 1]); }
-function dr_dolu($n) { return !empty($n['yok']) || !empty($n['k']) || ($n['ks'] ?? '') !== '' || !empty($n['tek']); }
+function dr_konusu($n) { return array_intersect_key($n, ['k' => 1, 'ks' => 1, 'tek' => 1, 'yzl' => 1, 'kz' => 1]); }
+function dr_dolu($n) { return !empty($n['yok']) || !empty($n['k']) || ($n['ks'] ?? '') !== '' || !empty($n['tek']) || !empty($n['yzl']); }
 // İstekteki konu seçimini denetler. Sınıfın seviyesinde olmayan konu kabul edilmez.
 function dr_konu($k, $grup, $ders) {
     if (!is_array($k)) pdur('Konu bilgisi hatalı.', 422);
@@ -42,6 +42,7 @@ function dr_konu($k, $grup, $ders) {
     }
     $ks = metni($k['ks'] ?? '', 80); if ($ks !== '') $y['ks'] = $ks;
     if (!empty($k['tek'])) $y['tek'] = true;
+    if (!empty($k['yzl'])) $y['yzl'] = true;
     return $y;
 }
 // Planlarda bulunmayan hafta okul tatilidir: konu girilebilir ama beklenmez
@@ -85,7 +86,7 @@ function dr_satirlar($ay, $pid = null) {
         $a = dr_plan_anahtar($x[0], $x[1]); $n = $not[$k] ?? []; ksort($n);
         $ortak = count($hoca[$x[0] . '|' . $x[1]]) > 1; $on = $ayd['onay'][$x[2]] ?? null;
         $h = [];
-        foreach ($hf as $p) { $e = $n[$p] ?? []; $h[] = ['t' => $p, 'k' => $e['k'] ?? [], 'ks' => $e['ks'] ?? '', 'tek' => !empty($e['tek']), 'yok' => !empty($e['yok']), 'metin' => $e['m'] ?? '', 'dolu' => dr_dolu($e), 'tatil' => dr_tatil($p), 'meb' => dr_meb($x[0], $x[1], $p)]; }
+        foreach ($hf as $p) { $e = $n[$p] ?? []; $h[] = ['t' => $p, 'k' => $e['k'] ?? [], 'ks' => $e['ks'] ?? '', 'tek' => !empty($e['tek']), 'yzl' => !empty($e['yzl']), 'yok' => !empty($e['yok']), 'metin' => $e['m'] ?? '', 'dolu' => dr_dolu($e), 'tatil' => dr_tatil($p), 'meb' => dr_meb($x[0], $x[1], $p)]; }
         $d = $a === '' ? [isset(dr_plan()[dr_seviye($x[0]) . '|' . $x[1]]['tema']) ? 'tema' : 'yok', 0] : ($ortak ? ['ortak', 0] : ($on['d'][$x[0] . '|' . $x[1]] ?? dr_durum($a, $n, $hf)));
         $l[] = ['grup' => (string)$x[0], 'ad' => grup_adi($x[0]), 'ders' => $x[1], 'pid' => $x[2], 'hoca' => $kd[$x[2]]['ad'] ?? $x[2], 'plan' => $a, 'eski' => !isset($prog[$k]), 'h' => $h, 'durum' => $d, 'neden' => $ayd['neden'][$k] ?? ''];
     }
@@ -155,7 +156,7 @@ function dr_islem($islem, $g, $ben) {
             } else {
                 $yeni = dr_konu($g['konu'] ?? null, $gr, $ders);
                 if (!$yeni) $dur('Konu seçin ya da yazın.');
-                $e = $yeni + ['kim' => $ben['pid']] + array_diff_key($e, ['k' => 1, 'ks' => 1, 'tek' => 1, 'yok' => 1]);
+                $e = $yeni + ['kim' => $ben['pid']] + array_diff_key($e, ['k' => 1, 'ks' => 1, 'tek' => 1, 'yzl' => 1, 'yok' => 1]);
             }
             $e['kz'] = date('c'); $w['notlar'][$k] = $e; dosya_yaz('ders-notu/' . $h . '.json', $w);
         } else $dur('Geçersiz istek.', 400);

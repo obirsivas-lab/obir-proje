@@ -1,8 +1,8 @@
 <?php
 // Haftalık ders notları (2026-12-28): öğretmen her sınıfta o hafta ne işlediğini yazar; sınıfın bütün dersleri girilince
 // ders-notu.js tek görsel çizer, yönetim (Müjgan Hanım) veli grubuna gönderir. Doğrudan açılmaz; ogretmen-api.php çağırır.
-// obir-odev/ders-notu/<pazartesi>.json: {notlar: {"grup|ders|pid": {m (metin) | yok: true, kim, z, k: [konu kodu], ks: "elle konu", tek: true (tekrar), kz}}, gitti: {grup: {kim, z}}}
-// Konu (k/ks/tek) aylık rapor içindir (_ders-rapor.php), velilere gitmez; konu değişince z değişmez ki "gönderildikten sonra not değişti" çıkmasın.
+// obir-odev/ders-notu/<pazartesi>.json: {notlar: {"grup|ders|pid": {m (metin) | yok: true, kim, z, k: [konu kodu], ks: "elle konu", tek: true (tekrar), yzl: true (yazılıya hazırlık), kz}}, gitti: {grup: {kim, z}}}
+// Konu (k/ks/tek/yzl) aylık rapor içindir (_ders-rapor.php), velilere gitmez; konu değişince z değişmez ki "gönderildikten sonra not değişti" çıkmasın.
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) { http_response_code(404); exit; }
 
 const DN_GERI = 2;            // bu hafta + önceki 2 hafta
@@ -35,7 +35,7 @@ function dn_siniflar($hafta, $ben) {
         if (!$yon && !isset($benimG[$x[0]])) continue;
         $n = $notlar[$k] ?? null;
         $s[$x[0]][] = ['ders' => $x[1], 'pid' => $x[2], 'hoca' => $kd[$x[2]]['ad'] ?? $x[2], 'benim' => $x[2] === $ben['pid'], 'metin' => $n['m'] ?? '', 'yok' => !empty($n['yok']), 'z' => $n['z'] ?? '',
-                         'plan' => dr_plan_anahtar($x[0], $x[1]), 'k' => $n['k'] ?? [], 'ks' => $n['ks'] ?? '', 'tek' => !empty($n['tek']), 'kilit' => dr_kilitli($hafta, $x[2])];
+                         'plan' => dr_plan_anahtar($x[0], $x[1]), 'k' => $n['k'] ?? [], 'ks' => $n['ks'] ?? '', 'tek' => !empty($n['tek']), 'yzl' => !empty($n['yzl']), 'kilit' => dr_kilitli($hafta, $x[2])];
     }
     $l = [];
     foreach ($s as $gr => $d) {

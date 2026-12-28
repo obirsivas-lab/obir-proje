@@ -4,7 +4,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
   const hafta = h => { const [, a, g] = h.t.split('-').map(Number), [, b, s] = h.son.split('-').map(Number); return a === b ? `${g} – ${s} ${AY[b - 1]}` : `${g} ${AY[a - 1]} – ${s} ${AY[b - 1]}`; };
-  const konu = (h, plan) => h.yok ? 'Ders işlenmedi' : [...(h.k || []).map(id => (plan || []).find(x => x[0] === id)).filter(Boolean).map(x => x[1]), h.ks, h.tek ? 'Tekrar ve soru çözümü' : ''].filter(Boolean).join(', ');
+  const konu = (h, plan) => h.yok ? 'Ders işlenmedi' : [...(h.k || []).map(id => (plan || []).find(x => x[0] === id)).filter(Boolean).map(x => x[1]), h.ks, h.tek ? 'Tekrar ve soru çözümü' : '', h.yzl ? 'Yazılıya hazırlık' : ''].filter(Boolean).join(', ');
   const durum = d => ({ayni: 'Planla aynı', geri: `${d[1]} hafta geride`, ileri: `${d[1]} hafta önde`, bekle: 'Henüz yeni konu yok'}[d[0]] || '');
   const NOT = {tema: 'MEB planı tema ve metin üzerinden; konu karşılaştırılmaz', yok: 'MEB planı yok', ortak: 'İki öğretmenli ders; karşılaştırılmaz', bekle: 'Yeni konu işaretlenmedi'};
   const gun = z => z ? z.slice(0, 10).split('-').reverse().join('.') : '';

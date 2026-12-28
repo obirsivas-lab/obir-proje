@@ -813,25 +813,26 @@
   const dnGecis = e => { const b = e.target.closest('[data-gor]'); if (!b) return false; dnAylik = b.dataset.gor === 'a'; dnCiz(); return true; };
   // Konu seçici: plan varsa o haftanın çevresindeki konular düğme olur; planı olmayan derste konu adı yazılır
   function konuSecici(kutu, plan, hafta, bas) {
-    let k = [...(bas.k || [])], tek = !!bas.tek, hepsi = false;
+    let k = [...(bas.k || [])], tek = !!bas.tek, yzl = !!bas.yzl, hepsi = false;
     const ek = (t, n) => { const x = gn(t); x.setDate(x.getDate() + n * 7); return iso(x); }, bu = x => x[2] <= hafta && x[3] >= hafta;
     kutu.innerHTML = `${plan ? '<div class="secim dn-konu"></div>' : ''}<div class="dn-elle"${plan && !bas.ks ? ' hidden' : ''}><label for="dks">${plan ? 'Listede olmayan konu' : 'İşlenen konunun kısa adı'}</label><input id="dks" maxlength="80" value="${esc(bas.ks || '')}" placeholder="Örn. ${plan ? 'Geçen dönemin konusu' : 'Söz sanatları'}" autocomplete="off"></div>${plan ? '' : '<div class="secim dn-konu"></div>'}`;
     const ciz = () => {
       const l = (plan || []).filter(x => hepsi || k.includes(x[0]) || (x[2] <= ek(hafta, 2) && x[3] >= ek(hafta, -3)));
       kutu.querySelector('.dn-konu').innerHTML = l.map(x => `<button type="button" data-k="${esc(x[0])}" aria-pressed="${k.includes(x[0])}">${esc(x[1])}${bu(x) ? '<small>Planda sırası</small>' : ''}</button>`).join('')
-        + `<button type="button" data-tek aria-pressed="${tek}">Tekrar ve soru çözümü</button>` + (plan && !hepsi ? '<button type="button" class="et-link" data-hepsi>Bütün konular</button>' : '');
+        + `<button type="button" data-tek aria-pressed="${tek}">Tekrar ve soru çözümü</button><button type="button" data-yzl aria-pressed="${yzl}">Yazılıya hazırlık</button>` + (plan && !hepsi ? '<button type="button" class="et-link" data-hepsi>Bütün konular</button>' : '');
     };
     ciz();
     kutu.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.k) k = k.includes(b.dataset.k) ? k.filter(x => x !== b.dataset.k) : [...k, b.dataset.k];
       else if ('tek' in b.dataset) tek = !tek;
+      else if ('yzl' in b.dataset) yzl = !yzl;
       else { hepsi = true; kutu.querySelector('.dn-elle').hidden = false; }
       ciz();
     };
-    const al = () => ({k: [...k], ks: kutu.querySelector('input').value.trim(), tek});
+    const al = () => ({k: [...k], ks: kutu.querySelector('input').value.trim(), tek, yzl});
     const ilk = JSON.stringify(al());
-    return {al, dolu: () => { const a = al(); return !!(a.k.length || a.ks || a.tek); }, degisti: () => JSON.stringify(al()) !== ilk};
+    return {al, dolu: () => { const a = al(); return !!(a.k.length || a.ks || a.tek || a.yzl); }, degisti: () => JSON.stringify(al()) !== ilk};
   }
   const dnHaftaSec = c => `<div class="secim dn-hafta">${c.haftalar.map((h, i) => `<button type="button" data-h="${esc(h.t)}" aria-pressed="${c.hafta === h.t}">${i ? i === 1 ? 'Geçen hafta' : 'Önceki hafta' : 'Bu hafta'} · ${esc(ObirDersNotu.aralik(h.t, h.son).replace(/ \d{4}$/, ''))}</button>`).join('')}</div>`;
   const dnDurum = d => d.metin ? '<span class="rozet iyi">Yazıldı</span>' : d.yok ? '<span class="rozet">Ders işlenmedi</span>' : '<span class="rozet kotu">Bekliyor</span>';
@@ -881,7 +882,7 @@
       try { await iste('dn_yaz', {hafta: c.hafta, grup: sec, ders: d.ders, pid: d.pid, ...ek}); bildir('Kaydedildi'); dnCiz(); }
       catch (h) { if (el('du')) { el('du').textContent = h.message; dg.forEach(b => b.disabled = false); } }
     };
-    el('dg').onclick = () => { const m = el('dm').value.trim(); if (!m) { el('du').textContent = 'Notu yazın ya da “Bu hafta ders işlenmedi”yi seçin.'; return; } if (ks && d.benim && !ks.dolu()) { el('du').textContent = 'İşlenen konuyu da seçin. Yeni konu işlemediyseniz “Tekrar ve soru çözümü”nü seçin.'; return; } yaz({metin: m, ...(ks ? {konu: ks.al()} : {})}); };
+    el('dg').onclick = () => { const m = el('dm').value.trim(); if (!m) { el('du').textContent = 'Notu yazın ya da “Bu hafta ders işlenmedi”yi seçin.'; return; } if (ks && d.benim && !ks.dolu()) { el('du').textContent = 'İşlenen konuyu da seçin. Yeni konu işlemediyseniz “Tekrar ve soru çözümü” ya da “Yazılıya hazırlık” düğmesine basın.'; return; } yaz({metin: m, ...(ks ? {konu: ks.al()} : {})}); };
     if (el('dy')) el('dy').onclick = () => yaz({yok: true});
     if (el('dz')) el('dz').onclick = async () => { sec = [d.grup]; if (await sor('Not silinsin mi?', `${d.ad} · ${d.ders}`, 'Sil')) yaz({metin: ''}); };
   }
