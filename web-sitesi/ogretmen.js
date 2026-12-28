@@ -791,6 +791,8 @@
         ${ek && ek.toplam ? `<div class="kart"${ek.gecti ? ' style="border-color:#d2493c"' : ''}><h4>${ek.gecti ? 'Pazartesi 12.00 geçti: eksik ödev var' : 'Bu haftanın ödev yüklemeleri'}</h4><p>${ek.ogretmenler.filter(x => x.eksik).length} öğretmende toplam ${ek.toplam} eksik</p><div class="dugmeler"><button class="btn ${ek.gecti ? 'sari' : 'sade'}" data-git="eksik">Eksikleri gör</button></div></div>` : ''}
         ${dnHaz.length ? `<div class="kart"><h4>Haftalık ders özetleri</h4><p>${dnHaz.length} sınıfın görseli veli grubuna gönderilmeye hazır: ${esc(dnHaz.map(s => s.ad).join(', '))}</p><div class="dugmeler"><button class="btn sari" data-git="dnot">Görsellere git</button></div></div>` : ''}
         ${dnBek.length ? `<div class="kart"><h4>Haftalık ders notları</h4><p>${dnBek.length} ders notunuz bekliyor: ${esc([...new Set(dnBek)].join(', '))}</p><div class="dugmeler"><button class="btn sari" data-git="dnot">Notları yaz</button></div></div>` : ''}
+        ${dn && !PANEL && dn.raporum.length ? `<div class="kart"><h4>Aylık ders işleyiş raporu</h4><p>${esc(dn.raporum.map(x => drAyAd(x.ay)).join(', '))} raporunuz kontrol ve onayınızı bekliyor</p><div class="dugmeler"><button class="btn sari" data-git="dnot" data-rapor-ay="${dn.raporum[0].ay}">Raporu aç</button></div></div>` : ''}
+        ${dn && PANEL && dn.raporlar.length ? `<div class="kart"><h4>Aylık ders işleyiş raporu</h4><p>${dn.raporlar.map(x => `${drAyAd(x.ay)}: ${x.say} öğretmenin onayı bekleniyor`).join(' · ')}</p><div class="dugmeler"><button class="btn sade" data-git="dnot" data-rapor-ay="${dn.raporlar[0].ay}">Rapora git</button></div></div>` : ''}
         ${etB.length || etBek || etY ? `<div class="kart"><h4>Etütler</h4>${etB.map(x => `<p><b>${nokta(x.bas)} – ${nokta(x.bit)}</b> · ${esc(x.ders)}${x.konu ? ` · ${esc(x.konu)}` : ''} · ${esc(x.ogr.map(o => o.ad).join(', '))}${x.benim ? '' : ` · ${esc(x.hocaAd)}`}</p>`).join('')}${etBek ? `<p>${etBek} etüt isteği gün bekliyor</p>` : ''}${etY ? `<p>${etY} etüdünüzün yoklaması bekliyor</p>` : ''}<div class="dugmeler"><button class="btn ${etBek || etY ? 'sari' : 'sade'}" data-git="etut">Etütlere git</button></div></div>` : ''}
         ${ozB || ozV ? `<div class="kart"><h4>Özel dersler</h4>${ozB ? `<p>${ozB} ders işaretlenmeyi bekliyor: ${esc([...new Set(oz.bekleyen.filter(x => !x.sonra).reverse().map(x => x.ad))].slice(0, 4).join(', '))}</p>` : ''}${ozV ? `<p>${ozV} öğrencinin ödeme zamanı geldi</p>` : ''}<div class="dugmeler"><button class="btn sari" data-git="ozel">Özel derslere git</button></div></div>` : ''}
         ${an && an.bekleyen ? `<div class="kart" style="border-color:#d2493c"><h4>Deneme analizi: ${an.bekleyen} konu önlem bekliyor</h4><p>${esc(an.kartlar.filter(k => !k.onlem && k.ogrenciler.length).slice(0, 3).map(k => `${k.grupAd} ${k.konu}`).join(' · '))}</p><div class="dugmeler"><button class="btn sari" data-git="analiz">Analize git</button></div></div>` : ''}
@@ -799,16 +801,42 @@
         ${ts.map(x => `<div class="kart" style="border-color:#d2493c"><h4>Cevap anahtarı şüpheli: ${esc(x.baslik)}</h4><p>${esc(x.grupAd)} · ${x.supheli} soru</p><div class="dugmeler"><button class="btn sari" data-rapor="${esc(x.id)}">İncele</button></div></div>`).join('')}
         ${gecKontrol(bek.filter(kontrolsuz))}${bek.filter(o => !kontrolsuz(o)).map(o => `<div class="kart"><div class="satir"><div><h4>${esc(o.grupAd)} · ${esc(o.kitap)}</h4><p>${esc(o.bolum)} · Kontrol: ${tarih(o.kontrol)}</p></div><span class="rozet ${o.isaretli ? 'orta' : 'kotu'}">${o.isaretli}/${o.ogrenci}</span></div><div class="dugmeler"><button class="btn sari" data-kontrol="${esc(o.id)}">Kontrole başla</button></div></div>`).join('')}
         ${dersler}`;
-      ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); const oc = e.target.closest('[data-onay]'); if (oc) return onayCiz(oc.dataset.onay); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
+      ic().onclick = e => { const a = e.target.closest('[data-git]'), b = e.target.closest('[data-kontrol]'); if (a && a.dataset.git === 'dnot') { dnAylik = !!a.dataset.raporAy; drAy = a.dataset.raporAy || ''; } const rp = e.target.closest('[data-rapor]'); if (rp) return raporCiz(rp.dataset.rapor); const oc = e.target.closest('[data-onay]'); if (oc) return onayCiz(oc.dataset.onay); if (a) ac(a.dataset.git); if (b) { aktif = 'kitap'; kontrolCiz(b.dataset.kontrol); } };
     } catch (h) { hataCiz(g, h); }
   }
 
   // ---------------- haftalık ders notları (2026-12-28) ----------------
   // Öğretmen sınıf sınıf ne işlediğini yazar; sınıfın dersleri tamamlanınca ders-notu.js tek görsel çizer, yönetim veli grubuna gönderir.
-  let dnHafta = '', dnGorsel = new Map();
+  // Konu seçimi aylık rapor içindir (sunucu: _ders-rapor.php, baskı: ders-raporu.js); velilere giden görsele girmez.
+  let dnHafta = '', dnGorsel = new Map(), dnAylik = false, drAy = '', drGor = 'sinif';
+  const dnUst = () => `<h2 class="bas">${dnAylik ? 'Aylık ders işleyiş raporu' : PANEL ? 'Haftalık ders özetleri' : 'Haftalık ders notları'}</h2><div class="secim dn-hafta"><button type="button" data-gor="h" aria-pressed="${!dnAylik}">Haftalık</button><button type="button" data-gor="a" aria-pressed="${dnAylik}">Aylık rapor</button></div>`;
+  const dnGecis = e => { const b = e.target.closest('[data-gor]'); if (!b) return false; dnAylik = b.dataset.gor === 'a'; dnCiz(); return true; };
+  // Konu seçici: plan varsa o haftanın çevresindeki konular düğme olur; planı olmayan derste konu adı yazılır
+  function konuSecici(kutu, plan, hafta, bas) {
+    let k = [...(bas.k || [])], tek = !!bas.tek, hepsi = false;
+    const ek = (t, n) => { const x = gn(t); x.setDate(x.getDate() + n * 7); return iso(x); }, bu = x => x[2] <= hafta && x[3] >= hafta;
+    kutu.innerHTML = `${plan ? '<div class="secim dn-konu"></div>' : ''}<div class="dn-elle"${plan && !bas.ks ? ' hidden' : ''}><label for="dks">${plan ? 'Listede olmayan konu' : 'İşlenen konunun kısa adı'}</label><input id="dks" maxlength="80" value="${esc(bas.ks || '')}" placeholder="Örn. ${plan ? 'Geçen dönemin konusu' : 'Söz sanatları'}" autocomplete="off"></div>${plan ? '' : '<div class="secim dn-konu"></div>'}`;
+    const ciz = () => {
+      const l = (plan || []).filter(x => hepsi || k.includes(x[0]) || (x[2] <= ek(hafta, 2) && x[3] >= ek(hafta, -3)));
+      kutu.querySelector('.dn-konu').innerHTML = l.map(x => `<button type="button" data-k="${esc(x[0])}" aria-pressed="${k.includes(x[0])}">${esc(x[1])}${bu(x) ? '<small>Planda sırası</small>' : ''}</button>`).join('')
+        + `<button type="button" data-tek aria-pressed="${tek}">Tekrar ve soru çözümü</button>` + (plan && !hepsi ? '<button type="button" class="et-link" data-hepsi>Bütün konular</button>' : '');
+    };
+    ciz();
+    kutu.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.k) k = k.includes(b.dataset.k) ? k.filter(x => x !== b.dataset.k) : [...k, b.dataset.k];
+      else if ('tek' in b.dataset) tek = !tek;
+      else { hepsi = true; kutu.querySelector('.dn-elle').hidden = false; }
+      ciz();
+    };
+    const al = () => ({k: [...k], ks: kutu.querySelector('input').value.trim(), tek});
+    const ilk = JSON.stringify(al());
+    return {al, dolu: () => { const a = al(); return !!(a.k.length || a.ks || a.tek); }, degisti: () => JSON.stringify(al()) !== ilk};
+  }
   const dnHaftaSec = c => `<div class="secim dn-hafta">${c.haftalar.map((h, i) => `<button type="button" data-h="${esc(h.t)}" aria-pressed="${c.hafta === h.t}">${i ? i === 1 ? 'Geçen hafta' : 'Önceki hafta' : 'Bu hafta'} · ${esc(ObirDersNotu.aralik(h.t, h.son).replace(/ \d{4}$/, ''))}</button>`).join('')}</div>`;
   const dnDurum = d => d.metin ? '<span class="rozet iyi">Yazıldı</span>' : d.yok ? '<span class="rozet">Ders işlenmedi</span>' : '<span class="rozet kotu">Bekliyor</span>';
   async function dnCiz() {
+    if (dnAylik) return drCiz();
     const g = bekle();
     let c;
     try { c = await iste('dn_liste', {hafta: dnHafta}); } catch (h) { return hataCiz(g, h); }
@@ -819,10 +847,11 @@
   function dnOgretmen(c) {
     const l = c.siniflar.flatMap(s => s.dersler.filter(d => d.benim).map(d => ({...d, grup: s.grup, ad: s.ad, s})));
     const kalan = l.filter(d => !d.metin && !d.yok).length;
-    ic().innerHTML = `<h2 class="bas">Haftalık ders notları</h2><div class="kart"><p>Bu hafta sınıfta ne işlediğinizi kısaca yazın. Sınıfın bütün dersleri tamamlanınca velilere tek bir görsel olarak gönderilir; gruba ayrıca mesaj atmanız gerekmez.</p></div>${dnHaftaSec(c)}
+    ic().innerHTML = `${dnUst()}<div class="kart"><p>Bu hafta sınıfta ne işlediğinizi kısaca yazın. Sınıfın bütün dersleri tamamlanınca velilere tek bir görsel olarak gönderilir; gruba ayrıca mesaj atmanız gerekmez.</p></div>${dnHaftaSec(c)}
       <p class="dn-ozet">${!l.length ? '' : kalan ? `${l.length} dersten ${kalan} tanesi bekliyor` : 'Bu haftanın bütün notlarını yazdınız. Teşekkürler!'}</p>
-      ${l.map((d, i) => `<div class="kart"><div class="satir"><h4>${esc(d.ad)} · ${esc(d.ders)}</h4>${dnDurum(d)}</div>${d.metin ? `<p class="dn-metin">${esc(d.metin)}</p>` : ''}<p class="kim">${esc(d.ad)}: ${d.s.dersler.length} dersin ${d.s.dersler.length - d.s.kalan} tanesi tamam${d.s.gitti ? ' · velilere gönderildi' : ''}</p><div class="dugmeler"><button class="btn ${d.metin || d.yok ? 'sade' : 'sari'} kucuk" data-y="${i}">${d.metin || d.yok ? 'Düzelt' : 'Notu yaz'}</button></div></div>`).join('') || '<div class="bos">Ders programında size ait sınıf dersi görünmüyor.</div>'}`;
+      ${l.map((d, i) => `<div class="kart"><div class="satir"><h4>${esc(d.ad)} · ${esc(d.ders)}</h4>${dnDurum(d)}</div>${d.metin ? `<p class="dn-metin">${esc(d.metin)}</p>` : ''}${d.metin && !d.kilit ? `<p class="kim">${esc(ObirDersRaporu.konu(d, c.planlar[d.plan])) ? `Konu: ${esc(ObirDersRaporu.konu(d, c.planlar[d.plan]))}` : '<b class="uyari">Konu seçilmedi</b>'}</p>` : ''}<p class="kim">${esc(d.ad)}: ${d.s.dersler.length} dersin ${d.s.dersler.length - d.s.kalan} tanesi tamam${d.s.gitti ? ' · velilere gönderildi' : ''}</p><div class="dugmeler"><button class="btn ${d.metin || d.yok ? 'sade' : 'sari'} kucuk" data-y="${i}">${d.metin || d.yok ? 'Düzelt' : 'Notu yaz'}</button></div></div>`).join('') || '<div class="bos">Ders programında size ait sınıf dersi görünmüyor.</div>'}`;
     ic().onclick = e => {
+      if (dnGecis(e)) return;
       const h = e.target.closest('[data-h]'), y = e.target.closest('[data-y]');
       if (h) { dnHafta = h.dataset.h; dnCiz(); } else if (y) dnForm(c, l[y.dataset.y]);
     };
@@ -830,17 +859,19 @@
   // d: {grup, ad, ders, pid, hoca, metin, yok}; aynı öğretmenin aynı dersi verdiği öbür sınıflara da birlikte yazılabilir
   function dnForm(c, d) {
     gecerli++;
-    const ayni = c.siniflar.flatMap(s => s.dersler.filter(x => x.pid === d.pid && x.ders === d.ders).map(x => ({...x, grup: s.grup, ad: s.ad})));
+    const ayni = c.siniflar.flatMap(s => s.dersler.filter(x => x.pid === d.pid && x.ders === d.ders && x.plan === d.plan && x.kilit === d.kilit).map(x => ({...x, grup: s.grup, ad: s.ad})));
     let sec = [d.grup];
     ic().innerHTML = `<button class="geri" id="geri">‹ Geri</button><h2 class="bas">${esc(d.ders)}${d.benim ? '' : ` · ${esc(d.hoca)}`}</h2><div class="kart">
       <div class="alan"><span class="et">Sınıf${ayni.length > 1 ? ' (aynı konuyu işlediyseniz birden çok seçebilirsiniz)' : ''}</span><div class="secim" id="ds"></div></div>
       <div class="alan"><label for="dm">Bu hafta ne işlendi, ne yapıldı?</label><textarea id="dm" maxlength="${c.boy}" rows="5" placeholder="Örn. Dikdörtgenin çevresi ve alanı işlendi, yazılıya hazırlık soruları çözüldü.">${esc(d.metin)}</textarea><p class="kim"><span id="dk"></span> · Selamlama ve ad yazmanıza gerek yok, görselde zaten var. Velinin anlayacağı sade cümleler yeterli.</p></div>
+      ${d.kilit ? '<p class="kim">Bu haftanın aylık raporu onaylandı; yalnız not metnini düzeltebilirsiniz.</p>' : '<div class="alan"><span class="et">İşlenen konu (aylık rapor için, velilere gitmez)</span><div id="dko"></div></div>'}
       <p class="uyari" id="du" role="alert"></p><button class="btn sari tam" id="dg">Kaydet</button>
-      <div class="dugmeler"><button class="btn sade kucuk" id="dy">Bu hafta ders işlenmedi</button>${d.metin || d.yok ? '<button class="btn sade kucuk" id="dz">Notu sil</button>' : ''}</div></div>`;
+      ${d.kilit ? '' : `<div class="dugmeler"><button class="btn sade kucuk" id="dy">Bu hafta ders işlenmedi</button>${d.metin || d.yok ? '<button class="btn sade kucuk" id="dz">Notu sil</button>' : ''}</div>`}</div>`;
+    const ks = d.kilit ? null : konuSecici(el('dko'), c.planlar[d.plan], c.hafta, d);
     const ciz = () => { el('ds').innerHTML = ayni.map(x => `<button type="button" data-v="${esc(x.grup)}" aria-pressed="${sec.includes(x.grup)}">${esc(x.ad)}${x.grup !== d.grup && x.metin ? ' ✓' : ''}</button>`).join(''); };
     const say = () => { el('dk').textContent = `${el('dm').value.length}/${c.boy}`; };
     ciz(); say(); el('dm').oninput = say; el('dm').focus({preventScroll: true});
-    el('geri').onclick = async () => { if (el('dm').value.trim() === d.metin || await sor('Not kaydedilmedi', 'Kaydetmeden çıkarsanız yazdıklarınız silinir.', 'Çık')) dnCiz(); };
+    el('geri').onclick = async () => { if ((el('dm').value.trim() === d.metin && !(ks && ks.degisti())) || await sor('Not kaydedilmedi', 'Kaydetmeden çıkarsanız yazdıklarınız silinir.', 'Çık')) dnCiz(); };
     el('ds').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { const v = b.dataset.v; sec = sec.includes(v) ? sec.filter(x => x !== v) : [...sec, v]; ciz(); } };
     const yaz = async ek => {
       if (!sec.length) return el('du').textContent = 'Sınıf seçin.';
@@ -850,8 +881,8 @@
       try { await iste('dn_yaz', {hafta: c.hafta, grup: sec, ders: d.ders, pid: d.pid, ...ek}); bildir('Kaydedildi'); dnCiz(); }
       catch (h) { if (el('du')) { el('du').textContent = h.message; dg.forEach(b => b.disabled = false); } }
     };
-    el('dg').onclick = () => { const m = el('dm').value.trim(); if (!m) { el('du').textContent = 'Notu yazın ya da “Bu hafta ders işlenmedi”yi seçin.'; return; } yaz({metin: m}); };
-    el('dy').onclick = () => yaz({yok: true});
+    el('dg').onclick = () => { const m = el('dm').value.trim(); if (!m) { el('du').textContent = 'Notu yazın ya da “Bu hafta ders işlenmedi”yi seçin.'; return; } if (ks && d.benim && !ks.dolu()) { el('du').textContent = 'İşlenen konuyu da seçin. Yeni konu işlemediyseniz “Tekrar ve soru çözümü”nü seçin.'; return; } yaz({metin: m, ...(ks ? {konu: ks.al()} : {})}); };
+    if (el('dy')) el('dy').onclick = () => yaz({yok: true});
     if (el('dz')) el('dz').onclick = async () => { sec = [d.grup]; if (await sor('Not silinsin mi?', `${d.ad} · ${d.ders}`, 'Sil')) yaz({metin: ''}); };
   }
   // Yönetim: tamamlanan sınıfın görseli önceden hazırlanır; paylaşım penceresi yalnız dokunuş anında açılabildiği için düğmede beklenmez
@@ -875,7 +906,7 @@
       const sr = s => s.gitti && !s.gitti.degisti ? 3 : hazir(s) ? 0 : s.kalan ? 1 : 2;
       const l = [...c.siniflar].sort((a, b) => sr(a) - sr(b)), hz = l.filter(s => sr(s) === 0).length, gd = l.filter(s => sr(s) === 3).length;
       const acik = new Set([...document.querySelectorAll('.dn-notlar[open]')].map(x => x.closest('[data-kart]').dataset.kart));
-      ic().innerHTML = `<h2 class="bas">Haftalık ders özetleri</h2>${dnHaftaSec(c)}<p class="dn-ozet">${hz} sınıf gönderilmeye hazır · ${l.filter(s => s.kalan && sr(s) === 1).length} sınıfta eksik not var · ${gd} sınıf gönderildi</p>${l.map(kart).join('') || '<div class="bos">Ders programı boş.</div>'}`;
+      ic().innerHTML = `${dnUst()}${dnHaftaSec(c)}<p class="dn-ozet">${hz} sınıf gönderilmeye hazır · ${l.filter(s => s.kalan && sr(s) === 1).length} sınıfta eksik not var · ${gd} sınıf gönderildi</p>${l.map(kart).join('') || '<div class="bos">Ders programı boş.</div>'}`;
       acik.forEach(gr => { const k = [...ic().querySelectorAll('[data-kart]')].find(x => x.dataset.kart === gr); if (k) k.querySelector('.dn-notlar').open = true; });
     };
     const hazirla = async () => {
@@ -896,6 +927,7 @@
     };
     ciz(); hazirla();
     ic().onclick = async e => {
+      if (dnGecis(e)) return;
       const h = e.target.closest('[data-h]'); if (h) { dnHafta = h.dataset.h; return dnCiz(); }
       const k = e.target.closest('[data-kart]'); if (!k) return;
       const s = c.siniflar.find(x => x.grup === k.dataset.kart), d = e.target.closest('[data-d]'), b = e.target.closest('[data-is]');
@@ -911,6 +943,86 @@
       } catch (x) { if (x.name !== 'AbortError') bildir(is === 'paylas' ? 'Paylaşım açılamadı. Görseli indirip gruba ekleyin.' : 'Kopyalanamadı. Görseli indirip gruba ekleyin.', true); return; }
       // Paylaşım penceresinin kapanması gönderildiği anlamına gelmez; işareti kişi koyar
       if (g === gecerli && await sor(`${s.ad} veli grubuna gönderildi mi?`, 'Görsel gruba ulaştıysa işaretleyin; listede “gönderildi” görünür.', 'Evet, gönderdim')) isaretle(s, false);
+    };
+  }
+
+  // ---------------- aylık ders işleyiş raporu (2026-12-28) ----------------
+  const drAyAd = a => `${AY[+a.slice(5) - 1]} ${a.slice(0, 4)}`;
+  async function drCiz() {
+    const g = bekle();
+    let c;
+    try { c = await iste('dr_liste', {ay: drAy}); } catch (h) { return hataCiz(g, h); }
+    if (g !== gecerli) return;
+    if (!c.aylar.length) {
+      ic().innerHTML = `${dnUst()}<div class="kart"><h4>İlk rapor: ${drAyAd(c.ilk)}</h4><p>Rapor, haftalık notlarda seçilen konulardan kendiliğinden oluşur. ${PANEL ? 'Öğretmenler ay sonunda kontrol edip onaylar; siz sınıf sınıf ve öğretmen öğretmen yazdırırsınız.' : 'Ay sonunda burada kontrol edip onaylarsınız.'}</p></div>`;
+      ic().onclick = dnGecis; return;
+    }
+    drAy = c.ay; drGoster(c, g);
+  }
+  function drGoster(c, g) {
+    const R = ObirDersRaporu, acikKart = new Set(), benimSimdi = () => c.satirlar.filter(s => s.pid === ben.kisi.pid);
+    const eksik = l => l.reduce((a, s) => a + (s.eski ? 0 : s.h.filter(h => !h.dolu && !h.tatil && h.t <= c.bugun).length), 0);
+    const grupla = f => { const m = new Map(); c.satirlar.forEach(s => { const a = s[f]; if (!m.has(a)) m.set(a, []); m.get(a).push(s); }); return [...m.values()]; };
+    const bas = l => ({ay: drAyAd(c.ay), haftalar: c.haftalar, bugun: c.bugun, planlar: c.planlar, onay: c.onay, raporlar: l});
+    const yazdir = l => { if (!R.yazdir(bas(l))) bildir('Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.', true); };
+    const rapor = (l, hoca) => ({etiket: hoca ? l[0].hoca : l[0].ad, hoca, satirlar: l});
+    const satir = (s, hoca) => {
+      const i = c.satirlar.indexOf(s), kilit = !!c.onay[s.pid], d = s.durum[0];
+      return `<div class="dr-ders" data-i="${i}"><div class="satir"><h4>${esc(hoca ? `${s.ad} · ${s.ders}` : `${s.ders} · ${s.hoca}`)}</h4>${['ayni', 'geri', 'ileri', 'bekle'].includes(d) ? `<span class="rozet ${d === 'ayni' ? 'iyi' : d === 'geri' ? 'kotu' : 'orta'}">${R.durum(s.durum)}</span>` : ''}</div>
+        ${s.h.map((h, n) => { const k = R.konu(h, c.planlar[s.plan]), gel = h.t > c.bugun; return `<div class="dn-satir"><div><small>${R.hafta(c.haftalar[n])}</small><p>${k ? esc(k) : gel ? 'Henüz gelmedi' : s.eski || h.tatil ? '–' : '<b class="uyari">Konu girilmedi</b>'}</p>${h.meb ? `<p class="kim">MEB: ${esc(h.meb)}</p>` : ''}</div>${kilit || gel ? '' : `<button class="btn ${k || s.eski || h.tatil ? 'sade' : 'sari'} kucuk" data-duz="${n}">${k ? 'Düzelt' : 'Gir'}</button>`}</div>`; }).join('')}
+        ${d === 'geri' || s.neden ? `<div class="dr-neden"><b>Geride kalma nedeni</b>${s.neden ? `<p>${esc(s.neden)}</p>` : `<p class="uyari">${kilit ? '–' : 'Onaydan önce kısaca yazılmalı.'}</p>`}${kilit ? '' : `<button class="btn ${s.neden ? 'sade' : 'sari'} kucuk" data-neden>${s.neden ? 'Düzelt' : 'Nedeni yaz'}</button>`}</div>` : ''}</div>`;
+    };
+    const ogretmen = () => {
+      const benOnay = c.onay[ben.kisi.pid], benim = benimSimdi();
+      const e = eksik(benim), nd = benim.filter(s => s.durum[0] === 'geri' && !s.neden).length;
+      return `${benim.length ? `<div class="kart"><h4>${benOnay ? `Onayladınız · ${tarih(benOnay.slice(0, 10))}` : c.acik ? 'Onayınızı bekliyor' : `Onay ${tarih(c.acilis)} günü açılır`}</h4><p>${benOnay ? 'Rapor kilitlendi. Değişiklik gerekiyorsa yönetimden yeniden açmasını isteyin.' : 'Konular haftalık notlarınızdan geldi. Eksik haftaları tamamlayın, yanlış seçilen konu varsa düzeltin. Durumu sistem hesaplar.'}</p>${benOnay ? '' : `<p class="dn-ozet">${[e ? `${e} haftanın konusu eksik` : '', nd ? `${nd} derste geride kalma nedeni yazılmalı` : ''].filter(Boolean).join(' · ') || 'Eksik yok'}</p>`}
+        <div class="dugmeler">${benOnay || !c.acik ? '' : `<button class="btn sari" data-onayla${e || nd ? ' disabled' : ''}>Raporu onayla</button>`}<button class="btn sade" data-yaz="ben">Yazdır</button></div></div>` : '<div class="bos">Bu ay raporunuzda ders görünmüyor.</div>'}
+        ${benim.map(s => `<div class="kart">${satir(s, true)}</div>`).join('')}`;
+    };
+    const yonetim = () => {
+      const hoca = drGor === 'hoca', gr = grupla(hoca ? 'pid' : 'grup').sort((a, b) => hoca ? a[0].hoca.localeCompare(b[0].hoca, 'tr') : 0), pl = [...new Set(c.satirlar.filter(s => !s.eski).map(s => s.pid))], on = pl.filter(p => c.onay[p]).length;
+      return `<div class="secim dn-hafta"><button type="button" data-bak="sinif" aria-pressed="${!hoca}">Sınıf sınıf</button><button type="button" data-bak="hoca" aria-pressed="${hoca}">Öğretmen öğretmen</button></div>
+        <p class="dn-ozet">${on}/${pl.length} öğretmen onayladı${c.acik ? '' : ` · onay ${tarih(c.acilis)} günü açılır`}</p><div class="dugmeler dn-hafta"><button class="btn sade" data-yaz="hepsi">${hoca ? 'Bütün öğretmenleri' : 'Bütün sınıfları'} yazdır</button></div>
+        ${gr.map((l, n) => { const e = eksik(l), ge = l.filter(s => s.durum[0] === 'geri'), z = c.onay[l[0].pid];
+          return `<div class="kart"><div class="satir"><h4>${esc(hoca ? l[0].hoca : l[0].ad)}</h4>${hoca ? `<span class="rozet ${z ? 'iyi' : 'orta'}">${z ? `Onayladı · ${tarih(z.slice(0, 10))}` : 'Onay bekliyor'}</span>` : ''}</div>
+            <p>${[e ? `${e} haftanın konusu eksik` : 'Konular tamam', ge.length ? `geride: ${ge.map(s => `${hoca ? s.ad : s.ders} (${s.durum[1]} hafta)`).join(', ')}` : ''].filter(Boolean).map(esc).join(' · ')}</p>
+            <div class="dugmeler"><button class="btn sade kucuk" data-yaz="${n}">Yazdır</button>${hoca && z ? `<button class="btn sade kucuk" data-ac="${esc(l[0].pid)}">Onayı geri aç</button>` : ''}</div>
+            <details class="dn-notlar" data-kart="${esc(drGor + l[0][hoca ? 'pid' : 'grup'])}"${acikKart.has(drGor + l[0][hoca ? 'pid' : 'grup']) ? ' open' : ''}><summary>Hafta hafta gör ve düzelt</summary>${l.map(s => satir(s, hoca)).join('')}</details></div>`; }).join('')}`;
+    };
+    const ciz = () => {
+      document.querySelectorAll('.dn-notlar[data-kart]').forEach(x => acikKart[x.open ? 'add' : 'delete'](x.dataset.kart));
+      ic().innerHTML = `${dnUst()}${c.aylar.length > 1 ? `<div class="secim dn-hafta">${c.aylar.map(a => `<button type="button" data-ay="${a}" aria-pressed="${a === c.ay}">${drAyAd(a)}</button>`).join('')}</div>` : `<p class="dn-ozet">${drAyAd(c.ay)}</p>`}${PANEL ? yonetim() : ogretmen()}`;
+    };
+    const gonder = async (is, ek) => { const r = await iste(is, {ay: c.ay, ...ek}); if (g === gecerli) { c = r; ciz(); } };
+    const dene = async (is, ek, m) => { try { await gonder(is, ek); bildir(m); } catch (h) { bildir(h.message, true); } };
+    // Düzeltme, açılan satırın içinde yapılır; sayfanın yeri kaybolmaz
+    const duzelt = (s, n, kutu) => {
+      const h = s.h[n];
+      kutu.innerHTML = `<div class="dr-form"><small>${R.hafta(c.haftalar[n])}</small>${h.metin ? `<p class="kim">Veli notu: ${esc(h.metin)}</p>` : ''}<div id="dko"></div><p class="uyari" role="alert"></p><div class="dugmeler"><button class="btn sari kucuk" data-tamam>Kaydet</button>${h.metin ? '' : '<button class="btn sade kucuk" data-yok>Ders işlenmedi</button>'}<button class="btn sade kucuk" data-vaz>Vazgeç</button></div></div>`;
+      const ks = konuSecici(kutu.querySelector('#dko'), c.planlar[s.plan], h.t, h), yaz = async ek => { try { await gonder('dr_konu', {hafta: h.t, grup: s.grup, ders: s.ders, pid: s.pid, ...ek}); bildir('Kaydedildi'); } catch (x) { const u = kutu.querySelector('.uyari'); if (u) u.textContent = x.message; } };
+      kutu.querySelector('[data-tamam]').onclick = () => { if (!ks.dolu()) return kutu.querySelector('.uyari').textContent = 'Konu seçin ya da yazın.'; yaz({konu: ks.al()}); };
+      if (kutu.querySelector('[data-yok]')) kutu.querySelector('[data-yok]').onclick = () => yaz({yok: true});
+      kutu.querySelector('[data-vaz]').onclick = ciz;
+    };
+    ciz();
+    ic().onclick = async e => {
+      if (dnGecis(e)) return;
+      const b = e.target.closest('button'); if (!b) return;
+      const v = b.dataset, dd = b.closest('.dr-ders'), s = dd && c.satirlar[dd.dataset.i];
+      if (v.ay) { drAy = v.ay; return drCiz(); }
+      if (v.bak) { drGor = v.bak; return ciz(); }
+      if (v.yaz === 'ben') return yazdir([rapor(benimSimdi(), true)]);
+      if (v.yaz) { const hoca = drGor === 'hoca', gr = grupla(hoca ? 'pid' : 'grup').sort((a, x) => hoca ? a[0].hoca.localeCompare(x[0].hoca, 'tr') : 0); return yazdir((v.yaz === 'hepsi' ? gr : [gr[v.yaz]]).map(l => rapor(l, hoca))); }
+      if ('duz' in v) return ic().querySelector('.dr-form') && !await sor('Açık düzeltme var', 'Kaydetmeden geçerseniz seçiminiz silinir.', 'Geç') ? null : (ciz(), duzelt(s, +v.duz, ic().querySelector(`[data-i="${dd.dataset.i}"]`).querySelectorAll('.dn-satir')[v.duz]));
+      if ('neden' in v) {
+        const k = b.closest('.dr-neden');
+        k.innerHTML = `<div class="dr-form"><label for="dne">Geride kalma nedeni</label><input id="dne" maxlength="${c.nedenBoy}" value="${esc(s.neden)}" placeholder="Örn. Yazılı haftası nedeniyle tekrar yapıldı."><div class="dugmeler"><button class="btn sari kucuk">Kaydet</button></div></div>`;
+        const y = k.querySelector('input'); y.focus();
+        k.querySelector('button').onclick = x => { x.stopPropagation(); dene('dr_neden', {grup: s.grup, ders: s.ders, pid: s.pid, neden: y.value.trim()}, 'Kaydedildi'); };
+        return;
+      }
+      if ('onayla' in v) { if (await sor(`${drAyAd(c.ay)} raporu onaylansın mı?`, 'Onaydan sonra rapor kilitlenir; değişikliği yalnız yönetim açabilir.', 'Onayla')) dene('dr_onay', {}, 'Rapor onaylandı'); return; }
+      if (v.ac && await sor('Onay geri açılsın mı?', 'Öğretmen raporu düzeltip yeniden onaylar.', 'Geri aç')) dene('dr_ac', {pid: v.ac}, 'Rapor yeniden açıldı');
     };
   }
 

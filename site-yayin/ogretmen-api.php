@@ -3,6 +3,7 @@
 require __DIR__ . '/_personel-ortak.php';
 require __DIR__ . '/_ozel-ders.php';
 require __DIR__ . '/_ders-notu.php';
+require __DIR__ . '/_ders-rapor.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') pdur('Geçersiz istek.', 405);
 if (($_SERVER['HTTP_X_OBIR'] ?? '') !== '1' || stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) pdur('Geçersiz istek.', 400);   // başka siteden gönderilemesin
@@ -647,6 +648,7 @@ if (strncmp($islem, 'etut_', 5) === 0) {
 
 // ---------------- haftalık ders notları (veli görseli) ----------------
 if (strpos($islem, 'dn_') === 0) dn_islem($islem, $g, $ben);
+if (strpos($islem, 'dr_') === 0) dr_islem($islem, $g, $ben);
 
 // ---------------- soru havuzu ----------------
 function havuz_gorunen($ben) {
