@@ -1,3 +1,7 @@
 <IfModule mod_headers.c>
   Header set X-Robots-Tag "noindex, nofollow"
 </IfModule>
+# Mesajla gönderilen eski bağlantı: telefonda doğrudan PDF açılıp kapanıyordu, artık sayfaya gider (29.12.2026)
+<IfModule mod_alias.c>
+  Redirect 302 /tombala/5-sinif-sosyal-tombala.pdf https://obirkurs.com.tr/tombala/
+</IfModule>
