@@ -12,6 +12,10 @@ const YR_GEC = 1500;        // ms; yolda geciken cevap için hoşgörü (doğru 
 const YR_HEDEF = .7;        // sınıf hedefi: katılan × soru sayısının %70'i doğru
 const YR_HERKAC = 5;        // her 5 doğru 1 yıldız
 const YR_SON = 1800;        // sn; bitişten sonra sonuç ekranı bu kadar açık kalır
+const YR_KOPMA = 8000;      // ms; oda bu kadar süre hiç cevap verememişse site kesilmiştir (açık her ekran en geç 3 sn'de bir sorar)
+const YR_KOPMA_EN = 600000; // ms; bundan uzun sessizlikte saat geri alınmaz (herkesin bıraktığı yarışma yine biter)
+const YR_KOPMA_KISI = 5;    // en az bu kadar yarışmacı odadaydıysa; bir iki kişinin telefonu kapanınca saat oynamaz
+const YR_KOPMA_PAY = 8000;  // ms; herkes yeniden bağlansın diye kesildiği andan bu kadar geriye (aynı evrenin içinde) dönülür
 const YR_TEPKI = ['gozluk', 'okcu', 'dans', 'roket', 'ates', 'alkis', 'agla', 'beyin'];
 
 function yr_yol($ad) { return odev_klasor() . '/yarisma/' . $ad; }
@@ -59,6 +63,47 @@ function yr_evre($y, $t) {
 // Yalnız duyurulmuş (soruları henüz yüklenmemiş) yarışma: ilanı görünür, odası açılmaz, yıldız getirmez
 function yr_hazir($y) { return (bool)$y['sure']; }
 function yr_bitti($y) { return yr_an($y) >= yr_sure($y); }
+
+// ---- kesinti koruması ----  (30 Aralık 2026; 7. sınıf yarışmasında site 95 sn kesilince 14. soru kaybolmuştu)
+// Odanın cevap verebildiği son an <id>.nabiz dosyasındadır. Herkes birden susup geri gelince saat, kesildiği yere alınır ("kayma" artar).
+function yr_nabiz($id) { return (int)@file_get_contents(yr_yol($id . '.nabiz')); }
+// İstek başarıyla bitince çağrılır. Kesinti bekliyorsa dokunmaz (donup sonradan tamamlanan istek kesintiyi gizlemesin); saati yr_koru düzeltir.
+function yr_nabiz_at($id, $zorla = false) {
+    $n = yr_nabiz($id); $ara = yr_simdi() - $n;
+    if ($zorla || !$n || $ara > YR_KOPMA_EN || ($ara >= 500 && $ara < YR_KOPMA)) @file_put_contents(yr_yol($id . '.nabiz'), (string)yr_simdi(), LOCK_EX);
+}
+// Düzeltilmemiş kesinti varsa saate eklenecek ms, yoksa 0
+function yr_kesinti($id, $y) {
+    $n = yr_nabiz($id);
+    if (!$n || !empty($y['durdu']) || !yr_hazir($y)) return 0;
+    $ara = yr_simdi() - $n;
+    if ($ara < YR_KOPMA || $ara > YR_KOPMA_EN) return 0;
+    $t = yr_an($y); $t0 = $t - $ara;                                              // $t0: yarışma saatine göre son nabız
+    if ($t <= 0 || $t0 >= yr_sure($y) - YR_ARA * 1000 - YR_PAY) return 0;         // başlamadı ya da son soru zaten bitmişti
+    $t0 = max(0, $t0); [, $no, $bas] = yr_evre($y, $t0);
+    $kisi = 0;
+    foreach (yr_durum($id)['k'] ?? [] as $x) if ($x['tip'] === 'y' && ($x['gn'] ?? -1) >= $no - 1) $kisi++;
+    return $kisi < YR_KOPMA_KISI ? 0 : $t - $t0 + min(YR_KOPMA_PAY, $t0 - $bas);
+}
+// Odaya gelen her istekte, saat okunmadan önce: gerekirse saati düzeltir, yarışmanın güncel bilgisini döndürür (okunamazsa null).
+// Sıra önemli: önce nabız, sonra liste okunur; düzelten önce listeyi, sonra nabzı yazar. Yoksa eski saatle doğru cevap sızabilir.
+function yr_koru($id) {
+    $n = yr_nabiz($id);
+    if (!$n || yr_simdi() - $n < YR_KOPMA) return yr_liste()[$id] ?? null;
+    $k = yr_kilit();
+    if (!$k) return null;
+    $L = yr_liste(); $y = $L[$id] ?? null;                    // kilit altında yeniden okunur: aynı anda dönenlerden yalnız ilki düzeltir
+    $ek = $y && !is_file(yr_yol($id . '.sonuc.json')) ? yr_kesinti($id, $y) : 0;
+    if ($ek) {
+        $y['kayma'] = (int)($y['kayma'] ?? 0) + $ek;
+        $y['kesinti'][] = [date('H:i:s'), $ek];               // rapor ve izleme için
+        $L[$id] = $y;
+        if (!json_yaz(yr_yol('liste.json'), $L)) $y = null;
+    }
+    if ($y) yr_nabiz_at($id, true);                           // karar verildi; eski nabız sonradan yanlış düzeltmeye yol açmasın
+    kilit_ac($k);
+    return $y;
+}
 
 // ---- puan ----
 // $acilan: cevabı açıklanan son soru (dahil). Her yarışmacının doğru sayısı, doğru cevap sürelerinin toplamı, bildiği Altın Soru sayısı; sıralı döner.
@@ -109,6 +154,8 @@ function yr_sonuc($id, $y) {
     if (!$s) {
         if (!yr_bitti($y)) return null;
         $k = yr_kilit();
+        $y = yr_liste()[$id] ?? $y;                          // saat bu arada düzeltilmiş olabilir
+        if (!yr_bitti($y) || yr_kesinti($id, $y)) { kilit_ac($k); return null; }     // kesinti sürerken sonuç dondurulmaz
         $d = yr_durum($id);
         if (is_array($d)) {
             $s = yr_sonuc_hesapla($y, $d) + ['bas' => $y['bas']];

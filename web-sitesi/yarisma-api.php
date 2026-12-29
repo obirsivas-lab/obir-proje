@@ -6,7 +6,7 @@ require_once __DIR__ . '/_yarisma.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') pdur('Geçersiz istek.', 405);
 if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 20000) pdur('Geçersiz istek.', 413);
-$islem = (string)($_POST['islem'] ?? ''); $yeni = null;
+$islem = (string)($_POST['islem'] ?? ''); $yeni = null; $nabiz = null;
 if (isset($_POST['oturum'])) {
     $ogr = oturum_ogrenci($_POST['oturum']);
     $yeni = oturum_tazele($_POST['oturum'], $ogr);
@@ -17,7 +17,7 @@ if (isset($_POST['oturum'])) {
     $ben = personel();
     $hoca = true; $kim = 'p-' . $ben['pid']; $grup = ''; $yonet = rol($ben, 'yonetim');
 }
-function ytamam(array $v) { global $yeni; cevap(['ok' => true] + $v + ($yeni ? ['oturum' => $yeni] : [])); }
+function ytamam(array $v) { global $yeni, $nabiz; if ($nabiz !== null) yr_nabiz_at($nabiz); cevap(['ok' => true] + $v + ($yeni ? ['oturum' => $yeni] : [])); }
 
 $L = yr_liste();
 if (!is_array($L)) pdur('Yarışma şu an açılamıyor.', 503);
@@ -89,15 +89,15 @@ if (strncmp($islem, 'yon_', 4) === 0) {
         if (!$basladi || yr_bitti($y)) pdur('Yalnız süren yarışma durdurulabilir.', 409);
         if (empty($y['durdu'])) $y['durdu'] = yr_simdi();
     } elseif ($islem === 'yon_devam') {
-        if (!empty($y['durdu'])) { $y['kayma'] = (int)($y['kayma'] ?? 0) + yr_simdi() - (int)$y['durdu']; unset($y['durdu']); }
+        if (!empty($y['durdu'])) { $y['kayma'] = (int)($y['kayma'] ?? 0) + yr_simdi() - (int)$y['durdu']; unset($y['durdu']); yr_nabiz_at($id, true); }
     } elseif ($islem === 'yon_iptal') {
         if ($bitti) pdur('Biten yarışma iptal edilemez; yıldızlar dağıtıldı.', 409);
         $y['iptal'] = true;
     } else pdur('Bilinmeyen işlem.');
     if ($sifirla) {
-        unset($y['durdu'], $y['kayma'], $y['iptal']);
+        unset($y['durdu'], $y['kayma'], $y['iptal'], $y['kesinti']);
         $y['tur'] = (int)($y['tur'] ?? 0) + 1;    // açık ekranlar yarışmanın baştan kurulduğunu bundan anlar
-        foreach (['.durum.json', '.sonuc.json'] as $u) @unlink(yr_yol($id . $u));
+        foreach (['.durum.json', '.sonuc.json', '.nabiz'] as $u) @unlink(yr_yol($id . $u));
     }
     $L[$id] = $y;
     $ok = json_yaz(yr_yol('liste.json'), $L);
@@ -109,6 +109,9 @@ if (strncmp($islem, 'yon_', 4) === 0) {
 // ---- oda ----
 $id = (string)($_POST['id'] ?? ''); $y = $L[$id] ?? null;
 if (!$y || !$gorur($y)) pdur('Bu yarışma artık açık değil.', 404, ['kapandi' => true]);
+$y = yr_koru($id);                                     // site kesilip geldiyse yarışma saati kesildiği yere alınır
+if (!$y) pdur('Yarışma şu an okunamıyor.', 503);
+$nabiz = $id;
 $yarisir = !$hoca || !empty($y['prova']);                // misafir öğretmen izler ve tepki verir, sıralamaya girmez
 $t = yr_an($y); [$evre, $no, $ebas, $eson] = yr_evre($y, $t);
 if ($evre === 'kapali') ytamam(['evre' => 'kapali', 'kalan' => $eson - $t]);
