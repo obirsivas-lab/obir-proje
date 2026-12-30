@@ -39,6 +39,10 @@ $bulusma = al('bulusma', 5) === 'hayir' ? 'hayır' : 'evet';
 if (!in_array($sinif, ['4', '5', '6', '7'], true)) cevap(false, 'Lütfen sınıf seçin.', 422);
 $seans = al('seans', 5);
 if (!in_array($seans, ['10:00', '13:30', '16:30'], true)) cevap(false, 'Lütfen bir sınav oturumu seçin.', 422);
+// 13:30'un son yerleri 5, 6 ve 7. sınıflara ayrıldı (2026-12-30); bursluluk.html'deki SINIFA_KAPALI ile aynı kalsın
+if ($sinif === '4' && $seans === '13:30') {
+    cevap(false, '4. sınıflar için 13:30 oturumuna başvuru kapandı. Lütfen 10:00 veya 16:30 oturumunu seçin.', 409, ['oturumDolu' => true, 'sinifaKapali' => true]);
+}
 if (mb_strlen($ogrenci, 'UTF-8') < 3) cevap(false, 'Lütfen öğrencinin adını soyadını yazın.', 422);
 if (mb_strlen($okul, 'UTF-8') < 2) cevap(false, 'Lütfen okulu yazın.', 422);
 if (mb_strlen($veli, 'UTF-8') < 3) cevap(false, 'Lütfen veli adını soyadını yazın.', 422);
