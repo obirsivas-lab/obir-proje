@@ -216,10 +216,12 @@
   function sonCiz() {
     sonZ = simdi();
     const L = V.oyuncular, k = V.kazanc, top = k ? k.kalem.reduce((a, x) => a + x[1], 0) : 0, ht = V.tuttu;
+    const ben = L.find(x => x.i === V.ben), esit = L.some((x, i) => i && i < 10 && x.d && x.d === L[i - 1].d) || (ben && ben.d && L.filter(x => x.d === ben.d).length > 1);     // eşit doğruda sırayı hız belirler; sebebi ekranda yazar (kullanıcı isteği 2026-12-30)
     const p = (i, c) => L[i] && L[i].d ? `<div class="${c}" data-i="${L[i].i}">${yuz()}<div class="ayak">${['🥇', '🥈', '🥉'][i]} ${L[i].i === V.ben ? 'Sen' : esc(L[i].ad)}<b>${L[i].d} doğru</b></div></div>` : '';
     $('son').innerHTML = `${k ? `<div class="kazanc"><h1>${V.prova ? 'Prova bitti! ' : ''}${top} ⭐ ${V.prova ? 'kazanılırdı' : 'kazandın!'}</h1><ul>${k.kalem.map(x => `<li>${esc(x[2])}: +${x[1]} ⭐</li>`).join('')}</ul></div>` : '<h1>Yarışma bitti! 🎉</h1>'}
       <p class="herkes">${ht ? `🎉 Sınıfça ${V.toplam} doğru yaptınız, hedef tamam! Bitiren herkes +1 ⭐ aldı.` : V.hedef ? `🤝 Sınıfça ${V.toplam} doğru yaptınız. Hedefe ${V.hedef - V.toplam} doğru kaldı, bir dahaki sefere!` : ''}</p>
       <h2>İşte şampiyonlar! 🏆</h2><div class="kursu">${p(1, 'iki')}${p(0, 'bir')}${p(2, 'uc')}</div>
+      ${esit ? '<p class="herkes hiz">⏱️ Doğru sayısı eşit olanların sırasını hız belirledi: Doğru cevaplarını toplamda daha kısa sürede veren öne geçti.</p>' : ''}
       <p>${k && k.sira <= 10 ? `Sen ${k.sira}. oldun. ` : ''}Hepinize kocaman bir alkış! 👏</p>${V.hocalar.length ? `<div class="hocalar"><h3>🎓 Öğretmenleriniz sizi alkışlıyor!</h3><div>${V.hocalar.map(h => `<span class="hoca" data-i="${h.i}">${yuz(KEP)}<span>${esc(h.ad)}</span></span>`).join('')}</div></div>` : ''}
       <p><button class="ana-btn" type="button" data-kapat>Portala dön</button></p>`;
     ORT.bitti(); window.scrollTo(0, 0); kutlama = 0; kutla(); konfeti(110);

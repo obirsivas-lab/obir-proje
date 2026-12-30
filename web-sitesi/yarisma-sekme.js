@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const {TEPKI, yuz, tepkiVer, oduller} = window.ObirLogo;
-  const SURUM = '2';
+  const SURUM = '3';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
   const saat = b => b.slice(11, 16).replace(':', '.');
