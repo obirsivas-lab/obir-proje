@@ -106,8 +106,8 @@ footer p{color:#d3d3d9;font-size:15.5px;margin-top:6px}
   function kart(img,ad,bilgi,dosya,sari){return '<div class="pdf"><img src="'+img+'" alt="" width="92" height="130"><div><h3>'+ad+'</h3><p>'+bilgi+'</p><a class="btn'+(sari?' sari':'')+'" href="'+dosya+'" target="_blank" rel="noopener">PDF\'i indir</a></div></div>'}
   function sec(g){
     [].forEach.call(kutu.children,function(b){b.setAttribute('aria-pressed',b.dataset.g===g)});
-    liste.innerHTML=kart('matematik-'+g+'.webp','Matematik',g+'. sınıf · 30 dakika · cevaplı','Obir-Son-Koz-'+g+'-Sinif-Matematik.pdf?v=aefe9854',1)
-      +kart('turkce-'+g+'.webp','Türkçe',g+'. sınıf · 30 dakika · cevaplı','Obir-Son-Koz-'+g+'-Sinif-Turkce.pdf?v=aefe9854',1)
+    liste.innerHTML=kart('matematik-'+g+'.webp','Matematik',g+'. sınıf · 30 dakika · cevaplı','Obir-Son-Koz-'+g+'-Sinif-Matematik.pdf?v=6ae7e1da',1)
+      +kart('turkce-'+g+'.webp','Türkçe',g+'. sınıf · 30 dakika · cevaplı','Obir-Son-Koz-'+g+'-Sinif-Turkce.pdf?v=6ae7e1da',1)
       +'<p class="ipucu"><b>Fen kâğıdı 5 Ocak akşamı burada.</b><br>Daha çok soru istersen: <a href="/yazili/#'+g+'" style="text-decoration:underline">'+g+'. sınıf yazılı PDF\'leri</a></p>';
   }
   Object.keys(S).forEach(function(g){var b=document.createElement('button');b.type='button';b.dataset.g=g;b.setAttribute('aria-pressed','false');b.innerHTML='<b>'+g+'</b>sınıf';b.onclick=function(){sec(g);history.replaceState(null,'','#'+g)};kutu.appendChild(b)});
